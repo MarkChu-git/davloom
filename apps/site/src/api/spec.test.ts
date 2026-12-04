@@ -219,15 +219,11 @@ describe("fields", () => {
   });
 
   it("stops descending below four levels", () => {
-    const deep = { type: "object", properties: { n: {} as Record<string, unknown> } };
-    let level: Record<string, unknown> = deep.properties.n;
-    for (let index = 0; index < 8; index++) {
-      Object.assign(level, { type: "object", properties: { n: {} } });
-      level = (level["properties"] as { n: Record<string, unknown> }).n;
-    }
+    const nested = (levels: number): Record<string, unknown> =>
+      levels === 0 ? { type: "string" } : { type: "object", properties: { n: nested(levels - 1) } };
     const depth = (list: readonly Field[]): number =>
       list.length === 0 ? 0 : 1 + Math.max(...list.map((field) => depth(field.children)));
-    expect(depth(fields(deep))).toBe(4);
+    expect(depth(fields(nested(8)))).toBe(4);
   });
 });
 
