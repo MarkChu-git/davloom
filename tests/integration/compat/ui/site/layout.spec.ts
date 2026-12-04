@@ -121,3 +121,88 @@ test.describe("the top bar", () => {
     expect(after?.height).toBeCloseTo(before?.height ?? 0, 0);
   });
 });
+
+// Text scales with the window, so what a visitor meets first reads well on a 320px phone and on a
+// wide screen alike, and a line never ends on a single stray word.
+const TYPE_WIDTHS = [320, 360, 390, 430, 600, 768, 1024, 1280, 1920] as const;
+
+/** The font size of the first element matching `selector`, and how its text breaks into lines. */
+const typeOf = (page: Page, selector: string) =>
+  page.evaluate((query) => {
+    const element = document.querySelector(query);
+    if (element === null) throw new Error(`no ${query}`);
+    const size = Number.parseFloat(getComputedStyle(element).fontSize);
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const lines = new Map<number, { left: number; right: number }>();
+    for (const rect of range.getClientRects()) {
+      if (rect.width < 1) continue;
+      const top = Math.round(rect.top / 4);
+      const line = lines.get(top);
+      lines.set(top, {
+        left: Math.min(line?.left ?? rect.left, rect.left),
+        right: Math.max(line?.right ?? rect.right, rect.right),
+      });
+    }
+    const widths = [...lines.values()].map((line) => line.right - line.left);
+    return { size, widths };
+  }, selector);
+
+for (const locale of ["en", "zh-CN"] as const) {
+  test.describe(`type in ${locale}`, () => {
+    const home = pageAt(locale, "/");
+    test("the title and the lead grow with the window and never shrink back", async ({ page }) => {
+      const titles: number[] = [];
+      const leads: number[] = [];
+      for (const width of TYPE_WIDTHS) {
+        await settle(page, home, width);
+        titles.push((await typeOf(page, "h1")).size);
+        const lead = await typeOf(page, "h1 ~ div, h1 + div");
+        leads.push(lead.size);
+      }
+      expect(titles, "the title").toEqual(titles.toSorted((a, b) => a - b));
+      expect(leads, "the lead").toEqual(leads.toSorted((a, b) => a - b));
+      // Not one size for every window, and each size where a reader can use it.
+      expect(titles.at(-1)! - titles[0]!).toBeGreaterThan(14);
+      expect(titles[0]!).toBeGreaterThanOrEqual(27);
+      expect(titles.at(-1)!).toBeLessThanOrEqual(60);
+      expect(leads[0]!).toBeGreaterThanOrEqual(16);
+    });
+
+    for (const width of TYPE_WIDTHS) {
+      test(`the title is set in few, even lines at ${width} px`, async ({ page }) => {
+        await settle(page, home, width);
+        const { widths, size } = await typeOf(page, "h1");
+        expect(widths.length, `lines: ${widths.map(Math.round).join(", ")}`).toBeLessThanOrEqual(
+          width < 600 ? 4 : 3,
+        );
+        // The last line is no stray word: at least a third of the longest line.
+        if (widths.length > 1) {
+          expect(widths.at(-1)!, `lines: ${widths.map(Math.round).join(", ")}`).toBeGreaterThan(
+            Math.max(...widths) / 3,
+          );
+        }
+        // The body of the page never sets text below what a phone can read.
+        expect(size).toBeGreaterThanOrEqual(27);
+      });
+    }
+
+    for (const width of [320, 390]) {
+      test(`the text of the page stays readable at ${width} px`, async ({ page }) => {
+        await settle(page, home, width);
+        const small = await page.evaluate(() =>
+          [...document.querySelectorAll("main *")]
+            .filter((element) => {
+              const own = [...element.childNodes].some(
+                (node) =>
+                  node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
+              );
+              return own && Number.parseFloat(getComputedStyle(element).fontSize) < 12;
+            })
+            .map((element) => (element.textContent ?? "").trim().slice(0, 40)),
+        );
+        expect(small).toEqual([]);
+      });
+    }
+  });
+}

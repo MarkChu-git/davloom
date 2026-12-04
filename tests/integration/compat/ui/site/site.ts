@@ -112,16 +112,25 @@ export const sideways = (page: Page): Promise<string[]> =>
       if (style.display === "none" || style.visibility === "hidden") continue;
       const box = element.getBoundingClientRect();
       if (box.width <= 1 || box.height <= 1) continue;
-      // What a scrolling ancestor, or a clip, cuts off is not on the page.
-      let clipped = false;
-      for (let up = element.parentElement; up !== null; up = up.parentElement) {
+      // A box that scrolls on purpose holds what is wider than it. One that only clips cuts the
+      // content off, which a reader cannot reach: that counts, as a card wider than the screen does.
+      let scrolled = false;
+      for (let up = element.parentElement; up !== null && !scrolled; up = up.parentElement) {
         const ancestor = getComputedStyle(up);
-        if (ancestor.overflowX !== "visible" && up.scrollWidth > up.clientWidth) {
-          clipped = true;
-          break;
+        if (ancestor.overflowX === "visible") continue;
+        if (ancestor.overflowX === "auto" || ancestor.overflowX === "scroll") {
+          scrolled = true;
+          continue;
+        }
+        const clip = up.getBoundingClientRect();
+        if (box.right > clip.right + 2 || box.left < clip.left - 2) {
+          found.push(
+            `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().slice(0, 40)}" is cut off by ${up.tagName.toLowerCase()}: ${Math.round(box.left)}..${Math.round(box.right)} in ${Math.round(clip.left)}..${Math.round(clip.right)}`,
+          );
+          scrolled = true;
         }
       }
-      if (clipped) continue;
+      if (scrolled) continue;
       if (box.right > width + 1 || box.left < -1) {
         found.push(
           `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().slice(0, 40)}" ${Math.round(box.left)}..${Math.round(box.right)} of ${width}`,

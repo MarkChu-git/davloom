@@ -3,8 +3,14 @@ import { Grid } from "@astryxdesign/core/Grid";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
+import * as stylex from "@stylexjs/stylex";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useT } from "../i18n/context";
+
+const styles = stylex.create({
+  // Side by side while two cards fit a row, one above the other on a narrow phone.
+  cards: { gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 14rem), 1fr))" },
+});
 
 export interface PagerTarget {
   readonly label: string;
@@ -54,7 +60,7 @@ export const Pager = ({
   previous: PagerTarget | undefined;
   next: PagerTarget | undefined;
 }) => (
-  <Grid columns={2} gap={4}>
+  <Grid gap={4} xstyle={styles.cards}>
     <PageLink target={previous} direction="previous" />
     <PageLink target={next} direction="next" />
   </Grid>

@@ -63,7 +63,47 @@ const styles = stylex.create({
     maskComposite: "intersect",
     WebkitMaskComposite: "source-in",
   },
+  // The badge is one line where the window allows and two where it does not, never wider than it.
+  badge: {
+    maxWidth: "100%",
+    height: "auto",
+    minHeight: "2rem",
+    paddingBlock: spacingVars["--spacing-1"],
+    whiteSpace: "normal",
+    textAlign: "center",
+    textWrap: "balance",
+  },
   stats: { paddingBlock: spacingVars["--spacing-6"] },
+  // Type that scales with the window, between what a 320px phone reads well and what a wide screen
+  // can carry: a fixed size is right for one width and cramped or lost at the others. Each bound
+  // is in rem, so a reader's own font size still counts.
+  title: {
+    fontSize: "clamp(1.75rem, 1.15rem + 3vw, 3.5rem)",
+    lineHeight: 1.12,
+    letterSpacing: "-0.025em",
+  },
+  lead: {
+    fontSize: "clamp(1rem, 0.9rem + 0.45vw, 1.25rem)",
+    lineHeight: 1.6,
+    maxWidth: "38rem",
+    textWrap: "pretty",
+  },
+  sectionTitle: {
+    fontSize: "clamp(1.5rem, 1.2rem + 1.4vw, 2.125rem)",
+    lineHeight: 1.2,
+    letterSpacing: "-0.015em",
+  },
+  statValue: {
+    fontSize: "clamp(1.5rem, 1.05rem + 2.2vw, 2.5rem)",
+    lineHeight: 1.1,
+    letterSpacing: "-0.02em",
+    whiteSpace: "nowrap",
+  },
+  // A column is as narrow as the window allows, so a phone gets one card per row instead of a
+  // card wider than the screen.
+  columns: (minimum: string) => ({
+    gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${minimum}), 1fr))`,
+  }),
 });
 
 const FEATURES: readonly {
@@ -103,13 +143,20 @@ const Hero = () => {
           size="sm"
           href={withLocale("/docs/deployment/cloudflare", locale)}
           endContent={<ArrowRight size={14} aria-hidden />}
+          xstyle={styles.badge}
         >
           <ShinyText>{t("landing.badge")}</ShinyText>
         </Button>
-        <Heading level={1} type="display-2" justify="center" textWrap="balance">
+        <Heading
+          level={1}
+          type="display-2"
+          justify="center"
+          textWrap="balance"
+          xstyle={styles.title}
+        >
           <RichText text={t("landing.title")} tags={{ phrase: phraseTag }} />
         </Heading>
-        <Text type="large" color="secondary" justify="center" display="block" textWrap="balance">
+        <Text type="large" color="secondary" justify="center" display="block" xstyle={styles.lead}>
           {t("landing.lead")}
         </Text>
         <HStack gap={3} wrap="wrap" hAlign="center">
@@ -155,10 +202,10 @@ const Stats = () => {
   return (
     <Container paddingBlock={4}>
       <Divider />
-      <Grid columns={{ minWidth: 160, repeat: "fit" }} gap={6} xstyle={styles.stats}>
+      <Grid gap={6} xstyle={[styles.stats, styles.columns("9rem")]}>
         {STATS.map((stat) => (
           <VStack key={stat.label} gap={1} align="center">
-            <Text as="div" type="display-3">
+            <Text as="div" type="display-3" xstyle={styles.statValue}>
               {stat.value}
             </Text>
             <Text type="supporting" color="secondary" justify="center">
@@ -177,10 +224,12 @@ const Features = () => {
   return (
     <Container gap={6} paddingBlock={8}>
       <VStack gap={2}>
-        <Heading level={2}>{t("landing.features.title")}</Heading>
+        <Heading level={2} xstyle={styles.sectionTitle}>
+          {t("landing.features.title")}
+        </Heading>
         <Text color="secondary">{t("landing.features.lead")}</Text>
       </VStack>
-      <Grid columns={{ minWidth: 300, repeat: "fit" }} gap={4}>
+      <Grid gap={4} xstyle={styles.columns("18rem")}>
         {FEATURES.map((feature) => (
           <FeatureCard key={feature.id} {...feature} />
         ))}
@@ -205,10 +254,12 @@ const Run = () => {
   return (
     <Container gap={6} paddingBlock={8}>
       <VStack gap={2}>
-        <Heading level={2}>{t("landing.run.title")}</Heading>
+        <Heading level={2} xstyle={styles.sectionTitle}>
+          {t("landing.run.title")}
+        </Heading>
         <Text color="secondary">{t("landing.run.lead")}</Text>
       </VStack>
-      <Grid columns={{ minWidth: 380, repeat: "fit" }} gap={4}>
+      <Grid gap={4} xstyle={styles.columns("23rem")}>
         <Card padding={5}>
           <VStack gap={4}>
             <HStack gap={2} align="center">
@@ -242,8 +293,6 @@ const Run = () => {
               code={dockerCommands(t("landing.run.dockerComment"))}
               language={shell}
               container="section"
-              hasLanguageLabel={false}
-              isWrapped
             />
             <Link href={withLocale("/docs/deployment/docker", locale)}>
               {t("landing.run.dockerGuide")}
@@ -260,10 +309,12 @@ const Dashboard = () => {
   return (
     <Container gap={6} paddingBlock={8}>
       <VStack gap={2}>
-        <Heading level={2}>{t("landing.dashboard.title")}</Heading>
+        <Heading level={2} xstyle={styles.sectionTitle}>
+          {t("landing.dashboard.title")}
+        </Heading>
         <Text color="secondary">{t("landing.dashboard.lead")}</Text>
       </VStack>
-      <Grid columns={{ minWidth: 340, repeat: "fit" }} gap={5}>
+      <Grid gap={5} xstyle={styles.columns("21rem")}>
         <Screenshot
           light={credentialsLight}
           dark={credentialsDark}
@@ -288,7 +339,9 @@ const Connect = () => {
   return (
     <Container gap={6} paddingBlock={8}>
       <VStack gap={2}>
-        <Heading level={2}>{t("landing.connect.title")}</Heading>
+        <Heading level={2} xstyle={styles.sectionTitle}>
+          {t("landing.connect.title")}
+        </Heading>
         <Text color="secondary">{t("landing.connect.lead")}</Text>
       </VStack>
       <CodeBlock code={RCLONE} language={shell} title="rclone" width="100%" />

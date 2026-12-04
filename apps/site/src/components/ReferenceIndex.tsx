@@ -1,7 +1,7 @@
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
-import { VStack } from "@astryxdesign/core/Layout";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
@@ -26,6 +26,8 @@ const styles = stylex.create({
     paddingBlock: spacingVars["--spacing-8"],
     boxSizing: "border-box",
   },
+  // The methods are as wide as the longest, so the titles of the rows start on one line.
+  method: { width: "4.5rem", flexShrink: 0 },
 });
 
 const SIGN_IN = `# Sign in; the cookie jar keeps the session cookie.
@@ -80,9 +82,22 @@ export const ReferenceIndex = () => {
                   <ListItem
                     key={operation.id}
                     label={text.title}
-                    description={text.summary}
-                    endContent={<Code>{operation.path}</Code>}
-                    startContent={<MethodToken method={operation.method} />}
+                    // The path sits under the summary, not beside it: a row of a phone has no room
+                    // for a method, a title and a path side by side. A node, not a string, so the
+                    // summary wraps instead of being cut to one line.
+                    description={
+                      <VStack gap={1} align="start">
+                        <Text type="supporting" color="secondary">
+                          {text.summary}
+                        </Text>
+                        <Code>{operation.path}</Code>
+                      </VStack>
+                    }
+                    startContent={
+                      <HStack xstyle={styles.method}>
+                        <MethodToken method={operation.method} />
+                      </HStack>
+                    }
                     href={referencePath(operation, locale)}
                   />
                 );
