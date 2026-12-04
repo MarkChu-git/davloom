@@ -55,6 +55,9 @@ const compile = (gl: WebGL2RenderingContext, type: number, source: string): WebG
   return shader;
 };
 
+/** Makes the program current. A function of its own, since a call named `use…` reads as a hook. */
+const activate = (gl: WebGL2RenderingContext, program: WebGLProgram) => gl.useProgram(program);
+
 const link = (gl: WebGL2RenderingContext): Program | null => {
   const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
   const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
@@ -99,10 +102,11 @@ export const LightRays = (props: LightRaysProps) => {
 
   const settings = settingsOf(props);
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
 
-  // A change of props redraws at once, also when the animation is at rest.
+  // The loop reads the latest props from the ref. A change redraws at once, also at rest. This
+  // effect runs before the one that starts the loop, so the ref is current when the loop begins.
   useEffect(() => {
+    settingsRef.current = settings;
     wakeRef.current?.();
   });
 
@@ -206,7 +210,7 @@ export const LightRays = (props: LightRaysProps) => {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.useProgram(shader.program);
+      activate(gl, shader.program);
       gl.bindVertexArray(vao);
       const u = shader.uniforms;
       gl.uniform2f(u.uResolution ?? null, canvas.width, canvas.height);

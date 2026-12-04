@@ -1,9 +1,13 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion -- the fakes stand in for browser objects */
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LightRays, type LightRaysProps } from "./LightRays";
 
 // happy-dom has no WebGL, no layout and no animation frames, so each test builds the world the
 // component asks about and drives it by hand.
+
+/** A stand-in for a GL object: the component never looks inside one. */
+const object = () => Object.create(null);
 
 const COMPILE_STATUS = 1;
 const LINK_STATUS = 2;
@@ -80,12 +84,9 @@ const makeGl = (): Gl => {
     TRIANGLES: 4,
     COLOR_BUFFER_BIT: 16384,
   };
-  const object = () => Object.create(null);
-  const record =
-    (name: string) =>
-    (location: { name: string } | null, ...values: number[]) => {
-      if (location !== null) state.uniforms[location.name] = values.flatMap((v) => v);
-    };
+  const record = (location: { name: string } | null, ...values: number[]) => {
+    if (location !== null) state.uniforms[location.name] = values;
+  };
   Object.assign(state, {
     createShader: () => (state.noShader ? null : object()),
     shaderSource: () => undefined,
@@ -112,10 +113,10 @@ const makeGl = (): Gl => {
     clear: () => undefined,
     useProgram: () => undefined,
     bindVertexArray: () => undefined,
-    uniform1f: record("1f"),
-    uniform2f: record("2f"),
-    uniform3f: record("3f"),
-    uniform4f: record("4f"),
+    uniform1f: record,
+    uniform2f: record,
+    uniform3f: record,
+    uniform4f: record,
     uniform4fv: (location: { name: string } | null, values: Float32Array) => {
       if (location !== null) state.uniforms[location.name] = [...values];
     },

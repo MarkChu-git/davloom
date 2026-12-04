@@ -39,7 +39,7 @@ export const DEPLOY_URL = `https://deploy.workers.cloudflare.com/?url=${REPOSITO
 
 const FADE_OUT = "linear-gradient(to bottom, black 55%, transparent)";
 const DIM_BEHIND_COPY =
-  "radial-gradient(ellipse 62% 60% at 50% 40%, rgba(0, 0, 0, 0.3), black 100%)";
+  "radial-gradient(ellipse 62% 60% at 50% 40%, rgba(0, 0, 0, 0.1), black 100%)";
 
 const styles = stylex.create({
   glyph: { color: colorVars["--color-icon-accent"] },
@@ -357,6 +357,11 @@ const Backdrop = () => {
             lightMode="auto"
             rayLength={1.6}
             intensity={1.5}
+            raySharpness={0.75}
+            rayDensity={1.8}
+            lightSpread={0.6}
+            glow={0.35}
+            haze={0.15}
           />
         </Suspense>
       ) : null}

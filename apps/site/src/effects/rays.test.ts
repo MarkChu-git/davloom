@@ -125,6 +125,7 @@ describe("settingsOf", () => {
     expect(settingsOf({ raysColor: "nope" }).color).toEqual([1, 1, 1]);
   });
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the keys of the table
   it.each(Object.keys(ORIGINS) as (keyof typeof ORIGINS)[])("knows the origin %s", (origin) => {
     expect(settingsOf({ raysOrigin: origin }).origin).toBe(ORIGINS[origin]);
   });
