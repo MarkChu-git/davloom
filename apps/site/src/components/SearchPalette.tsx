@@ -3,8 +3,9 @@ import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead"
 import { Text } from "@astryxdesign/core/Text";
 import { useRouter } from "@tanstack/react-router";
 import { useMemo } from "react";
+import { OPERATIONS } from "../api/spec";
 import { allSources } from "../content/docs";
-import { buildIndex, searchIndex, type SearchEntry } from "../content/search";
+import { buildIndex, operationEntries, searchIndex, type SearchEntry } from "../content/search";
 
 type Result = SearchableItem<{ group: string; entry: SearchEntry }>;
 
@@ -24,7 +25,7 @@ export const SearchPalette = ({
 }) => {
   const router = useRouter();
   const source = useMemo<SearchSource<Result>>(() => {
-    const index = buildIndex(allSources());
+    const index = [...buildIndex(allSources()), ...operationEntries(OPERATIONS)];
     return {
       search: (query) => searchIndex(index, query).map(toResult),
       bootstrap: () => searchIndex(index, "").map(toResult),
@@ -35,7 +36,7 @@ export const SearchPalette = ({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       searchSource={source}
-      label="Search the documentation"
+      label="Search the documentation and the API reference"
       emptySearchText="Nothing in the documentation matches"
       onValueChange={(href) => {
         onOpenChange(false);

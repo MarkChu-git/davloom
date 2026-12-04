@@ -2,6 +2,7 @@ import stylex from "@stylexjs/unplugin/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { REFERENCE_PATHS } from "./src/api/spec";
 import { PRERENDERED_PATHS } from "./src/content/nav";
 
 export default defineConfig({
@@ -15,9 +16,9 @@ export default defineConfig({
     }),
     tanstackStart({
       // Every page is rendered to an HTML file of its own at build time, the landing page and each
-      // page of the documentation, so the site is static files and needs no Worker code.
+      // page of the documentation and of the API reference, so the site is static files and needs no Worker code.
       prerender: { enabled: true, crawlLinks: false },
-      pages: PRERENDERED_PATHS.map((path) => ({
+      pages: [...PRERENDERED_PATHS, ...REFERENCE_PATHS].map((path) => ({
         path,
         // `/docs/quickstart` becomes docs/quickstart.html, which Workers static assets serve at
         // /docs/quickstart; `/` becomes index.html.

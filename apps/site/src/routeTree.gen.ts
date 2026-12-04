@@ -12,6 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DocsIndexRouteImport } from './routes/docs/index'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
+import { Route as ReferenceIndexRouteImport } from './routes/reference/index'
+import { Route as ReferenceSplatRouteImport } from './routes/reference/$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,35 +30,53 @@ const DocsSplatRoute = DocsSplatRouteImport.update({
   path: '/docs/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReferenceIndexRoute = ReferenceIndexRouteImport.update({
+  id: '/reference/',
+  path: '/reference/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReferenceSplatRoute = ReferenceSplatRouteImport.update({
+  id: '/reference/$',
+  path: '/reference/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/docs/$': typeof DocsSplatRoute
+  '/reference/$': typeof ReferenceSplatRoute
   '/docs/': typeof DocsIndexRoute
+  '/reference/': typeof ReferenceIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/docs/$': typeof DocsSplatRoute
+  '/reference/$': typeof ReferenceSplatRoute
   '/docs': typeof DocsIndexRoute
+  '/reference': typeof ReferenceIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/docs/$': typeof DocsSplatRoute
+  '/reference/$': typeof ReferenceSplatRoute
   '/docs/': typeof DocsIndexRoute
+  '/reference/': typeof ReferenceIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/docs/$' | '/docs/'
+  fullPaths: '/' | '/docs/$' | '/reference/$' | '/docs/' | '/reference/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/docs/$' | '/docs'
-  id: '__root__' | '/' | '/docs/$' | '/docs/'
+  to: '/' | '/docs/$' | '/reference/$' | '/docs' | '/reference'
+  id: '__root__' | '/' | '/docs/$' | '/reference/$' | '/docs/' | '/reference/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DocsSplatRoute: typeof DocsSplatRoute
+  ReferenceSplatRoute: typeof ReferenceSplatRoute
   DocsIndexRoute: typeof DocsIndexRoute
+  ReferenceIndexRoute: typeof ReferenceIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -82,13 +102,29 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reference/': {
+      id: '/reference/'
+      path: '/reference'
+      fullPath: '/reference/'
+      preLoaderRoute: typeof ReferenceIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reference/$': {
+      id: '/reference/$'
+      path: '/reference/$'
+      fullPath: '/reference/$'
+      preLoaderRoute: typeof ReferenceSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DocsSplatRoute: DocsSplatRoute,
+  ReferenceSplatRoute: ReferenceSplatRoute,
   DocsIndexRoute: DocsIndexRoute,
+  ReferenceIndexRoute: ReferenceIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

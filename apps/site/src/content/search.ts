@@ -1,6 +1,7 @@
+import { referencePath, type Operation } from "../api/spec";
 import { DOC_GROUPS, docPath, groupOf, headingsOf, type DocPage } from "./nav";
 
-/** One result of the search: a page, or a heading inside one. */
+/** One result of the search: a page, a heading inside one, or an operation of the API. */
 export interface SearchEntry {
   /** Where the result goes. */
   readonly id: string;
@@ -8,8 +9,18 @@ export interface SearchEntry {
   /** The page's label for a heading, and the page's description for a page. */
   readonly detail: string;
   readonly group: string;
-  readonly kind: "page" | "heading";
+  readonly kind: "page" | "heading" | "operation";
 }
+
+/** The entries of the API's operations: found by name, method, path or summary. */
+export const operationEntries = (operations: readonly Operation[]): SearchEntry[] =>
+  operations.map((operation) => ({
+    id: referencePath(operation),
+    label: operation.title,
+    detail: `${operation.method} ${operation.path}: ${operation.summary}`,
+    group: "API reference",
+    kind: "operation" as const,
+  }));
 
 /** The index of the search: each page, and each heading below a page's own title. */
 export const buildIndex = (sources: readonly (readonly [DocPage, string])[]): SearchEntry[] =>
@@ -46,10 +57,10 @@ export const searchIndex = (index: readonly SearchEntry[], query: string): Searc
   const phrase = words.join(" ");
   const scored = index.flatMap((entry) => {
     const label = entry.label.toLowerCase();
-    const text = entry.kind === "page" ? `${label} ${entry.detail.toLowerCase()}` : label;
+    const text = entry.kind === "heading" ? label : `${label} ${entry.detail.toLowerCase()}`;
     if (!words.every((word) => text.includes(word))) return [];
     const score =
-      (entry.kind === "page" ? 0 : 2) +
+      (entry.kind === "page" ? 0 : entry.kind === "operation" ? 1 : 2) +
       (label.startsWith(phrase) ? 0 : 1) +
       (label.includes(phrase) ? 0 : 1);
     return [{ entry, score }];

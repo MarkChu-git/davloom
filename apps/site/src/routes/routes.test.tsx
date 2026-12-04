@@ -2,6 +2,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OPERATIONS, operationBySlug, operationNeighbours, referencePath } from "../api/spec";
 import { titleOf } from "../content/docs";
 import { DOC_PAGES, docPath, neighbours } from "../content/nav";
 import { getRouter } from "../router";
@@ -106,6 +107,73 @@ describe("a page of the documentation", () => {
   });
 });
 
+describe("the API reference", () => {
+  it("starts with how to call the API and lists every operation", async () => {
+    await openSite("/reference");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Management API");
+    expect(screen.getByRole("heading", { level: 2, name: "Authentication" })).toBeDefined();
+    for (const operation of OPERATIONS) {
+      const link = screen
+        .getAllByRole("link", { name: new RegExp(operation.title) })
+        .find((candidate) => candidate.getAttribute("href") === referencePath(operation));
+      expect(link, operation.id).toBeDefined();
+    }
+    const sidebar = screen.getAllByRole("navigation", { name: "API reference" })[0]!;
+    expect(within(sidebar).getByRole("link", { current: "page" }).textContent).toContain(
+      "Overview",
+    );
+  });
+
+  it.each(OPERATIONS.map((operation) => [referencePath(operation), operation] as const))(
+    "%s shows the operation, its place in the sidebar and the way on",
+    async (path, operation) => {
+      await openSite(path);
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(operation.title);
+      expect(screen.getAllByText(operation.path).length).toBeGreaterThan(0);
+      const sidebar = screen.getAllByRole("navigation", { name: "API reference" })[0]!;
+      expect(within(sidebar).getByRole("link", { current: "page" }).getAttribute("href")).toBe(
+        path,
+      );
+      // The request is shown beside the operation and, for a narrow window, under its path.
+      expect(screen.getAllByText(/curl/).length).toBe(2);
+      const { previous, next } = operationNeighbours(operation);
+      for (const [direction, neighbour] of [
+        ["Previous", previous],
+        ["Next", next],
+      ] as const) {
+        if (neighbour === undefined) continue;
+        const card = screen.getByRole("link", { name: `${direction}: ${neighbour.title}` });
+        expect(card.getAttribute("href")).toBe(referencePath(neighbour));
+      }
+    },
+  );
+
+  it("lists the parameters, the body and the answers of an operation", async () => {
+    await openSite("/reference/patch-keys-id");
+    expect(screen.getByRole("heading", { level: 2, name: "Path parameters" })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 2, name: "Request body" })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 2, name: "Responses" })).toBeDefined();
+  });
+
+  it("lists the query parameters of an operation", async () => {
+    await openSite("/reference/get-audit");
+    expect(screen.getByRole("heading", { level: 2, name: "Query parameters" })).toBeDefined();
+  });
+
+  it("says that a public route needs no session", async () => {
+    await openSite("/reference/get-health");
+    expect(screen.getByText("Needs no session.")).toBeDefined();
+  });
+
+  it("does not know an operation that is not listed", async () => {
+    const router = getRouter();
+    window.history.replaceState(null, "", "/reference/nope");
+    await router.load();
+    expect(router.state.matches.some((match) => match.status === "notFound")).toBe(true);
+    expect(operationBySlug("nope")).toBeUndefined();
+  });
+});
+
 describe("links", () => {
   it("move to another page of the site without loading the document again", async () => {
     const user = userEvent.setup();
@@ -148,6 +216,16 @@ describe("the search", () => {
     await screen.findByText("Self-host on Bun with SQLite and any S3-compatible store.");
     await user.keyboard("{ArrowDown}{Enter}");
     await waitFor(() => expect(router.state.location.pathname).toBe("/docs/deployment/docker"));
+  });
+
+  it("finds an operation of the API by its path and goes to it", async () => {
+    const user = userEvent.setup();
+    const router = await openSite("/");
+    await user.keyboard("{Control>}k{/Control}");
+    await user.type(await screen.findByRole("combobox"), "/api/keys");
+    await screen.findByText(/POST \/api\/keys: Creates an API Key/);
+    await user.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/reference\/.+-keys/));
   });
 
   it("opens from the search button and shows the pages before anything is typed", async () => {

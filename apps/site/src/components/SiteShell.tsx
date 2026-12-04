@@ -3,13 +3,12 @@ import { Button } from "@astryxdesign/core/Button";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import { HStack } from "@astryxdesign/core/Layout";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { SideNav, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { LoomMark } from "@davloom/ui";
 import * as stylex from "@stylexjs/stylex";
 import { Search } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { DOC_GROUPS, REPOSITORY_URL, docPath, type DocPage } from "../content/nav";
+import { REPOSITORY_URL } from "../content/nav";
 import { setAppearanceMode, useAppearanceMode, type AppearanceMode } from "./appearance";
 import { GithubMark } from "./GithubMark";
 import { SearchPalette } from "./SearchPalette";
@@ -64,37 +63,18 @@ const useSearchShortcut = (open: () => void) => {
   }, [open]);
 };
 
-const DocsSideNav = ({ current }: { current: DocPage | undefined }) => (
-  <SideNav aria-label="Documentation">
-    {DOC_GROUPS.map((group) => (
-      <SideNavSection key={group.title} title={group.title}>
-        {group.pages.map((page) => (
-          <SideNavItem
-            key={page.file}
-            label={page.label}
-            href={docPath(page)}
-            isSelected={page.file === current?.file}
-          />
-        ))}
-      </SideNavSection>
-    ))}
-  </SideNav>
-);
-
 /**
- * The frame of every page: the top bar with the search and the color mode, and, on a page of the
- * documentation, the sidebar. The landing page passes no `current` and shows no sidebar.
+ * The frame of every page: the top bar with the search and the color mode, and the sidebar a page
+ * of the documentation or of the API reference passes. The landing page passes none.
  */
 export const SiteShell = ({
   children,
-  withSidebar,
-  current,
+  sidebar,
   section,
 }: {
   children: ReactNode;
-  withSidebar: boolean;
-  current?: DocPage | undefined;
-  section: "home" | "docs";
+  sidebar?: ReactNode;
+  section: "home" | "docs" | "reference";
 }) => {
   const [isSearching, setIsSearching] = useState(false);
   useSearchShortcut(() => setIsSearching(true));
@@ -110,6 +90,7 @@ export const SiteShell = ({
             startContent={
               <>
                 <TopNavItem label="Docs" href="/docs" isSelected={section === "docs"} />
+                <TopNavItem label="API" href="/reference" isSelected={section === "reference"} />
                 <TopNavItem label="Quickstart" href="/docs/quickstart" />
               </>
             }
@@ -155,7 +136,7 @@ export const SiteShell = ({
             }
           />
         }
-        sideNav={withSidebar ? <DocsSideNav current={current} /> : undefined}
+        sideNav={sidebar}
       >
         {children}
       </AppShell>

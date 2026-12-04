@@ -10,6 +10,7 @@
     "bun.lock",
     "**/*.gen.ts",
     "**/drizzle/meta/**",
+    "apps/site/src/api/openapi.json",
     "packages/ui/src/themes/davloom.css",
     "packages/ui/src/themes/davloom.js",
     "packages/ui/src/themes/davloom.d.ts",

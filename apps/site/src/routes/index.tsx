@@ -3,7 +3,7 @@ import { Landing } from "../components/Landing";
 import { SiteShell } from "../components/SiteShell";
 
 const Home = () => (
-  <SiteShell withSidebar={false} section="home">
+  <SiteShell section="home">
     <Landing />
   </SiteShell>
 );

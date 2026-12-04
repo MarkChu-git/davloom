@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { allSources } from "./docs";
 import { DOC_PAGES, docPath } from "./nav";
-import { buildIndex, searchIndex, type SearchEntry } from "./search";
+import { OPERATIONS, referencePath } from "../api/spec";
+import { buildIndex, operationEntries, searchIndex, type SearchEntry } from "./search";
 
 const index = buildIndex(allSources());
 const byLabel = (entries: readonly SearchEntry[]) => entries.map((entry) => entry.label);
@@ -57,5 +58,28 @@ describe("searchIndex", () => {
 
   it("needs every word of the query", () => {
     expect(searchIndex(index, "docker zzzzqqqq")).toEqual([]);
+  });
+});
+
+describe("operationEntries", () => {
+  const withApi = [...index, ...operationEntries(OPERATIONS)];
+
+  it("holds each operation once, with an address in the API reference", () => {
+    const entries = operationEntries(OPERATIONS);
+    expect(entries.map((entry) => entry.id)).toEqual(OPERATIONS.map(referencePath));
+    expect(entries.every((entry) => entry.kind === "operation")).toBe(true);
+  });
+
+  it.each([
+    ["audit trail", "Audit trail"],
+    ["/api/keys", "Create a key"],
+    ["delete", "Revoke a key"],
+    ["newest first", "Audit trail"],
+  ])("finds %j, with %j among the results", (query, label) => {
+    expect(byLabel(searchIndex(withApi, query))).toContain(label);
+  });
+
+  it("keeps an operation out of the list shown before anything is typed", () => {
+    expect(searchIndex(withApi, "").every((entry) => entry.kind === "page")).toBe(true);
   });
 });
