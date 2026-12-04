@@ -18,6 +18,10 @@ import { ThemeToggle } from "./ThemeToggle";
 // own style, so the group sits in a stack (a flex box) that this hides as a whole.
 const styles = stylex.create({
   links: { display: { default: "flex", "@media (max-width: 760px)": "none" } },
+  // The page is prerendered, so which layout it has cannot wait for a script to measure the
+  // screen: a sidebar that a script removes on a phone shifts the whole page when it does. The
+  // shell is told it is never on a phone, and this hides the sidebar there; the menu has it.
+  sideNav: { display: { default: null, "@media (max-width: 760px)": "none" } },
 });
 
 /** Opens the search on ⌘K or Ctrl+K, and on "/" outside a field, as the documentation sites do. */
@@ -70,7 +74,7 @@ export const SiteShell = ({
       <AppShell
         height="auto"
         variant="surface"
-        mobileNav={false}
+        mobileNav={{ breakpoint: "none" }}
         topNav={
           <TopNav
             label="Davloom"
@@ -115,7 +119,9 @@ export const SiteShell = ({
         }
         sideNav={
           navigation === undefined ? undefined : (
-            <SideNav aria-label={navigation.label}>{navigation.sections}</SideNav>
+            <SideNav aria-label={navigation.label} xstyle={styles.sideNav}>
+              {navigation.sections}
+            </SideNav>
           )
         }
       >

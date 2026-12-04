@@ -39,7 +39,7 @@ export const DEPLOY_URL = `https://deploy.workers.cloudflare.com/?url=${REPOSITO
 
 const FADE_OUT = "linear-gradient(to bottom, black 55%, transparent)";
 const DIM_BEHIND_COPY =
-  "radial-gradient(ellipse 62% 60% at 50% 40%, rgba(0, 0, 0, 0.1), black 100%)";
+  "radial-gradient(ellipse 62% 60% at 50% 40%, rgba(0, 0, 0, 0.3), black 100%)";
 
 const styles = stylex.create({
   glyph: { color: colorVars["--color-icon-accent"] },
@@ -325,7 +325,7 @@ const Footer = () => (
 
 /** The landing page: what Davloom is, what it offers, and how to start. */
 // The rays are WebGL, so they load after the page is interactive and never delay its first paint.
-// Cool white on the dark page, a soft blue on the light one, where white light could not show.
+// Cool white on the dark page, Cloudflare orange on the light one, where white light could not show.
 const LightRays = lazy(() =>
   import("../effects/LightRays").then((module) => ({ default: module.LightRays })),
 );
@@ -353,15 +353,10 @@ const Backdrop = () => {
         <Suspense fallback={null}>
           <LightRays
             raysColor="#f2f4ff"
-            lightColor="#4068d9"
+            lightColor="#ff9a3c"
             lightMode="auto"
             rayLength={1.6}
             intensity={1.5}
-            raySharpness={0.75}
-            rayDensity={1.8}
-            lightSpread={0.6}
-            glow={0.35}
-            haze={0.15}
           />
         </Suspense>
       ) : null}
