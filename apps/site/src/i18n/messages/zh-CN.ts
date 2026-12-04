@@ -25,6 +25,7 @@ export const zhCN: Messages = {
 
   "search.trigger": "搜索",
   "search.dialog": "搜索文档和 API 参考",
+  "search.placeholder": "搜索文档和 API……",
   "search.empty": "没有找到相关内容",
 
   "doc.onThisPage": "本页目录",
@@ -110,6 +111,10 @@ export const zhCN: Messages = {
   "landing.connect.button": "连接你的客户端",
   "landing.footer.license": "Davloom 依据 GNU Affero 通用公共许可证第 3 版（仅此版本）开源。",
   "landing.footer.docs": "文档",
+
+  "notFound.title": "找不到这个页面",
+  "notFound.body": "你要找的页面不存在，或者已经搬走了。可以从首页、文档或 API 参考重新开始。",
+  "notFound.home": "回到首页",
 
   "meta.title": "Davloom：属于你自己的 WebDAV 网盘",
   "meta.description":

@@ -10,6 +10,7 @@ import {
   ZH_PAGES,
   groupTitle,
   operationGroupTitle,
+  operationDescription,
   operationText,
   pageText,
 } from "./messages/content";
@@ -186,6 +187,18 @@ describe("what the navigation says in Chinese", () => {
       expect(text.title).toMatch(/[一-鿿]|OpenAPI/);
       expect(text.summary.length).toBeGreaterThan(1);
       expect(operationText(operation, "en")).toBe(operation);
+    },
+  );
+
+  it.each(OPERATIONS.map((operation) => [operation.id, operation] as const))(
+    "describes %s to a search engine in the punctuation of the language",
+    (_, operation) => {
+      const english = operationDescription(operation, "en");
+      expect(english).toBe(`${operation.method} ${operation.path}: ${operation.summary}.`);
+      const chinese = operationDescription(operation, "zh-CN");
+      expect(chinese.startsWith(`${operation.method} ${operation.path}：`)).toBe(true);
+      expect(chinese.endsWith("。")).toBe(true);
+      expect(chinese).not.toMatch(/[一-鿿][.:]/);
     },
   );
 

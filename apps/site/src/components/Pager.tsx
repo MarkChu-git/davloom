@@ -1,6 +1,5 @@
 import { ClickableCard } from "@astryxdesign/core/ClickableCard";
 import { Grid } from "@astryxdesign/core/Grid";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
@@ -39,7 +38,9 @@ const PageLink = ({
           </Text>
           {isNext ? <Icon icon={ArrowRight} size="xsm" color="secondary" /> : null}
         </HStack>
-        <Heading level={4}>{target.label}</Heading>
+        <Text type="large" weight="semibold">
+          {target.label}
+        </Text>
       </VStack>
     </ClickableCard>
   );

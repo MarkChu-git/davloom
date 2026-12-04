@@ -1,4 +1,4 @@
-import { RouterProvider } from "@tanstack/react-router";
+import { RouterProvider, isNotFound } from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -105,7 +105,7 @@ describe("a page of the documentation", () => {
     const router = getRouter();
     window.history.replaceState(null, "", "/docs/nope");
     await router.load();
-    expect(router.state.matches.some((match) => match.status === "notFound")).toBe(true);
+    expect(router.state.matches.some((match) => isNotFound(match.error))).toBe(true);
   });
 });
 
@@ -171,7 +171,7 @@ describe("the API reference", () => {
     const router = getRouter();
     window.history.replaceState(null, "", "/reference/nope");
     await router.load();
-    expect(router.state.matches.some((match) => match.status === "notFound")).toBe(true);
+    expect(router.state.matches.some((match) => isNotFound(match.error))).toBe(true);
     expect(operationBySlug("nope")).toBeUndefined();
   });
 });

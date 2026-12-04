@@ -6,19 +6,15 @@ import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { useMemo } from "react";
-import { toml } from "@astryxdesign/core/CodeBlock/languages/toml";
 import { anchorIn, sourceOf } from "../content/docs";
 import { docPath, editUrl, groupOf, neighbours, rewriteLinks, type DocPage } from "../content/nav";
 import { GithubMark } from "./GithubMark";
-import { shell } from "../content/shell";
 import { useT } from "../i18n/context";
 import { groupTitle, pageText } from "../i18n/messages/content";
+import { CODE_LANGUAGES, DocCode } from "./DocCode";
 import { Pager } from "./Pager";
 import { docsNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";
-
-/** What a fence in the documentation may name, besides the languages Astryx knows. */
-const CODE_LANGUAGES = [shell, toml];
 
 const OUTLINE_BREAKPOINT = "@media (max-width: 1180px)";
 
@@ -64,7 +60,11 @@ export const DocView = ({ page }: { page: DocPage }) => {
           <Text type="supporting" color="accent">
             {group === undefined ? undefined : groupTitle(group.title, locale)}
           </Text>
-          <Markdown contentWidth="100%" codeLanguages={CODE_LANGUAGES}>
+          <Markdown
+            contentWidth="100%"
+            codeLanguages={CODE_LANGUAGES}
+            components={{ code: DocCode }}
+          >
             {markdown}
           </Markdown>
           <HStack>
@@ -87,7 +87,14 @@ export const DocView = ({ page }: { page: DocPage }) => {
           <Text type="label" color="secondary">
             {t("doc.onThisPage")}
           </Text>
-          <Outline items={items.filter((item) => item.level > 1)} density="compact" />
+          <Outline
+            items={items.filter((item) => item.level > 1)}
+            label={t("doc.onThisPage")}
+            // A heading lands 80px below the top of the window, clear of the bar; the outline marks
+            // the one at that line, so the section a link goes to is the one it marks.
+            offset={80}
+            density="compact"
+          />
         </VStack>
       </HStack>
     </SiteShell>

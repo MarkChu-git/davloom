@@ -162,11 +162,12 @@ describe("headingSlug and headingsOf", () => {
   it.each([
     ["Deploy with the button", "deploy-with-the-button"],
     ["Limits of the Free plan", "limits-of-the-free-plan"],
-    ["`wrangler.jsonc` and D1", "wranglerjsonc-and-d1"],
+    ["`wrangler.jsonc` and D1", "wrangler-jsonc-and-d1"],
     ["What's new?", "whats-new"],
     ["  Spaces   inside  ", "spaces-inside"],
     ["Cloudflare Workers, by hand", "cloudflare-workers-by-hand"],
-    ["简体中文 Chinese", "简体中文-chinese"],
+    ["简体中文 Chinese", "chinese"],
+    ["简体中文", ""],
   ])("makes the anchor of %j", (text, slug) => {
     expect(headingSlug(text)).toBe(slug);
   });

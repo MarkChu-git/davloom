@@ -8,9 +8,12 @@ export const APPEARANCE_STORAGE_KEY = "davloom-appearance";
 
 /**
  * Runs in <head>, before <body> is parsed: the theme's colors follow `data-theme` on <html>, so the
- * first paint shows the stored mode instead of flashing the other one.
+ * first paint shows the stored mode instead of flashing the other one. Hydration then renders the
+ * page once as if no mode was stored, which makes Astryx's Theme remove `data-theme` until the
+ * stored mode reaches it a moment later; the observer puts it back before the browser paints, so
+ * a visitor who chose light on a browser that prefers dark never sees the page turn dark.
  */
-export const APPEARANCE_SCRIPT = `try{var m=localStorage.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEY)});if(m==="light"||m==="dark"){var h=document.documentElement;h.setAttribute("data-theme",m);h.style.colorScheme=m}}catch(e){}`;
+export const APPEARANCE_SCRIPT = `try{var k=${JSON.stringify(APPEARANCE_STORAGE_KEY)},h=document.documentElement,w=function(){var m=localStorage.getItem(k);return m==="light"||m==="dark"?m:null},a=function(){var m=w();if(m){if(h.getAttribute("data-theme")!==m)h.setAttribute("data-theme",m);if(h.style.colorScheme!==m)h.style.colorScheme=m}};a();new MutationObserver(a).observe(h,{attributes:true,attributeFilter:["data-theme","style"]})}catch(e){}`;
 
 const readStoredMode = (): AppearanceMode => {
   try {

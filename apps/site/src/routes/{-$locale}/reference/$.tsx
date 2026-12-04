@@ -1,9 +1,9 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { operationBySlug, referencePath } from "../../../api/spec";
 import { Endpoint } from "../../../components/Endpoint";
-import { languageLinks } from "../../../i18n/head";
+import { languageLinks, pageMeta } from "../../../i18n/head";
 import { DEFAULT_LOCALE, localeOfSegment } from "../../../i18n/locale";
-import { operationText } from "../../../i18n/messages/content";
+import { operationDescription, operationText } from "../../../i18n/messages/content";
 import { translator } from "../../../i18n/translate";
 
 export const Route = createFileRoute("/{-$locale}/reference/$")({
@@ -17,13 +17,14 @@ export const Route = createFileRoute("/{-$locale}/reference/$")({
     if (loaderData === undefined) return {};
     const text = operationText(loaderData, locale);
     return {
-      meta: [
-        { title: `${text.title} | ${translator(locale)("ref.suffix")}` },
+      meta: pageMeta(
         {
-          name: "description",
-          content: `${loaderData.method} ${loaderData.path}: ${text.summary}.`,
+          title: `${text.title} | ${translator(locale)("ref.suffix")}`,
+          description: operationDescription(loaderData, locale),
+          path: referencePath(loaderData),
         },
-      ],
+        locale,
+      ),
       links: languageLinks(referencePath(loaderData), locale),
     };
   },

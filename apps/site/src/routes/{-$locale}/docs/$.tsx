@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { DocView } from "../../../components/DocView";
 import { titleOf } from "../../../content/docs";
 import { basePath, pageBySlug } from "../../../content/nav";
-import { languageLinks } from "../../../i18n/head";
+import { languageLinks, pageMeta } from "../../../i18n/head";
 import { DEFAULT_LOCALE, localeOfSegment } from "../../../i18n/locale";
 import { pageText } from "../../../i18n/messages/content";
 
@@ -17,10 +17,14 @@ export const Route = createFileRoute("/{-$locale}/docs/$")({
     return loaderData === undefined
       ? {}
       : {
-          meta: [
-            { title: `${titleOf(loaderData, locale)} | Davloom` },
-            { name: "description", content: pageText(loaderData, locale).description },
-          ],
+          meta: pageMeta(
+            {
+              title: `${titleOf(loaderData, locale)} | Davloom`,
+              description: pageText(loaderData, locale).description,
+              path: basePath(loaderData),
+            },
+            locale,
+          ),
           links: languageLinks(basePath(loaderData), locale),
         };
   },

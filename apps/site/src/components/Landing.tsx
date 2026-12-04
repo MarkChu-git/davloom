@@ -158,9 +158,9 @@ const Stats = () => {
       <Grid columns={{ minWidth: 160, repeat: "fit" }} gap={6} xstyle={styles.stats}>
         {STATS.map((stat) => (
           <VStack key={stat.label} gap={1} align="center">
-            <Heading level={3} type="display-3">
+            <Text as="div" type="display-3">
               {stat.value}
-            </Heading>
+            </Text>
             <Text type="supporting" color="secondary" justify="center">
               {t(stat.label)}
             </Text>

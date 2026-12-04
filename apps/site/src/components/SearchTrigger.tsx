@@ -33,24 +33,36 @@ const styles = stylex.create({
     outlineOffset: 2,
   },
   label: { flexGrow: 1, textAlign: "start", display: { default: "inline", [NARROW]: "none" } },
-  hint: { display: { default: "inline-flex", [NARROW]: "none" } },
+  // The shortcut lies over the end of the button, outside of it: a button's visible text has to be
+  // part of its name (WCAG 2.5.3), and the keys are no part of what it is called.
+  host: { position: "relative", display: "inline-flex" },
+  hint: {
+    display: { default: "inline-flex", [NARROW]: "none" },
+    position: "absolute",
+    insetInlineEnd: spacingVars["--spacing-2"],
+    top: "50%",
+    transform: "translateY(-50%)",
+    pointerEvents: "none",
+  },
 });
 
 /** The search field of the top bar: it opens the palette, and says which keys do too. */
 export const SearchTrigger = ({ onOpen }: { onOpen: () => void }) => {
   const t = useT();
   return (
-    <button
-      type="button"
-      aria-label={t("search.trigger")}
-      onClick={onOpen}
-      {...stylex.props(styles.trigger)}
-    >
-      <Search size={16} aria-hidden />
-      <span {...stylex.props(styles.label)}>{t("search.trigger")}</span>
-      <span {...stylex.props(styles.hint)}>
+    <span {...stylex.props(styles.host)}>
+      <button
+        type="button"
+        aria-label={t("search.trigger")}
+        onClick={onOpen}
+        {...stylex.props(styles.trigger)}
+      >
+        <Search size={16} aria-hidden />
+        <span {...stylex.props(styles.label)}>{t("search.trigger")}</span>
+      </button>
+      <span aria-hidden="true" {...stylex.props(styles.hint)}>
         <Kbd keys="mod+k" />
       </span>
-    </button>
+    </span>
   );
 };

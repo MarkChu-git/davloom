@@ -1,10 +1,10 @@
-import { RouterProvider } from "@tanstack/react-router";
+import { RouterProvider, isNotFound } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OPERATIONS, referencePath } from "../api/spec";
-import { titleOf } from "../content/docs";
-import { DOC_PAGES, docPath, neighbours } from "../content/nav";
+import { sourceOf, titleOf } from "../content/docs";
+import { DOC_PAGES, docPath, headingsOf, neighbours, pageBySlug } from "../content/nav";
 import { languageLinks } from "../i18n/head";
 import { LANGUAGE_STORAGE_KEY } from "../i18n/locale";
 import { operationText, pageText } from "../i18n/messages/content";
@@ -38,6 +38,17 @@ const openSite = async (href: string) => {
   await router.load();
   render(<RouterProvider router={router} />);
   return router;
+};
+
+/** The anchor of a Chinese heading: the renderer keeps no Chinese letters, so it is "section-n". */
+const chineseAnchor = (slug: string, text: string): string => {
+  const page = pageBySlug(slug);
+  const id =
+    page === undefined
+      ? undefined
+      : headingsOf(sourceOf(page, "zh-CN")).find((heading) => heading.text === text)?.id;
+  expect(id, `${text} on ${slug}`).toMatch(/^section(-\d+)?$/);
+  return id ?? "";
 };
 
 describe("the landing page in Chinese", () => {
@@ -97,7 +108,9 @@ describe("a page of the documentation in Chinese", () => {
   it("turns a link between two pages into a link to the Chinese page, at its translated heading", async () => {
     await openSite("/zh/docs/quickstart");
     const links = screen.getAllByRole("link").map((link) => link.getAttribute("href") ?? "");
-    expect(links).toContain("/zh/docs/deployment/cloudflare#使用按钮部署");
+    expect(links).toContain(
+      `/zh/docs/deployment/cloudflare#${chineseAnchor("deployment/cloudflare", "使用按钮部署")}`,
+    );
     const relative = links.filter((href) => !/^([a-z][a-z0-9+.-]*:|\/|#)/i.test(href));
     expect(relative).toEqual([]);
   });
@@ -140,7 +153,7 @@ describe("the API reference in Chinese", () => {
       "/zh/reference#authentication",
     );
     expect(screen.getByRole("link", { name: "管理 API" }).getAttribute("href")).toBe(
-      "/zh/docs/api#错误",
+      `/zh/docs/api#${chineseAnchor("api", "错误")}`,
     );
     cleanup();
     await openSite("/zh/reference/get-health");
@@ -215,7 +228,7 @@ describe("the bar and the menu in Chinese", () => {
     await user.type(input, "反向代理");
     await user.click(await screen.findByText("放在反向代理之后"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/zh/docs/deployment/docker"));
-    expect(router.state.location.hash).toBe("放在反向代理之后");
+    expect(router.state.location.hash).toBe(chineseAnchor("deployment/docker", "放在反向代理之后"));
   });
 
   it("has nothing to show for words that match nothing", async () => {
@@ -234,7 +247,7 @@ describe("an address that is no page", () => {
       const router = getRouter();
       window.history.replaceState(null, "", path);
       await router.load();
-      expect(router.state.matches.some((match) => match.status === "notFound")).toBe(true);
+      expect(router.state.matches.some((match) => isNotFound(match.error))).toBe(true);
     },
   );
 });

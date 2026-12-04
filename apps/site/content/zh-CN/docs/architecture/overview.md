@@ -40,7 +40,7 @@ WebDAV 请求先到达 `apps/api/src/app.ts`，由它校验凭据：凭据要么
 
 ## 运行时
 
-|        | Cloudflare Workers               | Bun (Docker)                        |
+| 组成   | Cloudflare Workers               | Bun (Docker)                        |
 | ------ | -------------------------------- | ----------------------------------- |
 | 入口   | `apps/api/src/entry.workers.ts`  | `apps/api/src/entry.bun.ts`         |
 | 记录   | D1                               | Bun SQLite，位于 `DAVLOOM_DATA_DIR` |

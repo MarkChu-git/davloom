@@ -9,8 +9,12 @@ import {
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { APPEARANCE_SCRIPT, useAppearanceMode } from "../components/appearance";
+import { NotFound } from "../components/NotFound";
 import { RouterLink } from "../components/RouterLink";
+import geistFace from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import geistMonoFace from "@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?url";
 import globals from "../styles/globals.css?url";
+import chineseFace from "../styles/zh.css?url";
 import { LANGUAGE_SCRIPT, localeOfPath } from "../i18n/locale";
 import { davloomSiteTheme } from "../theme/davloom-site";
 
@@ -22,6 +26,12 @@ const Document = ({ children }: { children: ReactNode }) => {
     <html lang={lang} data-astryx-theme={davloomSiteTheme.name} suppressHydrationWarning>
       <head>
         <HeadContent />
+        {/* Geist has no Chinese glyphs, so the pages in Chinese also link a Chinese face. It is
+            written here, from the address, and not by a route's head: the page of an address that
+            matches no route, such as /zh/old-page, is Chinese too, and must hydrate as served. */}
+        {lang === "zh-CN" ? (
+          <link rel="stylesheet" href={chineseFace} precedence="default" />
+        ) : null}
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: LANGUAGE_SCRIPT }} />
       </head>
@@ -56,11 +66,23 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: globals },
+      // The text and the code are set in these two files, so they are asked for with the page and
+      // not once the stylesheet has been read: a face that arrives late changes the size of every
+      // line that was set in the fallback, and the page moves under the reader.
+      { rel: "preload", href: geistFace, as: "font", type: "font/woff2", crossOrigin: "anonymous" },
+      {
+        rel: "preload",
+        href: geistMonoFace,
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous",
+      },
       ...(import.meta.env.DEV ? [{ rel: "stylesheet", href: "/virtual:stylex.css" }] : []),
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
     ],
     scripts: import.meta.env.DEV ? [{ type: "module", src: "/@id/virtual:stylex:runtime" }] : [],
   }),
+  notFoundComponent: NotFound,
   shellComponent: Document,
   component: Root,
 });

@@ -83,4 +83,35 @@ describe("the stored color mode", () => {
     new Function(APPEARANCE_SCRIPT)();
     expect(document.documentElement.getAttribute("data-theme")).toBeNull();
   });
+
+  it("puts the stored mode back when hydration removes it, and leaves a page with none alone", async () => {
+    const { APPEARANCE_SCRIPT } = await load();
+    const html = document.documentElement;
+    localStorage.setItem("davloom-appearance", "light");
+    // oxlint-disable-next-line typescript/no-implied-eval -- runs the script the page inlines in <head>
+    new Function(APPEARANCE_SCRIPT)();
+    html.removeAttribute("data-theme");
+    html.style.colorScheme = "";
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(html.getAttribute("data-theme")).toBe("light");
+    expect(html.style.colorScheme).toBe("light");
+    // A choice made later reaches the page: the store writes it before the observer looks.
+    localStorage.setItem("davloom-appearance", "dark");
+    html.setAttribute("data-theme", "dark");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(html.getAttribute("data-theme")).toBe("dark");
+    localStorage.removeItem("davloom-appearance");
+    html.removeAttribute("data-theme");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(html.getAttribute("data-theme")).toBeNull();
+  });
+
+  it("runs without storage, and installs nothing", async () => {
+    const { APPEARANCE_SCRIPT } = await load();
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("storage is off");
+    });
+    // oxlint-disable-next-line typescript/no-implied-eval -- runs the script the page inlines in <head>
+    expect(() => new Function(APPEARANCE_SCRIPT)()).not.toThrow();
+  });
 });

@@ -69,6 +69,11 @@ export const SiteShell = ({
   const [menuPath, setMenuPath] = useState<string | undefined>(undefined);
   const path = useRouterState({ select: (state) => state.location.pathname });
   useSearchShortcut(() => setIsSearching(true));
+  // Marks the page once its frame has handlers, so a test (or a script) that acts on the
+  // prerendered HTML waits for this instead of clicking a button that does nothing yet.
+  useEffect(() => {
+    document.documentElement.setAttribute("data-hydrated", "true");
+  }, []);
   const links: readonly MenuLink[] = [
     { label: t("nav.docs"), href: withLocale("/docs", locale), isSelected: section === "docs" },
     {

@@ -122,3 +122,20 @@ export const operationText = (
   operation: OperationText & { readonly id: string },
   locale: Locale,
 ): OperationText => (locale === "zh-CN" ? (ZH_OPERATIONS[operation.id] ?? operation) : operation);
+
+/**
+ * The description of an operation's page, for search engines and the sharing card: its method and
+ * path, then what it does, punctuated as the language is.
+ */
+export const operationDescription = (
+  operation: OperationText & {
+    readonly id: string;
+    readonly method: string;
+    readonly path: string;
+  },
+  locale: Locale,
+): string => {
+  const { summary } = operationText(operation, locale);
+  const head = `${operation.method} ${operation.path}`;
+  return locale === "zh-CN" ? `${head}：${summary}。` : `${head}: ${summary}.`;
+};

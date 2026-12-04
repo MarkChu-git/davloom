@@ -128,17 +128,22 @@ describe("links in Chinese", () => {
     const errors = pageBySlug("api");
     expect(errors).toBeDefined();
     if (errors === undefined) return;
-    expect(anchorOf(errors, "errors")).toBe("错误");
+    // "错误" has no letters the renderer keeps, so it is the n-th unnamed heading of its page.
+    const unnamed = headingsOf(sourceOf(errors, "zh-CN")).find(
+      (heading) => heading.text === "错误",
+    );
+    expect(unnamed?.id).toMatch(/^section(-\d+)?$/);
+    expect(anchorOf(errors, "errors")).toBe(unnamed?.id);
     expect(anchorOf(errors, "no-such-heading")).toBe("no-such-heading");
     expect(anchorIn("en")(errors, "errors")).toBe("errors");
     expect(resolveLink("docs/api.md", "/docs/api#errors", "zh-CN", anchorOf)).toBe(
-      "/zh/docs/api#错误",
+      `/zh/docs/api#${unnamed?.id}`,
     );
     expect(resolveLink("docs/security.md", "api.md#errors", "zh-CN", anchorOf)).toBe(
-      "/zh/docs/api#错误",
+      `/zh/docs/api#${unnamed?.id}`,
     );
     expect(resolveLink("docs/security.md", "api.md", "zh-CN", anchorOf)).toBe("/zh/docs/api");
-    expect(errorCodesHref("zh-CN")).toBe("/zh/docs/api#错误");
+    expect(errorCodesHref("zh-CN")).toBe(`/zh/docs/api#${unnamed?.id}`);
     expect(errorCodesHref("en")).toBe("/docs/api#errors");
   });
 });

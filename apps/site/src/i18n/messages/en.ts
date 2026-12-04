@@ -23,6 +23,7 @@ export const en = {
 
   "search.trigger": "Search",
   "search.dialog": "Search the documentation and the API reference",
+  "search.placeholder": "Search the docs and the API…",
   "search.empty": "Nothing in the documentation matches",
 
   "doc.onThisPage": "On this page",
@@ -114,6 +115,11 @@ export const en = {
   "landing.footer.license":
     "Davloom is open source under the GNU Affero General Public License, version 3 only.",
   "landing.footer.docs": "Documentation",
+
+  "notFound.title": "Page not found",
+  "notFound.body":
+    "The page you are looking for does not exist, or it has moved. Start again from the home page, the documentation or the API reference.",
+  "notFound.home": "Back to the home page",
 
   "meta.title": "Davloom: your own WebDAV drive",
   "meta.description":

@@ -1,4 +1,4 @@
-import { CommandPalette } from "@astryxdesign/core/CommandPalette";
+import { CommandPalette, CommandPaletteInput } from "@astryxdesign/core/CommandPalette";
 import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
 import { Text } from "@astryxdesign/core/Text";
 import { useRouter } from "@tanstack/react-router";
@@ -43,6 +43,9 @@ export const SearchPalette = ({
       onOpenChange={onOpenChange}
       searchSource={source}
       label={t("search.dialog")}
+      input={
+        <CommandPaletteInput label={t("search.dialog")} placeholder={t("search.placeholder")} />
+      }
       emptySearchText={t("search.empty")}
       onValueChange={(href) => {
         onOpenChange(false);

@@ -227,14 +227,19 @@ export interface DocHeading {
   readonly level: number;
 }
 
-/** The anchor of a heading's text, as GitHub writes it: lower case, words joined by hyphens. */
+/**
+ * The anchor of a heading's text, as the Markdown renderer writes it: lower case, runs of anything
+ * but a-z and 0-9 turned into one hyphen. A heading with no such letters, a Chinese one for
+ * instance, has none left; `headingsOf` names it "section". A test renders every page and checks
+ * that these anchors are the ones in the page.
+ */
 export const headingSlug = (text: string): string =>
   text
-    .toLowerCase()
-    .replace(/[`*_~]/g, "")
-    .replace(/[^\p{L}\p{N}\s-]/gu, "")
     .trim()
-    .replace(/\s+/g, "-");
+    .toLowerCase()
+    .replace(/['"]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 
 /** The headings of a Markdown file, outside code fences, with a number added to a repeated anchor. */
 export const headingsOf = (markdown: string): DocHeading[] => {
@@ -252,7 +257,7 @@ export const headingsOf = (markdown: string): DocHeading[] => {
     const match = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
     if (match === null) continue;
     const text = (match[2] ?? "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`/g, "");
-    const base = headingSlug(text);
+    const base = headingSlug(text) || "section";
     const count = seen.get(base) ?? 0;
     seen.set(base, count + 1);
     headings.push({

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Landing } from "../../components/Landing";
 import { SiteShell } from "../../components/SiteShell";
-import { languageLinks } from "../../i18n/head";
+import { languageLinks, pageMeta } from "../../i18n/head";
 import { DEFAULT_LOCALE, localeOfSegment } from "../../i18n/locale";
 import { translator } from "../../i18n/translate";
 
@@ -16,7 +16,10 @@ export const Route = createFileRoute("/{-$locale}/")({
     const locale = localeOfSegment(params.locale) ?? DEFAULT_LOCALE;
     const t = translator(locale);
     return {
-      meta: [{ title: t("meta.title") }, { name: "description", content: t("meta.description") }],
+      meta: pageMeta(
+        { title: t("meta.title"), description: t("meta.description"), path: "/" },
+        locale,
+      ),
       links: languageLinks("/", locale),
     };
   },
