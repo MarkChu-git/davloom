@@ -27,6 +27,7 @@ import filesLight from "../assets/dashboard/files-light.webp";
 import storageDark from "../assets/dashboard/storage-dark.webp";
 import storageLight from "../assets/dashboard/storage-light.webp";
 import { REPOSITORY_URL } from "../content/nav";
+import { shell } from "../content/shell";
 import { Container } from "./Container";
 import { GithubMark } from "./GithubMark";
 import { Screenshot } from "./Screenshot";
@@ -187,7 +188,7 @@ const Run = () => (
           </HStack>
           <CodeBlock
             code={DOCKER}
-            language="bash"
+            language={shell}
             container="section"
             hasLanguageLabel={false}
             isWrapped
@@ -234,7 +235,7 @@ const Connect = () => (
         Create an API Key on Credentials, then use it as the password. The username can be anything.
       </Text>
     </VStack>
-    <CodeBlock code={RCLONE} language="bash" title="rclone" width="100%" />
+    <CodeBlock code={RCLONE} language={shell} title="rclone" width="100%" />
     <HStack gap={3}>
       <Button label="Connect a client" variant="secondary" href="/docs/connect" />
     </HStack>
@@ -248,11 +249,17 @@ const Footer = () => (
       <Text type="supporting">
         Davloom is open source under the GNU Affero General Public License, version 3 only.
       </Text>
-      <HStack gap={4}>
-        <Link href="/docs">Documentation</Link>
-        <Link href={REPOSITORY_URL} isExternalLink>
-          <GithubMark /> GitHub
-        </Link>
+      <HStack gap={2}>
+        <Button label="Documentation" variant="ghost" size="sm" href="/docs" />
+        <Button
+          label="GitHub"
+          variant="ghost"
+          size="sm"
+          icon={<GithubMark />}
+          href={REPOSITORY_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        />
       </HStack>
     </HStack>
   </Container>

@@ -1,5 +1,31 @@
 import { defineTheme } from "@astryxdesign/core/theme";
+import { defineSyntaxTheme } from "@astryxdesign/core/theme/syntax";
 import { davloomTheme } from "@davloom/ui/themes/davloom";
+
+/**
+ * Code colors for light and dark, the palette of GitHub's own code themes (Primer, MIT) on the
+ * Dashboard's muted surface. The Davloom theme is monochrome, so Astryx's defaults would leave
+ * most of a snippet in one color.
+ */
+const syntax = defineSyntaxTheme({
+  name: "davloom-site-code",
+  tokens: {
+    keyword: ["#cf222e", "#ff7b72"],
+    string: ["#0a3069", "#a5d6ff"],
+    comment: ["#6e7781", "#8b949e"],
+    number: ["#0550ae", "#79c0ff"],
+    function: ["#8250df", "#d2a8ff"],
+    type: ["#953800", "#ffa657"],
+    variable: ["#24292f", "#e6edf3"],
+    operator: ["#cf222e", "#ff7b72"],
+    constant: ["#0550ae", "#79c0ff"],
+    tag: ["#116329", "#7ee787"],
+    attribute: ["#0550ae", "#79c0ff"],
+    property: ["#0550ae", "#79c0ff"],
+    punctuation: ["#24292f", "#c9d1d9"],
+    background: "var(--color-background-muted)",
+  },
+});
 
 /**
  * The website's theme: the Davloom theme, with Geist for text and headings and Geist Mono for code.
@@ -9,6 +35,7 @@ import { davloomTheme } from "@davloom/ui/themes/davloom";
 export const siteTheme = defineTheme({
   name: "davloom-site",
   extends: davloomTheme,
+  syntax,
   typography: {
     body: {
       family: "Geist Variable",
