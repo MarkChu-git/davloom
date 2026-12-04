@@ -326,8 +326,6 @@ const Footer = () => (
 /** The landing page: what Davloom is, what it offers, and how to start. */
 // The rays are WebGL, so they load after the page is interactive and never delay its first paint.
 // Cool white on the dark page, a soft blue on the light one, where white light could not show.
-const RAYS_COLOR = "light-dark(#4068d9, #f2f4ff)";
-
 const LightRays = lazy(() =>
   import("../effects/LightRays").then((module) => ({ default: module.LightRays })),
 );
@@ -353,7 +351,13 @@ const Backdrop = () => {
     <div aria-hidden="true" {...stylex.props(styles.backdrop)}>
       {isIdle ? (
         <Suspense fallback={null}>
-          <LightRays intensity={1.25} rayLength={1.5} raysColor={RAYS_COLOR} />
+          <LightRays
+            raysColor="#f2f4ff"
+            lightColor="#4068d9"
+            lightMode="auto"
+            rayLength={1.6}
+            intensity={1.5}
+          />
         </Suspense>
       ) : null}
     </div>

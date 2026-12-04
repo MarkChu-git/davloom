@@ -1,676 +1,538 @@
 import { act, cleanup, render } from "@testing-library/react";
-import * as stylex from "@stylexjs/stylex";
-import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LightRays, createRaysRenderer, type RaysGL } from "./LightRays";
-import {
-  FRAME_INTERVAL_MS,
-  MAX_LEAN,
-  NO_POINTER,
-  STATIC_TIME,
-  UNIFORM_NAMES,
-  rayUniforms,
-  DEFAULTS,
-} from "./rays";
+import { LightRays, type LightRaysProps } from "./LightRays";
 
-// ---------------------------------------------------------------------------------------------
-const extra = stylex.create({ mark: { opacity: 0.5 } });
+// happy-dom has no WebGL, no layout and no animation frames, so each test builds the world the
+// component asks about and drives it by hand.
 
-// Fakes. happy-dom has no WebGL, no layout and no animation frames, so each test builds the world
-// the component asks about and drives it by hand.
+const COMPILE_STATUS = 1;
+const LINK_STATUS = 2;
+const ACTIVE_UNIFORMS = 3;
 
-/** A stand-in for a GL object: the component never looks inside one. */
-const handle = () => Object.create(null);
+const UNIFORMS = [
+  "uResolution",
+  "uScale",
+  "uTime",
+  "uSource",
+  "uAim",
+  "uReach",
+  "uColor",
+  "uSpread",
+  "uLength",
+  "uFade",
+  "uSaturation",
+  "uPulsating",
+  "uNoise",
+  "uDistortion",
+  "uDensity",
+  "uSharpness",
+  "uGlow",
+  "uHaze",
+  "uAtmosphere",
+  "uIntensity",
+  "uShadow",
+  "uPulses[0]",
+  "uIntro",
+  "uLight",
+  "uOpacity",
+];
 
-class FakeGl implements RaysGL {
-  readonly VERTEX_SHADER = 35633;
-  readonly FRAGMENT_SHADER = 35632;
-  readonly ARRAY_BUFFER = 34962;
-  readonly STATIC_DRAW = 35044;
-  readonly FLOAT = 5126;
-  readonly TRIANGLES = 4;
-  readonly COMPILE_STATUS = 35713;
-  readonly LINK_STATUS = 35714;
-
-  calls: string[] = [];
-  uniforms: Record<string, number[]> = {};
-  viewports: number[][] = [];
-  draws = 0;
-  failCompile = false;
-  failLink = false;
-  noShader = false;
-  noProgram = false;
-  noBuffer = false;
-
-  count = (name: string) => this.calls.filter((call) => call === name).length;
-  uniform = (name: string) => this.uniforms[name] ?? [];
-
-  createShader = (type: number) => {
-    this.calls.push("createShader");
-    return this.noShader ? null : Object.assign(handle(), { type });
-  };
-  shaderSource = () => void this.calls.push("shaderSource");
-  compileShader = () => void this.calls.push("compileShader");
-  getShaderParameter = () => !this.failCompile;
-  deleteShader = () => void this.calls.push("deleteShader");
-  createProgram = () => {
-    this.calls.push("createProgram");
-    return this.noProgram ? null : handle();
-  };
-  attachShader = () => void this.calls.push("attachShader");
-  linkProgram = () => void this.calls.push("linkProgram");
-  getProgramParameter = () => !this.failLink;
-  deleteProgram = () => void this.calls.push("deleteProgram");
-  useProgram = () => void this.calls.push("useProgram");
-  createBuffer = () => {
-    this.calls.push("createBuffer");
-    return this.noBuffer ? null : handle();
-  };
-  bindBuffer = () => void this.calls.push("bindBuffer");
-  bufferData = () => void this.calls.push("bufferData");
-  deleteBuffer = () => void this.calls.push("deleteBuffer");
-  getAttribLocation = () => 0;
-  enableVertexAttribArray = () => void this.calls.push("enableVertexAttribArray");
-  vertexAttribPointer = () => void this.calls.push("vertexAttribPointer");
-  getUniformLocation = (_program: WebGLProgram, name: string) => Object.assign(handle(), { name });
-  viewport = (x: number, y: number, w: number, h: number) => void this.viewports.push([x, y, w, h]);
-  // A uniform the compiler removed has a null location, and setting it does nothing.
-  private set = (location: { name: string } | null, values: number[]) => {
-    if (location !== null) this.uniforms[location.name] = values;
-  };
-  uniform1f = (location: { name: string } | null, x: number) => this.set(location, [x]);
-  uniform2f = (location: { name: string } | null, x: number, y: number) =>
-    this.set(location, [x, y]);
-  uniform3f = (location: { name: string } | null, x: number, y: number, z: number) =>
-    this.set(location, [x, y, z]);
-  drawArrays = () => void (this.draws += 1);
+interface Gl {
+  [method: string]: unknown;
+  failCompile: boolean;
+  failLink: boolean;
+  noShader: boolean;
+  noProgram: boolean;
+  lost: boolean;
+  uniforms: Record<string, number[]>;
+  draws: number;
+  deleted: string[];
 }
 
-class FakeObserver {
-  static all: FakeObserver[] = [];
-  observed: Element[] = [];
-  disconnected = false;
-  constructor(readonly callback: (entries: { isIntersecting: boolean }[]) => void) {
-    FakeObserver.all.push(this);
-  }
-  observe = (target: Element) => void this.observed.push(target);
-  disconnect = () => void (this.disconnected = true);
-  fire = (isIntersecting = true) => act(() => this.callback([{ isIntersecting }]));
-}
-class FakeResizeObserver extends FakeObserver {}
-class FakeIntersectionObserver extends FakeObserver {}
+let gl: Gl;
+let contexts: number;
+let canvasContext: () => unknown;
+let frames: Map<number, FrameRequestCallback>;
+let frameId: number;
+let now: number;
+let prefersDark: boolean;
+let prefersReduced: boolean;
+let mediaListeners: Map<string, Set<() => void>>;
+let resizes: (() => void)[];
+let intersections: ((entries: { isIntersecting: boolean }[]) => void)[];
+let rect: { left: number; top: number; width: number; height: number };
 
-class FakeMedia {
-  listeners = new Set<() => void>();
-  constructor(public matches: boolean) {}
-  addEventListener = (_type: string, listener: () => void) => void this.listeners.add(listener);
-  removeEventListener = (_type: string, listener: () => void) =>
-    void this.listeners.delete(listener);
-  set = (matches: boolean) => {
-    this.matches = matches;
-    act(() => this.listeners.forEach((listener) => listener()));
+const makeGl = (): Gl => {
+  const state: Gl = {
+    failCompile: false,
+    failLink: false,
+    noShader: false,
+    noProgram: false,
+    lost: false,
+    uniforms: {},
+    draws: 0,
+    deleted: [],
+    VERTEX_SHADER: 10,
+    FRAGMENT_SHADER: 11,
+    COMPILE_STATUS,
+    LINK_STATUS,
+    ACTIVE_UNIFORMS,
+    TRIANGLES: 4,
+    COLOR_BUFFER_BIT: 16384,
   };
-}
-
-interface World {
-  gl: FakeGl;
-  motion: FakeMedia;
-  dark: FakeMedia;
-  frames: Map<number, (now: number) => void>;
-  canceled: number[];
-  getContext: ReturnType<typeof vi.fn>;
-  computedColor: { value: string };
-  box: { width: number; height: number };
-  /** Runs the animation frame that is waiting, at this time. */
-  tick: (now: number) => void;
-  intersection: () => FakeIntersectionObserver;
-  resize: () => FakeResizeObserver;
-}
-
-const original = {
-  getContext: Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext"),
-  clientWidth: Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "clientWidth"),
-  clientHeight: Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "clientHeight"),
-  rect: Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getBoundingClientRect"),
-};
-
-const restore = (target: object, name: string, descriptor: PropertyDescriptor | undefined) => {
-  if (descriptor === undefined) Reflect.deleteProperty(target, name);
-  else Object.defineProperty(target, name, descriptor);
-};
-
-const BOX = { width: 800, height: 400 };
-
-const build = (options: { gl?: FakeGl | null; reduced?: boolean; dark?: boolean } = {}): World => {
-  FakeObserver.all = [];
-  const gl = options.gl === undefined ? new FakeGl() : options.gl;
-  const motion = new FakeMedia(options.reduced ?? false);
-  const dark = new FakeMedia(options.dark ?? true);
-  const frames = new Map<number, (now: number) => void>();
-  const canceled: number[] = [];
-  const computedColor = { value: "rgb(241, 241, 241)" };
-  const box = { ...BOX };
-  const getContext = vi.fn(() => gl);
-  let next = 0;
-
-  Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
-    value: getContext,
-    configurable: true,
-  });
-  Object.defineProperty(HTMLCanvasElement.prototype, "clientWidth", {
-    get: () => box.width,
-    configurable: true,
-  });
-  Object.defineProperty(HTMLCanvasElement.prototype, "clientHeight", {
-    get: () => box.height,
-    configurable: true,
-  });
-  Object.defineProperty(HTMLCanvasElement.prototype, "getBoundingClientRect", {
-    value: () => ({ left: 100, top: 50, width: 400, height: 200 }),
-    configurable: true,
-  });
-  vi.stubGlobal("devicePixelRatio", 2);
-  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
-  vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
-  vi.stubGlobal("matchMedia", (query: string) =>
-    query.includes("reduced-motion") ? motion : dark,
-  );
-  vi.stubGlobal("requestAnimationFrame", (callback: (now: number) => void) => {
-    next += 1;
-    frames.set(next, callback);
-    return next;
-  });
-  vi.stubGlobal("cancelAnimationFrame", (id: number) => {
-    canceled.push(id);
-    frames.delete(id);
-  });
-  vi.stubGlobal("getComputedStyle", () => ({ color: computedColor.value }));
-
-  return {
-    gl: gl ?? new FakeGl(),
-    motion,
-    dark,
-    frames,
-    canceled,
-    getContext,
-    computedColor,
-    box,
-    tick: (now) => {
-      const [id, callback] = [...frames.entries()][0] ?? [];
-      if (id === undefined || callback === undefined) throw new Error("no frame is waiting");
-      frames.delete(id);
-      act(() => callback(now));
+  const object = () => Object.create(null);
+  const record =
+    (name: string) =>
+    (location: { name: string } | null, ...values: number[]) => {
+      if (location !== null) state.uniforms[location.name] = values.flatMap((v) => v);
+    };
+  Object.assign(state, {
+    createShader: () => (state.noShader ? null : object()),
+    shaderSource: () => undefined,
+    compileShader: () => undefined,
+    getShaderParameter: () => !state.failCompile,
+    getShaderInfoLog: () => "compile log",
+    deleteShader: () => state.deleted.push("shader"),
+    createProgram: () => (state.noProgram ? null : object()),
+    attachShader: () => undefined,
+    linkProgram: () => undefined,
+    getProgramParameter: (_: unknown, name: number) =>
+      name === ACTIVE_UNIFORMS ? UNIFORMS.length + 1 : !state.failLink,
+    getProgramInfoLog: () => "link log",
+    deleteProgram: () => state.deleted.push("program"),
+    // The last index has no uniform, as the API allows.
+    getActiveUniform: (_: unknown, index: number) =>
+      UNIFORMS[index] === undefined ? null : { name: UNIFORMS[index] },
+    getUniformLocation: (_: unknown, name: string) => ({ name: name.replace(/\[0\]$/, "") }),
+    createVertexArray: () => object(),
+    deleteVertexArray: () => state.deleted.push("vao"),
+    isContextLost: () => state.lost,
+    viewport: () => undefined,
+    clearColor: () => undefined,
+    clear: () => undefined,
+    useProgram: () => undefined,
+    bindVertexArray: () => undefined,
+    uniform1f: record("1f"),
+    uniform2f: record("2f"),
+    uniform3f: record("3f"),
+    uniform4f: record("4f"),
+    uniform4fv: (location: { name: string } | null, values: Float32Array) => {
+      if (location !== null) state.uniforms[location.name] = [...values];
     },
-    intersection: () => {
-      const found = FakeObserver.all.find((o) => o instanceof FakeIntersectionObserver);
-      if (found === undefined) throw new Error("no IntersectionObserver");
-      return found;
+    drawArrays: () => {
+      state.draws += 1;
     },
-    resize: () => {
-      const found = FakeObserver.all.find((o) => o instanceof FakeResizeObserver);
-      if (found === undefined) throw new Error("no ResizeObserver");
-      return found;
-    },
-  };
+  });
+  return state;
 };
 
-const canvasOf = (container: HTMLElement) => {
-  const canvas = container.querySelector("canvas");
-  if (canvas === null) throw new Error("no canvas");
-  return canvas;
+/** Runs the animation frames that were asked for, `ms` later than the last. */
+const tick = (ms = 16) => {
+  now += ms;
+  const due = [...frames.values()];
+  frames.clear();
+  act(() => due.forEach((callback) => callback(now)));
 };
+
+const run = (ms: number, step = 16) => {
+  for (let elapsed = 0; elapsed < ms; elapsed += step) tick(step);
+};
+
+const fire = (target: EventTarget, type: string, props: Record<string, unknown> = {}) =>
+  act(() => {
+    target.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), props));
+  });
+
+const uniform = (name: string) => gl.uniforms[name] ?? [];
+
+const mount = (props: LightRaysProps = {}) => render(<LightRays {...props} />);
 
 beforeEach(() => {
+  gl = makeGl();
+  contexts = 0;
+  canvasContext = () => gl;
+  frames = new Map();
+  frameId = 0;
+  now = 1000;
+  prefersDark = true;
+  prefersReduced = false;
+  mediaListeners = new Map();
+  resizes = [];
+  intersections = [];
+  rect = { left: 0, top: 0, width: 800, height: 600 };
+
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frameId += 1;
+    frames.set(frameId, callback);
+    return frameId;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+  vi.stubGlobal(
+    "matchMedia",
+    (query: string) =>
+      ({
+        get matches() {
+          return query.includes("reduced-motion") ? prefersReduced : prefersDark;
+        },
+        addEventListener: (_: string, listener: () => void) => {
+          const listeners = mediaListeners.get(query) ?? new Set();
+          listeners.add(listener);
+          mediaListeners.set(query, listeners);
+        },
+        removeEventListener: (_: string, listener: () => void) =>
+          mediaListeners.get(query)?.delete(listener),
+      }) as unknown as MediaQueryList,
+  );
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resizes.push(callback);
+      }
+      observe = () => undefined;
+      disconnect = () => undefined;
+    },
+  );
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        intersections.push(callback);
+      }
+      observe = () => undefined;
+      disconnect = () => undefined;
+    },
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((() => {
+    contexts += 1;
+    return canvasContext();
+  }) as never);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    () =>
+      ({
+        ...rect,
+        right: rect.left + rect.width,
+        bottom: rect.top + rect.height,
+        x: rect.left,
+        y: rect.top,
+      }) as DOMRect,
+  );
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
   document.documentElement.removeAttribute("style");
   document.documentElement.removeAttribute("data-theme");
 });
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  restore(HTMLCanvasElement.prototype, "getContext", original.getContext);
-  restore(HTMLCanvasElement.prototype, "clientWidth", original.clientWidth);
-  restore(HTMLCanvasElement.prototype, "clientHeight", original.clientHeight);
-  restore(HTMLCanvasElement.prototype, "getBoundingClientRect", original.rect);
-  Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
 });
 
-const pointerAt = (x: number, y: number) =>
-  act(() => void window.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y })));
-
-// ---------------------------------------------------------------------------------------------
-
-describe("the prerender", () => {
-  it("renders a decorative canvas and touches neither window nor WebGL", () => {
-    const html = renderToString(<LightRays className="hero-rays" />);
-    expect(html).toMatch(/^<canvas /);
-    expect(html).toContain('aria-hidden="true"');
-    expect(html).toContain("hero-rays");
-  });
-});
-
-describe("the WebGL layer", () => {
-  it("builds one program and one triangle, and draws with every uniform", () => {
-    const gl = new FakeGl();
-    const renderer = createRaysRenderer(gl);
-    expect(renderer).not.toBeNull();
-    expect(gl.count("createShader")).toBe(2);
-    expect(gl.count("linkProgram")).toBe(1);
-    expect(gl.count("bufferData")).toBe(1);
-    expect(gl.count("deleteProgram")).toBe(0);
-    const size = { width: 640, height: 320 };
-    const uniforms = rayUniforms(DEFAULTS, size, NO_POINTER, 1.5, [0.1, 0.2, 0.3], "dark");
-    renderer?.draw(uniforms, size);
-    expect(gl.viewports).toEqual([[0, 0, 640, 320]]);
-    expect(gl.draws).toBe(1);
-    for (const name of UNIFORM_NAMES) expect(gl.uniform(name), name).toEqual([...uniforms[name]]);
-    expect(gl.uniform("u_color")).toEqual([0.1, 0.2, 0.3]);
-    expect(gl.uniform("u_axis")).toEqual([0, 1]);
-    renderer?.dispose();
-    expect(gl.count("deleteProgram")).toBe(1);
-    expect(gl.count("deleteBuffer")).toBe(1);
-    expect(gl.count("deleteShader")).toBe(2);
+describe("LightRays", () => {
+  it("is a hidden canvas in a box that the pointer passes through, with the class it is given", () => {
+    const { container } = mount({ className: "hero-rays" });
+    const box = container.firstElementChild as HTMLElement;
+    expect(box.classList.contains("hero-rays")).toBe(true);
+    const canvas = box.querySelector("canvas");
+    expect(canvas?.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it.each<[string, (gl: FakeGl) => void]>([
-    ["no shader can be created", (gl) => (gl.noShader = true)],
-    ["a shader does not compile", (gl) => (gl.failCompile = true)],
-    ["no program can be created", (gl) => (gl.noProgram = true)],
-    ["no buffer can be created", (gl) => (gl.noBuffer = true)],
-    ["the program does not link", (gl) => (gl.failLink = true)],
-  ])("answers null and leaves nothing behind when %s", (_name, break_) => {
-    const gl = new FakeGl();
-    break_(gl);
-    expect(createRaysRenderer(gl)).toBeNull();
-    expect(gl.draws).toBe(0);
-    // Every object it made is released.
-    expect(gl.count("deleteProgram")).toBe(gl.count("createProgram") - (gl.noProgram ? 1 : 0));
-    expect(gl.count("deleteBuffer")).toBe(gl.count("createBuffer") - (gl.noBuffer ? 1 : 0));
+  it("draws, sizing its buffer to the box and the screen", () => {
+    const { container } = mount();
+    run(64);
+    expect(gl.draws).toBeGreaterThan(0);
+    const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+    expect(canvas.width).toBeGreaterThan(0);
+    expect(canvas.width / canvas.height).toBeCloseTo(800 / 600, 1);
+    expect(uniform("uResolution")).toEqual([canvas.width, canvas.height]);
+    expect(uniform("uSource")).toEqual([400, -120]);
+    expect(uniform("uReach")).toEqual([800]);
   });
 
-  it("skips a uniform the compiler removed", () => {
-    const gl = new FakeGl();
-    gl.getUniformLocation = () => null;
-    const renderer = createRaysRenderer(gl);
-    const size = { width: 10, height: 10 };
-    expect(() =>
-      renderer?.draw(rayUniforms(DEFAULTS, size, NO_POINTER, 0, [1, 1, 1], "dark"), size),
-    ).not.toThrow();
-  });
-});
-
-describe("without WebGL", () => {
-  it("shows a still fan of CSS gradients, still decorative, and throws nothing", () => {
-    build({ gl: null });
-    const { container } = render(
-      <LightRays origin="top-left" rayLength={0.7} className="mine" raysColor="rgb(1, 2, 3)" />,
-    );
-    expect(container.querySelector("canvas")).toBeNull();
-    const fan = container.firstElementChild;
-    expect(fan?.tagName).toBe("DIV");
-    expect(fan?.getAttribute("aria-hidden")).toBe("true");
-    expect(fan?.className).toContain("mine");
-    const style = fan?.getAttribute("style") ?? "";
-    expect(style).toContain("conic-gradient");
-    expect(style).toContain("8% -12%");
-    expect(style).toContain("radial-gradient(ellipse 70% 81%");
-    expect(style).toContain("color: rgb(1, 2, 3)");
+  it("resizes its buffer when the box changes", () => {
+    const { container } = mount();
+    run(32);
+    const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+    const before = canvas.width;
+    rect = { ...rect, width: 400, height: 300 };
+    act(() => resizes.forEach((callback) => callback()));
+    run(32);
+    expect(canvas.width).toBeLessThan(before);
+    expect(uniform("uSource")).toEqual([200, -60]);
   });
 
-  it("falls back to the theme's color and takes the caller's class and styles", () => {
-    build({ gl: null });
-    const { container } = render(<LightRays />);
-    expect(container.firstElementChild?.getAttribute("style") ?? "").not.toContain("color: rgb");
+  it("opens from nothing, and at once when it is told not to", () => {
+    mount();
+    tick();
+    expect(uniform("uIntro")[0]).toBeLessThan(1);
+    cleanup();
+    gl = makeGl();
+    mount({ intro: false });
+    tick();
+    expect(uniform("uIntro")[0]).toBeCloseTo(2.6, 5);
   });
 
-  it("falls back when the shader does not compile", () => {
-    const gl = new FakeGl();
-    gl.failCompile = true;
-    build({ gl });
-    const { container } = render(<LightRays />);
-    expect(container.querySelector("canvas")).toBeNull();
-    expect(container.firstElementChild?.tagName).toBe("DIV");
-  });
-});
+  it("is light on a dark page and inked on a light one, as the page says", () => {
+    prefersDark = true;
+    mount({ raysColor: "#ffffff", lightColor: "#000000" });
+    run(32);
+    expect(uniform("uLight")).toEqual([0]);
+    expect(uniform("uColor")).toEqual([1, 1, 1]);
 
-describe("drawing", () => {
-  it("takes every prop, the caller's styles and class included", () => {
-    const world = build();
-    const { container } = render(
-      <LightRays
-        origin="bottom-center"
-        rayLength={2}
-        intensity={0.5}
-        speed={0}
-        flicker={0.5}
-        raysColor="rgb(10, 20, 30)"
-        followPointer={false}
-        className="extra"
-        xstyle={extra.mark}
-      />,
-    );
-    expect(canvasOf(container).className).toContain("extra");
-    expect(world.gl.uniform("u_axis")).toEqual([0, -1]);
-    expect(world.gl.uniform("u_length")).toEqual([2]);
-    expect(world.gl.uniform("u_flicker")).toEqual([0.5]);
-    expect(world.gl.uniform("u_alpha")[0]).toBeCloseTo(0.25, 10);
-  });
-
-  it("creates a premultiplied-alpha context and draws a first frame at the capped ratio", () => {
-    const world = build();
-    const { container } = render(<LightRays />);
-    const canvas = canvasOf(container);
-    expect(world.getContext).toHaveBeenCalledWith(
-      "webgl",
-      expect.objectContaining({ alpha: true, premultipliedAlpha: true }),
-    );
-    expect(canvas.getAttribute("aria-hidden")).toBe("true");
-    // 800 x 400 CSS pixels at a ratio of 2 is drawn at 1.5.
-    expect([canvas.width, canvas.height]).toEqual([1200, 600]);
-    expect(world.gl.draws).toBe(1);
-    expect(world.gl.viewports.at(-1)).toEqual([0, 0, 1200, 600]);
-    expect(world.gl.uniform("u_aspect")).toEqual([2]);
-    expect(world.gl.uniform("u_alpha")[0]).toBeCloseTo(0.4, 10);
-    expect(world.gl.uniform("u_lean")).toEqual([0]);
-    expect(world.gl.uniform("u_time")).toEqual([STATIC_TIME]);
-  });
-
-  it("runs the loop only while it is on screen", () => {
-    const world = build();
-    render(<LightRays />);
-    expect(world.frames.size).toBe(0);
-    world.intersection().fire(true);
-    expect(world.frames.size).toBe(1);
-    world.intersection().fire(false);
-    expect(world.frames.size).toBe(0);
-    expect(world.canceled).toHaveLength(1);
-    world.intersection().fire(true);
-    world.intersection().fire(true);
-    // A second "visible" does not start a second loop.
-    expect(world.frames.size).toBe(1);
-  });
-
-  it("draws about 40 frames a second and advances the pattern at its speed", () => {
-    const world = build();
-    render(<LightRays speed={2} />);
-    world.intersection().fire(true);
-    const drawn = world.gl.draws;
-    world.tick(1000);
-    expect(world.gl.draws).toBe(drawn + 1);
-    expect(world.gl.uniform("u_time")[0]).toBeCloseTo(STATIC_TIME, 10);
-    world.tick(1000 + FRAME_INTERVAL_MS / 2);
-    expect(world.gl.draws).toBe(drawn + 1);
-    world.tick(1000 + FRAME_INTERVAL_MS);
-    expect(world.gl.draws).toBe(drawn + 2);
-    expect(world.gl.uniform("u_time")[0]).toBeCloseTo(
-      STATIC_TIME + (FRAME_INTERVAL_MS / 1000) * 2,
-      10,
-    );
-    // A long pause does not make the pattern jump.
-    world.tick(60_000);
-    expect(world.gl.uniform("u_time")[0]).toBeCloseTo(
-      STATIC_TIME + (FRAME_INTERVAL_MS / 1000) * 2 + 0.2,
-      10,
-    );
-  });
-
-  it("pauses in a hidden tab and resumes when it shows", () => {
-    const world = build();
-    render(<LightRays />);
-    world.intersection().fire(true);
-    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
-    act(() => void document.dispatchEvent(new Event("visibilitychange")));
-    expect(world.frames.size).toBe(0);
-    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
-    act(() => void document.dispatchEvent(new Event("visibilitychange")));
-    expect(world.frames.size).toBe(1);
-  });
-
-  it("redraws at once when the box is resized", () => {
-    const world = build();
-    const { container } = render(<LightRays />);
-    const canvas = canvasOf(container);
-    world.box.width = 400;
-    world.box.height = 400;
-    act(() => world.resize().callback([{ isIntersecting: true }]));
-    expect([canvas.width, canvas.height]).toEqual([600, 600]);
-    expect(world.gl.viewports.at(-1)).toEqual([0, 0, 600, 600]);
-    expect(world.gl.uniform("u_aspect")).toEqual([1]);
-    expect(world.resize().observed).toEqual([canvas]);
-  });
-
-  it("takes new props: redraws a still frame at once, and a moving one on its next frame", () => {
-    const world = build({ reduced: true });
-    const { rerender } = render(<LightRays />);
-    const first = world.gl.draws;
-    rerender(<LightRays intensity={1} origin="left" />);
-    expect(world.gl.draws).toBeGreaterThan(first);
-    expect(world.gl.uniform("u_alpha")[0]).toBeCloseTo(0.5, 10);
-    expect(world.gl.uniform("u_axis")).toEqual([1, 0]);
-
-    const moving = build();
-    const view = render(<LightRays />);
-    moving.intersection().fire(true);
-    view.rerender(<LightRays rayLength={0.5} />);
-    moving.tick(100);
-    expect(moving.gl.uniform("u_length")).toEqual([0.5]);
-  });
-});
-
-/** Eases for far longer than the time constant, in frames of 25 ms. */
-const settle = (world: World, from: number): number => {
-  let now = from;
-  for (let i = 0; i < 100; i += 1) {
-    now += 25;
-    world.tick(now);
-  }
-  return now;
-};
-
-describe("steering", () => {
-  it("leans toward the pointer by at most 12 degrees, easing there", () => {
-    const world = build();
-    render(<LightRays />);
-    world.intersection().fire(true);
-    world.tick(0);
-    expect(world.gl.uniform("u_lean")).toEqual([0]);
-    // The box's right edge, at its vertical middle.
-    pointerAt(500, 150);
-    world.tick(25);
-    const first = world.gl.uniform("u_lean")[0] ?? 0;
-    expect(first).toBeGreaterThan(0);
-    expect(first).toBeLessThan(MAX_LEAN * 0.2);
-    settle(world, 25);
-    expect(world.gl.uniform("u_lean")[0]).toBeCloseTo(MAX_LEAN, 4);
-    // Far outside the box is clamped to the same lean.
-    pointerAt(90_000, -90_000);
-    settle(world, 5000);
-    expect(world.gl.uniform("u_lean")[0]).toBeCloseTo(MAX_LEAN, 4);
-    // The haze moves with it.
-    expect(world.gl.uniform("u_source")[0]).toBeCloseTo(1.05, 3);
-    pointerAt(100, 150);
-    settle(world, 10_000);
-    expect(world.gl.uniform("u_lean")[0]).toBeCloseTo(-MAX_LEAN, 4);
-  });
-
-  it("stays straight down when it does not follow the pointer", () => {
-    const world = build();
-    render(<LightRays followPointer={false} />);
-    world.intersection().fire(true);
-    pointerAt(500, 150);
-    settle(world, 0);
-    expect(world.gl.uniform("u_lean")).toEqual([0]);
-  });
-
-  it("draws one still frame, ignoring the pointer, when motion is reduced", () => {
-    const world = build({ reduced: true });
-    render(<LightRays />);
-    world.intersection().fire(true);
-    expect(world.frames.size).toBe(0);
-    pointerAt(500, 150);
-    expect(world.gl.uniform("u_lean")).toEqual([0]);
-    expect(world.gl.uniform("u_time")).toEqual([STATIC_TIME]);
-    const drawn = world.gl.draws;
-    // Becoming visible or hidden does not draw again; it is the same frame.
-    world.intersection().fire(false);
-    expect(world.gl.draws).toBe(drawn + 1);
-  });
-
-  it("starts and stops the loop when the motion preference changes", () => {
-    const world = build({ reduced: true });
-    render(<LightRays />);
-    world.intersection().fire(true);
-    expect(world.frames.size).toBe(0);
-    world.motion.set(false);
-    expect(world.frames.size).toBe(1);
-    world.tick(0);
-    pointerAt(500, 150);
-    world.tick(100);
-    expect(world.gl.uniform("u_lean")[0]).toBeGreaterThan(0);
-    world.motion.set(true);
-    expect(world.frames.size).toBe(0);
-    expect(world.gl.uniform("u_lean")).toEqual([0]);
-    expect(world.gl.uniform("u_time")).toEqual([STATIC_TIME]);
-  });
-});
-
-describe("the color", () => {
-  it("takes the theme's color, tinted white on a dark page", () => {
-    const world = build();
-    document.documentElement.setAttribute("data-theme", "dark");
-    render(<LightRays />);
-    const color = world.gl.uniform("u_color");
-    expect(color).toHaveLength(3);
-    expect(color.every((value) => value > 0.95 && value <= 1)).toBe(true);
-  });
-
-  it("follows the scheme when the page changes it, and when the browser does", async () => {
-    const world = build({ dark: true });
-    render(<LightRays />);
-    const dark = world.gl.uniform("u_color");
-    const darkAlpha = world.gl.uniform("u_alpha")[0] ?? 0;
-    // The page picks the light scheme: the theme's text color turns near black.
-    world.computedColor.value = "rgb(17, 17, 17)";
     document.documentElement.style.colorScheme = "light";
-    await act(async () => {
-      await Promise.resolve();
+    return vi.waitFor(() => {
+      run(32);
+      expect(uniform("uLight")).toEqual([1]);
+      expect(uniform("uColor")).toEqual([0, 0, 0]);
     });
-    const light = world.gl.uniform("u_color");
-    expect(light[2]).toBeGreaterThan(light[0] ?? 1);
-    expect(light[0]).toBeLessThan((dark[0] ?? 0) - 0.3);
-    expect(world.gl.uniform("u_alpha")[0]).toBeLessThan(darkAlpha);
-
-    // With no choice made, the browser's scheme rules.
-    document.documentElement.style.colorScheme = "";
-    world.computedColor.value = "rgb(241, 241, 241)";
-    world.dark.set(true);
-    expect(world.gl.uniform("u_color")[0]).toBeCloseTo(dark[0] ?? 0, 10);
-    expect(world.gl.uniform("u_alpha")[0]).toBeCloseTo(darkAlpha, 10);
   });
 
-  it("falls back to white or a blue-gray when the computed color cannot be read", () => {
-    const world = build({ dark: false });
-    world.computedColor.value = "oklch(0.5 0.1 200)";
-    render(<LightRays />);
-    const veil = world.gl.uniform("u_color");
-    expect(veil[2]).toBeGreaterThan(veil[0] ?? 1);
-    world.computedColor.value = "oklch(0.5 0.1 200)";
-    world.dark.set(true);
-    expect(world.gl.uniform("u_color").every((value) => value > 0.95)).toBe(true);
+  it("follows the browser's scheme when the page has no choice", () => {
+    prefersDark = false;
+    mount({ raysColor: "#ffffff", lightColor: "#000000" });
+    run(32);
+    expect(uniform("uLight")).toEqual([1]);
+    prefersDark = true;
+    act(() =>
+      mediaListeners.get("(prefers-color-scheme: dark)")?.forEach((listener) => listener()),
+    );
+    run(32);
+    expect(uniform("uLight")).toEqual([0]);
   });
 
-  it("uses a color the caller gives as it is, and goes back to the theme when it is removed", () => {
-    const world = build();
-    world.computedColor.value = "rgb(255, 0, 0)";
-    const { rerender } = render(<LightRays raysColor="rgb(255, 0, 0)" />);
-    expect(world.gl.uniform("u_color")).toEqual([1, 0, 0]);
-    world.computedColor.value = "rgb(241, 241, 241)";
-    rerender(<LightRays />);
-    expect(world.gl.uniform("u_color")[1]).toBeGreaterThan(0.9);
-  });
-});
-
-describe("losing the context", () => {
-  it("stops, and starts again with fresh objects when the context is restored", () => {
-    const world = build();
-    const { container } = render(<LightRays />);
-    const canvas = canvasOf(container);
-    world.intersection().fire(true);
-    const lost = new Event("webglcontextlost", { cancelable: true });
-    act(() => void canvas.dispatchEvent(lost));
-    // preventDefault is what lets the browser restore the context.
-    expect(lost.defaultPrevented).toBe(true);
-    expect(world.frames.size).toBe(0);
-    const drawn = world.gl.draws;
-    // Nothing is drawn while it is lost, whatever happens to the box or the page.
-    act(() => world.resize().callback([{ isIntersecting: true }]));
-    world.motion.set(true);
-    world.motion.set(false);
-    expect(world.gl.draws).toBe(drawn);
-    const shaders = world.gl.count("createShader");
-    act(() => void canvas.dispatchEvent(new Event("webglcontextrestored")));
-    expect(world.gl.count("createShader")).toBe(shaders + 2);
-    expect(world.gl.draws).toBe(drawn + 1);
-    expect(world.frames.size).toBe(1);
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])("takes lightMode %j as given", (lightMode, expected) => {
+    mount({ lightMode });
+    run(32);
+    expect(uniform("uLight")).toEqual([expected]);
   });
 
-  it("falls back to CSS when the context cannot be rebuilt", () => {
-    const world = build();
-    const { container } = render(<LightRays />);
-    const canvas = canvasOf(container);
-    act(() => void canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
-    world.gl.failCompile = true;
-    act(() => void canvas.dispatchEvent(new Event("webglcontextrestored")));
-    expect(container.querySelector("canvas")).toBeNull();
-    expect(container.firstElementChild?.tagName).toBe("DIV");
+  it("passes its settings to the shader and redraws when they change", () => {
+    const { rerender } = mount({ intensity: 2, rayLength: 1.5, opacity: 0.5, pulsating: true });
+    run(32);
+    expect(uniform("uIntensity")).toEqual([2]);
+    expect(uniform("uLength")).toEqual([1.5]);
+    expect(uniform("uOpacity")).toEqual([0.5]);
+    expect(uniform("uPulsating")).toEqual([1]);
+    rerender(<LightRays intensity={3} raysSpeed={0} />);
+    run(64);
+    expect(uniform("uIntensity")).toEqual([3]);
+    expect(uniform("uPulsating")).toEqual([0]);
   });
-});
 
-describe("unmounting", () => {
-  it("cancels the frame, disconnects the observers, removes listeners and deletes GL objects", () => {
-    const world = build();
-    const { container, unmount } = render(<LightRays />);
-    const canvas = canvasOf(container);
-    world.intersection().fire(true);
-    expect(world.frames.size).toBe(1);
-    const removed: string[] = [];
-    const removeWindow = vi.spyOn(window, "removeEventListener");
-    const removeDocument = vi.spyOn(document, "removeEventListener");
-    const removeCanvas = vi.spyOn(canvas, "removeEventListener");
+  it("comes to rest when nothing moves, and wakes for a change", () => {
+    const { rerender } = mount({ raysSpeed: 0, intro: false });
+    run(500);
+    expect(frames.size).toBe(0);
+    const draws = gl.draws;
+    rerender(<LightRays raysSpeed={0} intro={false} intensity={4} />);
+    run(32);
+    expect(gl.draws).toBeGreaterThan(draws);
+    expect(uniform("uIntensity")).toEqual([4]);
+  });
+
+  it("moves slower for a visitor who asks for less motion, and skips the intro", () => {
+    prefersReduced = true;
+    mount();
+    tick(16);
+    expect(uniform("uIntro")[0]).toBeCloseTo(2.6, 5);
+    const slow = uniform("uTime")[0] ?? 0;
+    cleanup();
+    gl = makeGl();
+    prefersReduced = false;
+    mount({ intro: false });
+    tick(16);
+    expect(slow).toBeLessThan(uniform("uTime")[0] ?? 0);
+  });
+
+  describe("the pointer", () => {
+    it("casts a shadow where it is, and takes it back when it leaves", () => {
+      mount({ intro: false });
+      run(32);
+      expect(uniform("uShadow")[2]).toBe(0);
+      fire(window, "pointermove", { clientX: 200, clientY: 100 });
+      run(1200);
+      const [x, y, presence] = uniform("uShadow");
+      expect(x).toBeCloseTo(200, 0);
+      expect(y).toBeCloseTo(100, 0);
+      expect(presence).toBeGreaterThan(0.9);
+      fire(document.documentElement, "pointerleave");
+      run(1500);
+      expect(uniform("uShadow")[2]).toBeLessThan(0.05);
+    });
+
+    it("is outside when it is beyond the box", () => {
+      mount({ intro: false });
+      fire(window, "pointermove", { clientX: 900, clientY: 100 });
+      run(500);
+      expect(uniform("uShadow")[2]).toBe(0);
+    });
+
+    it("steers the beam toward itself, and not when told not to", () => {
+      mount({ intro: false, mouseInfluence: 1 });
+      run(32);
+      expect(uniform("uAim")).toEqual([0, 1]);
+      fire(window, "pointermove", { clientX: 800, clientY: 600 });
+      run(1500);
+      expect(uniform("uAim")[0]).toBeGreaterThan(0.3);
+      cleanup();
+      gl = makeGl();
+      mount({ intro: false, mouseInfluence: 1, followMouse: false });
+      fire(window, "pointermove", { clientX: 800, clientY: 600 });
+      run(500);
+      expect(uniform("uAim")).toEqual([0, 1]);
+    });
+
+    it("casts no shadow when told not to", () => {
+      mount({ intro: false, cursorShadow: false });
+      fire(window, "pointermove", { clientX: 100, clientY: 100 });
+      run(500);
+      expect(uniform("uShadow")[2]).toBe(0);
+    });
+
+    it("sends a ripple on a click, and no more than four at once", () => {
+      mount({ intro: false });
+      run(32);
+      for (let click = 0; click < 6; click++) {
+        fire(window, "pointerdown", { clientX: 100 + click, clientY: 100 });
+      }
+      run(300);
+      const pulses = uniform("uPulses");
+      expect(pulses).toHaveLength(16);
+      expect([0, 4, 8, 12].filter((index) => (pulses[index + 2] ?? 0) > 0)).toHaveLength(4);
+      run(2600);
+      expect(uniform("uPulses").every((value) => value === 0)).toBe(true);
+    });
+
+    it("ignores a click outside the box, a click when told not to and one under reduced motion", () => {
+      mount({ intro: false });
+      fire(window, "pointerdown", { clientX: 900, clientY: 100 });
+      run(100);
+      expect(uniform("uPulses").every((value) => value === 0)).toBe(true);
+      cleanup();
+      gl = makeGl();
+      mount({ intro: false, clickPulse: false });
+      fire(window, "pointerdown", { clientX: 100, clientY: 100 });
+      run(100);
+      expect(uniform("uPulses").every((value) => value === 0)).toBe(true);
+      cleanup();
+      gl = makeGl();
+      prefersReduced = true;
+      mount({ intro: false });
+      fire(window, "pointerdown", { clientX: 100, clientY: 100 });
+      run(100);
+      expect(uniform("uPulses").every((value) => value === 0)).toBe(true);
+    });
+
+    it("lets go when a finger lifts, not when a mouse button does", () => {
+      mount({ intro: false });
+      fire(window, "pointermove", { clientX: 100, clientY: 100 });
+      run(1200);
+      fire(window, "pointerup", { pointerType: "mouse" });
+      run(500);
+      expect(uniform("uShadow")[2]).toBeGreaterThan(0.9);
+      fire(window, "pointerup", { pointerType: "touch" });
+      run(1500);
+      expect(uniform("uShadow")[2]).toBeLessThan(0.05);
+    });
+  });
+
+  describe("when it need not draw", () => {
+    it("stops while it is scrolled out of sight, and starts again", () => {
+      mount();
+      run(32);
+      act(() => intersections.forEach((callback) => callback([{ isIntersecting: false }])));
+      run(64);
+      expect(frames.size).toBe(0);
+      const draws = gl.draws;
+      run(64);
+      expect(gl.draws).toBe(draws);
+      act(() => intersections.forEach((callback) => callback([{ isIntersecting: true }])));
+      run(64);
+      expect(gl.draws).toBeGreaterThan(draws);
+    });
+
+    it("stops while the tab is hidden", () => {
+      mount();
+      run(32);
+      const visibility = vi.spyOn(document, "visibilityState", "get");
+      visibility.mockReturnValue("hidden");
+      fire(document, "visibilitychange");
+      run(64);
+      expect(frames.size).toBe(0);
+      visibility.mockReturnValue("visible");
+      fire(document, "visibilitychange");
+      run(64);
+      expect(frames.size).toBeGreaterThan(0);
+    });
+
+    it("starts hidden when the tab is", () => {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      mount();
+      expect(frames.size).toBe(0);
+    });
+  });
+
+  describe("a failing context", () => {
+    it.each([
+      ["no WebGL 2", () => ((canvasContext = () => null), undefined)],
+      ["a shader that does not exist", () => (gl.noShader = true)],
+      ["a shader that does not compile", () => (gl.failCompile = true)],
+      ["a program that does not exist", () => (gl.noProgram = true)],
+      ["a program that does not link", () => (gl.failLink = true)],
+    ])("draws nothing for %s, and leaves the box", (_, setup) => {
+      setup();
+      const { container } = mount();
+      run(64);
+      expect(gl.draws).toBe(0);
+      expect(container.querySelector("canvas")).not.toBeNull();
+    });
+
+    it("stops drawing when the context is lost, and builds again when it is restored", () => {
+      const { container } = mount();
+      const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+      run(32);
+      const lost = new Event("webglcontextlost", { cancelable: true });
+      gl.lost = true;
+      act(() => {
+        canvas.dispatchEvent(lost);
+      });
+      expect(lost.defaultPrevented).toBe(true);
+      run(64);
+      const draws = gl.draws;
+      run(64);
+      expect(gl.draws).toBe(draws);
+      const before = contexts;
+      gl.lost = false;
+      fire(canvas, "webglcontextrestored");
+      run(64);
+      expect(contexts).toBe(before + 1);
+      expect(gl.draws).toBeGreaterThan(draws);
+    });
+
+    it("does not free what a lost context took with it", () => {
+      const { unmount } = mount();
+      run(32);
+      gl.lost = true;
+      unmount();
+      expect(gl.deleted).not.toContain("program");
+    });
+  });
+
+  it("lets go of everything when it goes", () => {
+    const { unmount } = mount();
+    run(32);
     unmount();
-    removeWindow.mock.calls.forEach(([type]) => removed.push(`window:${type}`));
-    removeDocument.mock.calls.forEach(([type]) => removed.push(`document:${type}`));
-    removeCanvas.mock.calls.forEach(([type]) => removed.push(`canvas:${type}`));
-    expect(removed).toEqual(
-      expect.arrayContaining([
-        "window:pointermove",
-        "document:visibilitychange",
-        "canvas:webglcontextlost",
-        "canvas:webglcontextrestored",
-      ]),
-    );
-    expect(world.frames.size).toBe(0);
-    expect(FakeObserver.all.every((observer) => observer.disconnected)).toBe(true);
-    expect(world.motion.listeners.size).toBe(0);
-    expect(world.dark.listeners.size).toBe(0);
-    expect(world.gl.count("deleteProgram")).toBe(1);
-    expect(world.gl.count("deleteBuffer")).toBe(1);
-    expect(world.gl.count("deleteShader")).toBe(2);
-    // Later pointer moves or restored visibility do nothing.
-    const drawn = world.gl.draws;
-    pointerAt(500, 150);
-    expect(world.gl.draws).toBe(drawn);
-  });
-
-  it("unmounts cleanly while lost and before the first frame", () => {
-    const world = build();
-    const { container, unmount } = render(<LightRays />);
-    act(
-      () =>
-        void canvasOf(container).dispatchEvent(new Event("webglcontextlost", { cancelable: true })),
-    );
-    expect(() => unmount()).not.toThrow();
-    // A lost context has no objects left to delete.
-    expect(world.gl.count("deleteProgram")).toBe(0);
+    expect(gl.deleted).toEqual(expect.arrayContaining(["program", "vao"]));
+    expect(frames.size).toBe(0);
+    const draws = gl.draws;
+    fire(window, "pointermove", { clientX: 10, clientY: 10 });
+    fire(window, "pointerdown", { clientX: 10, clientY: 10 });
+    run(64);
+    expect(gl.draws).toBe(draws);
+    expect(mediaListeners.get("(prefers-color-scheme: dark)")?.size ?? 0).toBe(0);
   });
 });
