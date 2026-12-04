@@ -325,7 +325,7 @@ const Footer = () => (
 
 /** The landing page: what Davloom is, what it offers, and how to start. */
 // The rays are WebGL, so they load after the page is interactive and never delay its first paint.
-// Cool white on the dark page, Cloudflare orange on the light one, where white light could not show.
+// Cool white on the dark page, silver on the light one, where white light could not show.
 const LightRays = lazy(() =>
   import("../effects/LightRays").then((module) => ({ default: module.LightRays })),
 );
@@ -353,7 +353,7 @@ const Backdrop = () => {
         <Suspense fallback={null}>
           <LightRays
             raysColor="#f2f4ff"
-            lightColor="#ff9a3c"
+            lightColor="#8892a4"
             lightMode="auto"
             rayLength={1.6}
             intensity={1.5}
