@@ -1,0 +1,94 @@
+import { expect, test as base, type Page } from "@playwright/test";
+
+/**
+ * Playwright's test, with one check added to every test: the page logged no error or warning,
+ * threw nothing, failed no request and got no answer of 400 or more. A test that expects one of
+ * them says which with `test.use({ expected: { ignore: [/pattern/] } })`.
+ */
+const PIXEL =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40"><rect width="200" height="40" fill="#f6821f"/></svg>';
+
+/**
+ * `goto` and `reload` that return once the page's code has run (`data-hydrated` on <html>, set by
+ * apps/site/src/routes/__root.tsx), as a person sees it: the buttons of the prerendered HTML do
+ * nothing before that. A test that names `waitUntil` looks at the HTML alone, so it waits for what
+ * it names.
+ */
+const afterHydration = (page: Page) => {
+  const goto = page.goto.bind(page);
+  const reload = page.reload.bind(page);
+  const ready = () => page.waitForSelector("html[data-hydrated]", { state: "attached" });
+  page.goto = async (url, options) => {
+    const response = await goto(url, options);
+    if (options?.waitUntil === undefined) await ready();
+    return response;
+  };
+  page.reload = async (options) => {
+    const response = await reload(options);
+    if (options?.waitUntil === undefined) await ready();
+    return response;
+  };
+};
+
+export const test = base.extend<{
+  expected: { ignore: RegExp[] };
+  external: string[];
+  problems: undefined;
+}>({
+  expected: [{ ignore: [] }, { option: true }],
+  context: async ({ context }, use) => {
+    context.pages().forEach(afterHydration);
+    context.on("page", afterHydration);
+    await use(context);
+  },
+  // Whatever the page asks of another site, which the tests answer themselves: they run offline,
+  // and a page of this site asks for the Deploy to Cloudflare button's picture and nothing else.
+  external: [
+    async ({ context, baseURL }, use) => {
+      const asked: string[] = [];
+      await context.route(
+        (url) => url.origin !== new URL(baseURL ?? "http://127.0.0.1").origin,
+        (route) => {
+          asked.push(route.request().url());
+          return route.fulfill({ contentType: "image/svg+xml", body: PIXEL });
+        },
+      );
+      await use(asked);
+    },
+    { auto: true },
+  ],
+  problems: [
+    async ({ page, expected }, use) => {
+      const found: string[] = [];
+      page.on("console", (message) => {
+        // The hero's WebGL canvas, in a headless browser with no GPU, makes the driver say so.
+        if (message.text().includes("GL Driver Message")) return;
+        if (message.type() === "error" || message.type() === "warning") {
+          found.push(`console.${message.type()}: ${message.text()}`);
+        }
+      });
+      page.on("pageerror", (error) => found.push(`pageerror: ${error.message}`));
+      page.on("requestfailed", (request) => {
+        const reason = request.failure()?.errorText ?? "";
+        // A request the browser drops because the visitor moved on is no failure of the site.
+        if (
+          !reason.includes("ERR_ABORTED") &&
+          reason !== "NS_BINDING_ABORTED" &&
+          reason !== "cancelled"
+        ) {
+          found.push(`requestfailed: ${request.url()} ${reason}`);
+        }
+      });
+      page.on("response", (response) => {
+        if (response.status() >= 400) found.push(`HTTP ${response.status()}: ${response.url()}`);
+      });
+      await use(undefined);
+      expect(
+        found.filter((line) => !expected.ignore.some((pattern) => pattern.test(line))),
+      ).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+export { expect };

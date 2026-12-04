@@ -22,8 +22,11 @@ const base = Number(process.env.DAVLOOM_UI_PORT_BASE ?? "") || 4310;
 export const BUN_PORT = base;
 export const WORKERS_PORT = base + 1;
 export const DEV_WORKER_PORT = base + 3;
+/** The website's production build, served by `scripts/serve-site.ts`, for `playwright.site.config.ts`. */
+export const SITE_PORT = base + 4;
 
 export const BUN_ORIGIN = `http://127.0.0.1:${BUN_PORT}`;
+export const SITE_ORIGIN = `http://127.0.0.1:${SITE_PORT}`;
 export const WORKERS_ORIGIN = `http://127.0.0.1:${WORKERS_PORT}`;
 /** The `dev` project's Worker, on the host name the dev server shares. */
 export const DEV_WORKER_ORIGIN = `http://localhost:${DEV_WORKER_PORT}`;
