@@ -353,7 +353,7 @@ const Backdrop = () => {
         <Suspense fallback={null}>
           <LightRays
             raysColor="#f2f4ff"
-            lightColor="#8892a4"
+            lightColor="#6b7385"
             lightMode="auto"
             rayLength={1.6}
             intensity={1.5}
