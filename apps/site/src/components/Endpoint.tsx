@@ -20,7 +20,7 @@ import { shell } from "../content/shell";
 import { FieldList } from "./FieldList";
 import { MethodToken } from "./MethodToken";
 import { Pager, type PagerTarget } from "./Pager";
-import { ReferenceSideNav } from "./Sidebars";
+import { referenceNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";
 
 // The examples sit beside the operation on a wide window and under its path on a narrow one.
@@ -98,7 +98,7 @@ const target = (operation: Operation | undefined): PagerTarget | undefined =>
 export const Endpoint = ({ operation }: { operation: Operation }) => {
   const { previous, next } = operationNeighbours(operation);
   return (
-    <SiteShell sidebar={<ReferenceSideNav current={operation} />} section="reference">
+    <SiteShell navigation={referenceNavigation(operation)} section="reference">
       <HStack gap={10} xstyle={styles.layout}>
         <VStack gap={6} xstyle={styles.article}>
           <Text type="supporting" color="accent">

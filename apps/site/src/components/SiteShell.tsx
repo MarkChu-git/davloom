@@ -1,46 +1,24 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
-import { Kbd } from "@astryxdesign/core/Kbd";
 import { HStack } from "@astryxdesign/core/Layout";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { SideNav } from "@astryxdesign/core/SideNav";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { LoomMark } from "@davloom/ui";
+import { useRouterState } from "@tanstack/react-router";
 import * as stylex from "@stylexjs/stylex";
-import { Search } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { REPOSITORY_URL } from "../content/nav";
-import { setAppearanceMode, useAppearanceMode, type AppearanceMode } from "./appearance";
 import { GithubMark } from "./GithubMark";
+import { NavMenu, type MenuLink } from "./NavMenu";
 import { SearchPalette } from "./SearchPalette";
+import { SearchTrigger } from "./SearchTrigger";
+import { ThemeToggle } from "./ThemeToggle";
 
-// The top bar of a phone has room for the search and little else: the color mode, the shortcut
-// hint and the GitHub link are for wider screens, and the menu button of the sidebar keeps its place.
-const NARROW = "@media (max-width: 760px)";
-
-// A component's own `display` is set by its own style, and a `display: null` here would clear it,
-// so each group of controls sits in a stack (a flex box) that this shows or hides as a whole.
+// On a phone the links of the top bar live in the menu. A component's own `display` is set by its
+// own style, so the group sits in a stack (a flex box) that this hides as a whole.
 const styles = stylex.create({
-  onlyWide: { display: { default: "flex", [NARROW]: "none" } },
-  onlyNarrow: { display: { default: "none", [NARROW]: "flex" } },
+  links: { display: { default: "flex", "@media (max-width: 760px)": "none" } },
 });
-
-const isMode = (value: string): value is AppearanceMode =>
-  value === "light" || value === "dark" || value === "system";
-
-const AppearanceSwitch = () => (
-  <SegmentedControl
-    label="Color mode"
-    size="sm"
-    value={useAppearanceMode()}
-    onChange={(mode) => {
-      if (isMode(mode)) setAppearanceMode(mode);
-    }}
-  >
-    <SegmentedControlItem value="light" label="Light" />
-    <SegmentedControlItem value="dark" label="Dark" />
-    <SegmentedControlItem value="system" label="System" />
-  </SegmentedControl>
-);
 
 /** Opens the search on ⌘K or Ctrl+K, and on "/" outside a field, as the documentation sites do. */
 const useSearchShortcut = (open: () => void) => {
@@ -69,74 +47,77 @@ const useSearchShortcut = (open: () => void) => {
  */
 export const SiteShell = ({
   children,
-  sidebar,
+  navigation,
   section,
 }: {
   children: ReactNode;
-  sidebar?: ReactNode;
+  /** The sections of the sidebar a page of the documentation or of the API reference passes. */
+  navigation?: { label: string; sections: ReactNode };
   section: "home" | "docs" | "reference";
 }) => {
   const [isSearching, setIsSearching] = useState(false);
+  // The menu stays open for the page it was opened on, so a link inside it closes it by moving on.
+  const [menuPath, setMenuPath] = useState<string | undefined>(undefined);
+  const path = useRouterState({ select: (state) => state.location.pathname });
   useSearchShortcut(() => setIsSearching(true));
+  const links: readonly MenuLink[] = [
+    { label: "Docs", href: "/docs", isSelected: section === "docs" },
+    { label: "API", href: "/reference", isSelected: section === "reference" },
+    { label: "Quickstart", href: "/docs/quickstart", isSelected: false },
+  ];
   return (
     <>
       <AppShell
         height="auto"
         variant="surface"
+        mobileNav={false}
         topNav={
           <TopNav
             label="Davloom"
             heading={<TopNavHeading logo={<LoomMark />} heading="Davloom" headingHref="/" />}
             startContent={
-              <>
-                <TopNavItem label="Docs" href="/docs" isSelected={section === "docs"} />
-                <TopNavItem label="API" href="/reference" isSelected={section === "reference"} />
-                <TopNavItem label="Quickstart" href="/docs/quickstart" />
-              </>
+              <HStack xstyle={styles.links}>
+                {links.map((link) => (
+                  <TopNavItem
+                    key={link.href}
+                    label={link.label}
+                    href={link.href}
+                    isSelected={link.isSelected}
+                  />
+                ))}
+              </HStack>
             }
             endContent={
               <>
-                <HStack xstyle={styles.onlyWide}>
-                  <Button
-                    label="Search"
-                    variant="secondary"
-                    size="sm"
-                    icon={<Search size={16} aria-hidden />}
-                    endContent={<Kbd keys="mod+k" />}
-                    onClick={() => setIsSearching(true)}
-                  />
-                </HStack>
-                <HStack xstyle={styles.onlyNarrow}>
-                  <Button
-                    label="Search"
-                    variant="secondary"
-                    size="sm"
-                    isIconOnly
-                    icon={<Search size={16} aria-hidden />}
-                    onClick={() => setIsSearching(true)}
-                  />
-                </HStack>
-                <HStack xstyle={styles.onlyWide}>
-                  <AppearanceSwitch />
-                </HStack>
-                <HStack xstyle={styles.onlyWide}>
-                  <Button
-                    label="GitHub"
-                    tooltip="GitHub"
-                    variant="ghost"
-                    size="sm"
-                    isIconOnly
-                    icon={<GithubMark />}
-                    href={REPOSITORY_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  />
-                </HStack>
+                <SearchTrigger onOpen={() => setIsSearching(true)} />
+                <ThemeToggle />
+                <Button
+                  label="GitHub"
+                  tooltip="GitHub"
+                  variant="ghost"
+                  size="sm"
+                  isIconOnly
+                  icon={<GithubMark />}
+                  href={REPOSITORY_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                />
+                <NavMenu
+                  isOpen={menuPath === path}
+                  onOpenChange={(isOpen) => setMenuPath(isOpen ? path : undefined)}
+                  links={links}
+                >
+                  {navigation?.sections}
+                </NavMenu>
               </>
             }
           />
         }
-        sideNav={sidebar}
+        sideNav={
+          navigation === undefined ? undefined : (
+            <SideNav aria-label={navigation.label}>{navigation.sections}</SideNav>
+          )
+        }
       >
         {children}
       </AppShell>

@@ -10,7 +10,7 @@ import * as stylex from "@stylexjs/stylex";
 import { OPERATION_GROUPS, referencePath } from "../api/spec";
 import { shell } from "../content/shell";
 import { MethodToken } from "./MethodToken";
-import { ReferenceSideNav } from "./Sidebars";
+import { referenceNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";
 
 const styles = stylex.create({
@@ -33,7 +33,7 @@ curl -b jar.txt "$DAVLOOM_URL/api/me"`;
 
 /** The start of the API reference: how to call the API, and every operation of it. */
 export const ReferenceIndex = () => (
-  <SiteShell sidebar={<ReferenceSideNav current={undefined} />} section="reference">
+  <SiteShell navigation={referenceNavigation(undefined)} section="reference">
     <VStack gap={8} xstyle={styles.page}>
       <VStack gap={4}>
         <Text type="supporting" color="accent">

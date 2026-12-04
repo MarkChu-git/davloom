@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OPERATIONS, operationBySlug, operationNeighbours, referencePath } from "../api/spec";
 import { titleOf } from "../content/docs";
 import { DOC_PAGES, docPath, neighbours } from "../content/nav";
+import { setAppearanceMode } from "../components/appearance";
 import { getRouter } from "../router";
 
 // A canceled animation's `finished` promise rejects, and browsers mark that rejection as handled
@@ -27,6 +28,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 /** The whole site, as the browser loads it at `href`. */
@@ -236,12 +238,12 @@ describe("the search", () => {
     expect((await screen.findAllByText("Cloudflare Workers Free")).length).toBeGreaterThan(1);
   });
 
-  it("opens from the icon-only button that a phone's bar shows in its place", async () => {
+  it("opens from the one search button, which a phone's bar folds to its icon", async () => {
     const user = userEvent.setup();
     await openSite("/");
     const buttons = screen.getAllByRole("button", { name: /search/i });
-    expect(buttons).toHaveLength(2);
-    await user.click(buttons[1]!);
+    expect(buttons).toHaveLength(1);
+    await user.click(buttons[0]!);
     expect(await screen.findByRole("combobox")).toBeDefined();
   });
 
@@ -260,15 +262,65 @@ describe("the search", () => {
   });
 });
 
+/** A browser that prefers dark. */
+const prefersDark = (query: string): MediaQueryList => ({
+  matches: query === "(prefers-color-scheme: dark)",
+  media: query,
+  onchange: null,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => false,
+});
+
 describe("the color mode", () => {
-  it("is chosen with the switch and remembered", async () => {
+  it("is flipped with the one button and remembered", async () => {
     const user = userEvent.setup();
     localStorage.clear();
     await openSite("/");
-    await user.click(screen.getByRole("radio", { name: "Dark" }));
+    const toggle = screen.getByRole("button", { name: "Toggle color mode" });
+    setAppearanceMode("system");
+    // With no mode chosen the page follows the browser's scheme, which is light here.
+    await user.click(toggle);
     expect(localStorage.getItem("davloom-appearance")).toBe("dark");
     expect(document.documentElement.style.colorScheme).toBe("dark");
-    await user.click(screen.getByRole("radio", { name: "System" }));
-    expect(localStorage.getItem("davloom-appearance")).toBeNull();
+    await user.click(toggle);
+    expect(localStorage.getItem("davloom-appearance")).toBe("light");
+    expect(document.documentElement.style.colorScheme).toBe("light");
+  });
+
+  it("flips a browser that prefers dark to light", async () => {
+    const user = userEvent.setup();
+    localStorage.clear();
+    setAppearanceMode("system");
+    vi.spyOn(window, "matchMedia").mockImplementation(prefersDark);
+    await openSite("/docs");
+    await user.click(screen.getByRole("button", { name: "Toggle color mode" }));
+    expect(localStorage.getItem("davloom-appearance")).toBe("light");
+  });
+});
+
+describe("the navigation menu of a phone", () => {
+  it("floats over the page with the links of the bar and the sidebar, and closes on a move", async () => {
+    const user = userEvent.setup();
+    const router = await openSite("/docs/quickstart");
+    const open = screen.getByRole("button", { name: "Open navigation" });
+    await user.click(open);
+    const menu = await screen.findByRole("navigation", { name: "Site" });
+    expect(within(menu).getByRole("link", { name: "API" }).getAttribute("href")).toBe("/reference");
+    expect(within(menu).getByRole("link", { name: "Introduction" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Close navigation" })).toBeDefined();
+    await user.click(within(menu).getByRole("link", { name: "Introduction" }));
+    await router.load();
+    expect(await screen.findByRole("button", { name: "Open navigation" })).toBeDefined();
+  });
+
+  it("has no sidebar entries on the landing page, only the links of the bar", async () => {
+    const user = userEvent.setup();
+    await openSite("/");
+    await user.click(screen.getByRole("button", { name: "Open navigation" }));
+    const menu = await screen.findByRole("navigation", { name: "Site" });
+    expect(within(menu).getAllByRole("link")).toHaveLength(3);
   });
 });

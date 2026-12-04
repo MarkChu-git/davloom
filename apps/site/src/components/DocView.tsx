@@ -12,7 +12,7 @@ import { docPath, editUrl, groupOf, neighbours, rewriteLinks, type DocPage } fro
 import { GithubMark } from "./GithubMark";
 import { shell } from "../content/shell";
 import { Pager } from "./Pager";
-import { DocsSideNav } from "./Sidebars";
+import { docsNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";
 
 /** What a fence in the documentation may name, besides the languages Astryx knows. */
@@ -47,7 +47,7 @@ export const DocView = ({ page }: { page: DocPage }) => {
   const { previous, next } = neighbours(page);
   const group = groupOf(page);
   return (
-    <SiteShell sidebar={<DocsSideNav current={page} />} section="docs">
+    <SiteShell navigation={docsNavigation(page)} section="docs">
       <HStack gap={10} xstyle={styles.layout}>
         <VStack gap={6} xstyle={styles.article}>
           <Text type="supporting" color="accent">
