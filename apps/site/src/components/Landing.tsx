@@ -7,7 +7,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
+import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import {
   ArrowRight,
@@ -26,6 +26,8 @@ import filesDark from "../assets/dashboard/files-dark.webp";
 import filesLight from "../assets/dashboard/files-light.webp";
 import storageDark from "../assets/dashboard/storage-dark.webp";
 import storageLight from "../assets/dashboard/storage-light.webp";
+import { ShinyText } from "../effects/ShinyText";
+import { SpotlightCard } from "../effects/SpotlightCard";
 import { REPOSITORY_URL } from "../content/nav";
 import { shell } from "../content/shell";
 import { Container } from "./Container";
@@ -36,6 +38,7 @@ export const DEPLOY_URL = `https://deploy.workers.cloudflare.com/?url=${REPOSITO
 
 const styles = stylex.create({
   glyph: { color: colorVars["--color-icon-accent"] },
+  stats: { paddingBlock: spacingVars["--spacing-6"] },
 });
 
 const FEATURES: readonly {
@@ -76,18 +79,27 @@ const FEATURES: readonly {
 ];
 
 const FeatureCard = ({ icon: Glyph, title, text }: (typeof FEATURES)[number]) => (
-  <Card padding={5}>
+  <SpotlightCard>
     <VStack gap={3}>
       <Glyph size={22} aria-hidden {...stylex.props(styles.glyph)} />
       <Heading level={3}>{title}</Heading>
       <Text color="secondary">{text}</Text>
     </VStack>
-  </Card>
+  </SpotlightCard>
 );
 
 const Hero = () => (
   <Container gap={8} paddingBlock={10} align="center">
     <VStack gap={5} align="center" maxWidth="48rem">
+      <Button
+        label="Runs on the Cloudflare Workers Free plan"
+        variant="secondary"
+        size="sm"
+        href="/docs/deployment/cloudflare"
+        endContent={<ArrowRight size={14} aria-hidden />}
+      >
+        <ShinyText>Runs on the Cloudflare Workers Free plan</ShinyText>
+      </Button>
       <Heading level={1} type="display-2" justify="center" textWrap="balance">
         Your own WebDAV drive, free on Cloudflare Workers
       </Heading>
@@ -122,6 +134,32 @@ const Hero = () => (
         height={720}
       />
     </VStack>
+  </Container>
+);
+
+const STATS: readonly { readonly value: string; readonly label: string }[] = [
+  { value: "RFC 4918", label: "WebDAV Class 1 and 2" },
+  { value: "$0", label: "on Cloudflare Workers Free" },
+  { value: "3", label: "kinds of storage backend" },
+  { value: "AGPL-3.0", label: "open source, self-hostable" },
+];
+
+const Stats = () => (
+  <Container paddingBlock={4}>
+    <Divider />
+    <Grid columns={{ minWidth: 160, repeat: "fit" }} gap={6} xstyle={styles.stats}>
+      {STATS.map((stat) => (
+        <VStack key={stat.label} gap={1} align="center">
+          <Heading level={3} type="display-3">
+            {stat.value}
+          </Heading>
+          <Text type="supporting" color="secondary" justify="center">
+            {stat.label}
+          </Text>
+        </VStack>
+      ))}
+    </Grid>
+    <Divider />
   </Container>
 );
 
@@ -269,6 +307,7 @@ const Footer = () => (
 export const Landing = () => (
   <>
     <Hero />
+    <Stats />
     <Features />
     <Run />
     <Dashboard />
