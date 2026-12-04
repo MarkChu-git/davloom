@@ -284,8 +284,9 @@ void main() {
 
 /**
  * One triangle covers the box. For each pixel the shader finds its angle around the source and its
- * distance from it. Brightness across the angle is a few sines, the thin beams; it drifts with
- * time. Distance fades it out by `u_length`. A hazy glow sits around the source. The result is
+ * distance from it. Brightness across the angle is smooth random values at three scales, wide
+ * shafts with finer ones inside them, so no two repeat; they drift with time and dust moves
+ * along them. Distance fades it out by `u_length`. A hazy glow sits around the source. The result is
  * premultiplied, so it composes over any page.
  */
 export const FRAGMENT_SHADER = `#ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -304,18 +305,29 @@ uniform float u_alpha;
 uniform float u_flicker;
 uniform vec3 u_color;
 
-const float HALF_FAN = 1.05;
+const float HALF_FAN = 1.4;
 
-float beams(float w, float r, float t) {
-  float ripple = 0.025 * sin(r * 5.0 + t * 0.4);
-  w += ripple;
-  float a = 0.5 + 0.5 * sin(w * 34.0 + t * 0.9 + 1.3);
-  float b = 0.5 + 0.5 * sin(w * 57.0 - t * 0.7 + 4.1);
-  float c = 0.5 + 0.5 * sin(w * 19.0 + t * 0.55 + 2.0 + 1.5 * sin(w * 6.0 - t * 0.3));
-  float d = 0.5 + 0.5 * sin(w * 91.0 + t * 1.1 + 0.7);
-  float sum = 0.42 * a * a + 0.3 * b * b * b + 0.45 * c + 0.12 * d;
-  float uneven = 0.65 + 0.35 * sin(w * 8.0 - t * 0.35 + 0.8) * sin(w * 3.0 + t * 0.21);
-  return smoothstep(0.2, 0.95, sum) * uneven;
+float hash(float n) {
+  return fract(sin(n * 127.1) * 43758.5453);
+}
+
+// Smooth random values along a line: the shafts have no period, so no two of them repeat.
+float noise1(float x) {
+  float i = floor(x);
+  float f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(hash(i), hash(i + 1.0), f);
+}
+
+float shafts(float w, float r, float t) {
+  float wide = noise1(w * 5.5 + t * 0.10 + 3.0);
+  float mid = noise1(w * 14.0 - t * 0.16 + 11.0);
+  float fine = noise1(w * 38.0 + t * 0.22 + 23.0);
+  float sum = wide * 0.5 + mid * 0.32 + fine * 0.18;
+  float body = smoothstep(0.30, 0.78, sum);
+  // Dust drifting through the beams makes them breathe along their length.
+  float dust = 0.78 + 0.22 * noise1(r * 7.0 - t * 0.35 + w * 9.0);
+  return body * dust;
 }
 
 void main() {
@@ -326,19 +338,19 @@ void main() {
   float angle = atan(dot(d, n), dot(d, u_axis)) - u_lean;
 
   float reach = r / u_length;
-  float fall = exp(-2.0 * reach) * (1.0 - smoothstep(0.7, 1.2, reach));
-  float fan = 1.0 - smoothstep(HALF_FAN * 0.55, HALF_FAN, abs(angle));
-  float near = smoothstep(0.0, 0.18, r);
+  float fall = pow(clamp(1.0 - reach, 0.0, 1.0), 1.5);
+  float fan = 1.0 - smoothstep(HALF_FAN * 0.45, HALF_FAN, abs(angle));
+  float near = smoothstep(0.0, 0.12, r);
 
   float t = u_time;
   float flick = 1.0 - u_flicker * (0.5 + 0.5 * sin(t * 0.37) * sin(t * 0.23 + 1.0));
-  float ray = mix(0.55, beams(angle, r, t), near);
+  float ray = mix(0.6, shafts(angle, r, t), near);
 
-  float glow = 0.7 * exp(-pow(r / (0.3 * u_length), 1.3));
-  float a = (ray * fall * fan * 0.95 + glow) * flick;
+  float glow = exp(-pow(r / (0.34 * u_length), 1.15));
+  float a = (ray * fall * fan * 1.15 + glow * 0.85) * flick;
 
   float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  a = clamp(a * u_alpha + dither / 255.0, 0.0, 0.9);
+  a = clamp(a * u_alpha + dither / 255.0, 0.0, 1.0);
   gl_FragColor = vec4(u_color * a, a);
 }
 `;

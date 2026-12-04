@@ -390,8 +390,8 @@ describe("the shaders", () => {
     expect(FRAGMENT_SHADER).toContain("precision");
   });
 
-  it("agrees with the unit tests on the fan: no ray outside it, a half fan of 1.05 rad", () => {
-    expect(FRAGMENT_SHADER).toContain("const float HALF_FAN = 1.05;");
+  it("keeps the fan within a half angle of 1.4 rad", () => {
+    expect(FRAGMENT_SHADER).toContain("const float HALF_FAN = 1.4;");
   });
 });
 
