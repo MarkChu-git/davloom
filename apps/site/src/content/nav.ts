@@ -1,8 +1,13 @@
+import { DEFAULT_LOCALE, LOCALES, withLocale, type Locale } from "../i18n/locale";
+
 // What the documentation holds and in which order. Pure data and pure functions: vite.config.ts
 // imports this file to know which pages to prerender, so it reads no file and uses no Vite feature.
 
 /** The repository the documentation describes; links to files that are not pages point into it. */
 export const REPOSITORY_URL = "https://github.com/MarkChu-git/davloom";
+
+/** Where the site is served, for the absolute addresses of its canonical and alternate links. */
+export const SITE_URL = "https://davloom.hanyang.app";
 
 export interface DocPage {
   /** The page's path below /docs; "" is the first page, at /docs itself. */
@@ -114,16 +119,36 @@ export const DOC_GROUPS: readonly DocGroup[] = [
 
 export const DOC_PAGES: readonly DocPage[] = DOC_GROUPS.flatMap((group) => group.pages);
 
-/** The address of a page. */
-export const docPath = (page: DocPage): string =>
-  page.slug === "" ? "/docs" : `/docs/${page.slug}`;
+/** The address of a page, in a language. */
+export const docPath = (page: DocPage, locale: Locale = DEFAULT_LOCALE): string =>
+  withLocale(page.slug === "" ? "/docs" : `/docs/${page.slug}`, locale);
+
+/** The address of a page without a language: `/docs` and `/docs/quickstart`. */
+export const basePath = (page: DocPage): string => docPath(page, DEFAULT_LOCALE);
+
+/**
+ * The file that holds a page's text in a language. English is the page's own file. A Chinese file
+ * has the same path below apps/site/content/zh-CN, so docs/api.md is read as
+ * apps/site/content/zh-CN/docs/api.md and apps/site/content/intro.md as
+ * apps/site/content/zh-CN/intro.md. The documents under docs/ stay English, as the project's rules
+ * say; their translations are site content.
+ */
+export const contentFile = (file: string, locale: Locale): string => {
+  if (locale === DEFAULT_LOCALE) return file;
+  return file.startsWith("apps/site/content/")
+    ? file.replace("apps/site/content/", `apps/site/content/${locale}/`)
+    : `apps/site/content/${locale}/${file}`;
+};
 
 /** The page at an address below /docs: `""` and `"quickstart"` for /docs and /docs/quickstart. */
 export const pageBySlug = (slug: string): DocPage | undefined =>
   DOC_PAGES.find((page) => page.slug === slug.replace(/^\/+|\/+$/g, ""));
 
-/** Every address the site prerenders, the landing page and the documentation. */
-export const PRERENDERED_PATHS: readonly string[] = ["/", ...DOC_PAGES.map(docPath)];
+/** Every address the site prerenders in each language, the landing page and the documentation. */
+export const PRERENDERED_PATHS: readonly string[] = LOCALES.flatMap((locale) => [
+  withLocale("/", locale),
+  ...DOC_PAGES.map((page) => docPath(page, locale)),
+]);
 
 /** The page before and the page after one, in the order of the sidebar. */
 export const neighbours = (
@@ -153,24 +178,45 @@ const normalize = (path: string): string | undefined => {
   return parts.join("/");
 };
 
+/** The anchor of a page's heading in the language being read, given its English anchor. */
+export type AnchorOf = (page: DocPage, fragment: string) => string;
+
+const SAME_ANCHOR: AnchorOf = (_page, fragment) => fragment;
+
 /**
  * Where a link of a Markdown file goes on the site. A link to another page of the documentation
  * becomes that page's address, keeping its anchor. Any other link to a file of the repository,
  * such as a source file or CLAUDE.md, goes to that file on GitHub. Addresses with a scheme, and
  * anchors in the same page, stay as they are.
  */
-export const resolveLink = (fromFile: string, href: string): string => {
+export const resolveLink = (
+  fromFile: string,
+  href: string,
+  locale: Locale = DEFAULT_LOCALE,
+  anchorOf: AnchorOf = SAME_ANCHOR,
+): string => {
   if (href.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//")) {
     return href;
   }
-  if (href.startsWith("/")) return href;
+  if (href.startsWith("/")) {
+    // An address of the site stays in the language the reader is reading in.
+    const [path = "", fragment] = href.split("#");
+    const page = DOC_PAGES.find((candidate) => basePath(candidate) === path);
+    if (page !== undefined && fragment !== undefined) {
+      return `${docPath(page, locale)}#${anchorOf(page, fragment)}`;
+    }
+    return `${withLocale(path, locale)}${fragment === undefined ? "" : `#${fragment}`}`;
+  }
   const hashAt = href.indexOf("#");
   const target = hashAt === -1 ? href : href.slice(0, hashAt);
   const hash = hashAt === -1 ? "" : href.slice(hashAt);
   const file = normalize(`${dirname(fromFile)}/${target}`);
   if (file === undefined) return href;
   const page = DOC_PAGES.find((candidate) => candidate.file === file);
-  if (page !== undefined) return `${docPath(page)}${hash}`;
+  if (page !== undefined) {
+    const anchor = hash === "" ? "" : `#${anchorOf(page, hash.slice(1))}`;
+    return `${docPath(page, locale)}${anchor}`;
+  }
   return `${REPOSITORY_URL}/blob/main/${file}${hash}`;
 };
 
@@ -222,7 +268,12 @@ export const headingsOf = (markdown: string): DocHeading[] => {
  * The Markdown of a file with the destination of each of its links resolved by `resolveLink`, so
  * the renderer needs no knowledge of where the file lives. Code, fenced or inline, is left alone.
  */
-export const rewriteLinks = (fromFile: string, markdown: string): string => {
+export const rewriteLinks = (
+  fromFile: string,
+  markdown: string,
+  locale: Locale = DEFAULT_LOCALE,
+  anchorOf: AnchorOf = SAME_ANCHOR,
+): string => {
   let fence: string | undefined;
   return markdown
     .split("\n")
@@ -243,7 +294,7 @@ export const rewriteLinks = (fromFile: string, markdown: string): string => {
             : piece.replace(
                 /(\]\()([^)\s]+)((?:\s+"[^"]*")?\))/g,
                 (_, open: string, href: string, close: string) =>
-                  `${open}${resolveLink(fromFile, href)}${close}`,
+                  `${open}${resolveLink(fromFile, href, locale, anchorOf)}${close}`,
               ),
         )
         .join("");
@@ -252,4 +303,5 @@ export const rewriteLinks = (fromFile: string, markdown: string): string => {
 };
 
 /** Where a page's file is on GitHub, for the "Edit this page" link. */
-export const editUrl = (page: DocPage): string => `${REPOSITORY_URL}/edit/main/${page.file}`;
+export const editUrl = (page: DocPage, locale: Locale = DEFAULT_LOCALE): string =>
+  `${REPOSITORY_URL}/edit/main/${contentFile(page.file, locale)}`;

@@ -3,7 +3,6 @@ import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
@@ -16,7 +15,13 @@ import {
   type Operation,
   type Response,
 } from "../api/spec";
+import { errorCodesHref } from "../content/docs";
 import { shell } from "../content/shell";
+import { useT } from "../i18n/context";
+import { withLocale, type Locale } from "../i18n/locale";
+import { operationGroupTitle, operationText } from "../i18n/messages/content";
+import { RichText } from "../i18n/RichText";
+import { codeTag, linkTo } from "../i18n/tags";
 import { FieldList } from "./FieldList";
 import { MethodToken } from "./MethodToken";
 import { Pager, type PagerTarget } from "./Pager";
@@ -57,15 +62,16 @@ const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
 
 /** The request as curl and the first successful answer as JSON. */
 const Examples = ({ operation }: { operation: Operation }) => {
+  const t = useT();
   const success = successOf(operation);
   return (
     <VStack gap={4}>
-      <CodeBlock code={curlOf(operation)} language={shell} title="Request" width="100%" />
+      <CodeBlock code={curlOf(operation)} language={shell} title={t("ref.request")} width="100%" />
       {success?.example === undefined ? null : (
         <CodeBlock
           code={pretty(success.example)}
           language="json"
-          title={`Response ${success.status}`}
+          title={t("ref.response", { status: success.status })}
           width="100%"
           maxHeight="26rem"
         />
@@ -91,22 +97,27 @@ const ResponseRow = ({ response }: { response: Response }) => (
   </VStack>
 );
 
-const target = (operation: Operation | undefined): PagerTarget | undefined =>
-  operation === undefined ? undefined : { label: operation.title, href: referencePath(operation) };
+const target = (operation: Operation | undefined, locale: Locale): PagerTarget | undefined =>
+  operation === undefined
+    ? undefined
+    : { label: operationText(operation, locale).title, href: referencePath(operation, locale) };
 
 /** One operation of the API: what it takes, what it answers, and an example of both. */
 export const Endpoint = ({ operation }: { operation: Operation }) => {
+  const t = useT();
+  const { locale } = t;
+  const text = operationText(operation, locale);
   const { previous, next } = operationNeighbours(operation);
   return (
-    <SiteShell navigation={referenceNavigation(operation)} section="reference">
+    <SiteShell navigation={referenceNavigation(operation, locale)} section="reference">
       <HStack gap={10} xstyle={styles.layout}>
         <VStack gap={6} xstyle={styles.article}>
           <Text type="supporting" color="accent">
-            {operation.group}
+            {operationGroupTitle(operation.group, locale)}
           </Text>
-          <Heading level={1}>{operation.title}</Heading>
+          <Heading level={1}>{text.title}</Heading>
           <Text type="large" color="secondary">
-            {operation.summary}
+            {text.summary}
           </Text>
           <Card variant="muted" padding={3}>
             <HStack gap={3} align="center" wrap="wrap">
@@ -116,12 +127,12 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
           </Card>
           <Text color="secondary">
             {operation.isPublic ? (
-              "Needs no session."
+              t("ref.public")
             ) : (
-              <>
-                Needs a session: send the cookie of a sign-in. See{" "}
-                <Link href="/reference#authentication">Authentication</Link>.
-              </>
+              <RichText
+                text={t("ref.session")}
+                tags={{ link: linkTo(`${withLocale("/reference", locale)}#authentication`) }}
+              />
             )}
           </Text>
           <VStack gap={4} xstyle={styles.inline}>
@@ -129,36 +140,38 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
           </VStack>
           {operation.pathParameters.length === 0 ? null : (
             <VStack gap={3}>
-              <Heading level={2}>Path parameters</Heading>
+              <Heading level={2}>{t("ref.pathParameters")}</Heading>
               <FieldList fields={operation.pathParameters} />
             </VStack>
           )}
           {operation.queryParameters.length === 0 ? null : (
             <VStack gap={3}>
-              <Heading level={2}>Query parameters</Heading>
+              <Heading level={2}>{t("ref.queryParameters")}</Heading>
               <FieldList fields={operation.queryParameters} />
             </VStack>
           )}
           {operation.body === undefined ? null : (
             <VStack gap={3}>
-              <Heading level={2}>Request body</Heading>
+              <Heading level={2}>{t("ref.requestBody")}</Heading>
               <Text type="supporting" color="secondary">
-                {operation.body.type}, as JSON
+                {t("ref.bodyAsJson", { type: operation.body.type })}
               </Text>
               <FieldList fields={operation.body.fields} />
             </VStack>
           )}
           <VStack gap={4}>
-            <Heading level={2}>Responses</Heading>
+            <Heading level={2}>{t("ref.responses")}</Heading>
             {operation.responses.map((response) => (
               <ResponseRow key={response.status} response={response} />
             ))}
             <Text type="supporting" color="secondary">
-              A refusal answers JSON of the shape <Code>{'{ "error": { "code": "…" } }'}</Code>. The{" "}
-              <Link href="/docs/api#errors">Management API</Link> page lists the codes.
+              <RichText
+                text={t("ref.refusal")}
+                tags={{ code: codeTag, link: linkTo(errorCodesHref(locale)) }}
+              />
             </Text>
           </VStack>
-          <Pager previous={target(previous)} next={target(next)} />
+          <Pager previous={target(previous, locale)} next={target(next, locale)} />
         </VStack>
         <VStack gap={4} xstyle={styles.rail}>
           <Examples operation={operation} />

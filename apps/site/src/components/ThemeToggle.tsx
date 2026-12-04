@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import * as stylex from "@stylexjs/stylex";
 import { setAppearanceMode, useAppearanceMode } from "./appearance";
+import { useT } from "../i18n/context";
 
 const DARK = "@media (prefers-color-scheme: dark)";
 
@@ -97,6 +98,7 @@ export const ThemeGlyph = ({ look }: { look: Look }) => (
  * the page shows now. With no mode chosen that is the browser's.
  */
 export const ThemeToggle = () => {
+  const t = useT();
   const mode = useAppearanceMode();
   const flip = () => {
     const showsDark =
@@ -107,8 +109,8 @@ export const ThemeToggle = () => {
   };
   return (
     <Button
-      label="Toggle color mode"
-      tooltip="Toggle color mode"
+      label={t("theme.toggle")}
+      tooltip={t("theme.toggle")}
       variant="ghost"
       size="sm"
       isIconOnly

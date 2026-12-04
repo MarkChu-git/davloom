@@ -43,7 +43,12 @@ describe("the operations", () => {
     );
     expect(OPERATIONS).toHaveLength(count);
     expect(new Set(OPERATIONS.map((candidate) => candidate.slug)).size).toBe(count);
-    expect(REFERENCE_PATHS).toEqual(["/reference", ...OPERATIONS.map(referencePath)]);
+    expect(REFERENCE_PATHS).toEqual([
+      "/reference",
+      ...OPERATIONS.map((candidate) => referencePath(candidate)),
+      "/zh/reference",
+      ...OPERATIONS.map((candidate) => referencePath(candidate, "zh-CN")),
+    ]);
   });
 
   it.each(OPERATIONS.map((candidate) => [candidate.id, candidate] as const))(

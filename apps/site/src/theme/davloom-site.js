@@ -92,8 +92,8 @@ export const davloomSiteTheme = {
     "--_astryx-pre-tempo-duration-slow": "700ms",
     "--_astryx-pre-tempo-duration-slow-max": "935ms",
     "--_astryx-motion-tempo": "1",
-    "--font-family-body": "\"Geist Variable\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
-    "--font-family-heading": "\"Geist Variable\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
+    "--font-family-body": "\"Geist Variable\", \"Noto Sans SC Variable\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei UI\", Roboto, Helvetica, Arial, sans-serif",
+    "--font-family-heading": "\"Geist Variable\", \"Noto Sans SC Variable\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei UI\", Roboto, Helvetica, Arial, sans-serif",
     "--font-family-code": "\"Geist Mono Variable\", \"SF Mono\", Monaco, Consolas, monospace",
     "--color-syntax-keyword": "light-dark(#cf222e, #ff7b72)",
     "--color-syntax-string": "light-dark(#0a3069, #a5d6ff)",
@@ -513,11 +513,11 @@ export const davloomSiteTheme = {
       },
       "body": {
         "family": "Geist Variable",
-        "fallbacks": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif"
+        "fallbacks": "\"Noto Sans SC Variable\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei UI\", Roboto, Helvetica, Arial, sans-serif"
       },
       "heading": {
         "family": "Geist Variable",
-        "fallbacks": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
+        "fallbacks": "\"Noto Sans SC Variable\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei UI\", Roboto, Helvetica, Arial, sans-serif",
         "weights": {
           "3": "bold",
           "4": "bold"

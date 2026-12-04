@@ -40,12 +40,12 @@ export const siteTheme = defineTheme({
     body: {
       family: "Geist Variable",
       fallbacks:
-        '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+        '"Noto Sans SC Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", Roboto, Helvetica, Arial, sans-serif',
     },
     heading: {
       family: "Geist Variable",
       fallbacks:
-        '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+        '"Noto Sans SC Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", Roboto, Helvetica, Arial, sans-serif',
     },
     code: {
       family: "Geist Mono Variable",

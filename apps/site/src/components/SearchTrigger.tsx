@@ -2,6 +2,7 @@ import { Kbd } from "@astryxdesign/core/Kbd";
 import { colorVars, radiusVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Search } from "lucide-react";
+import { useT } from "../i18n/context";
 
 // One element for every width: below this the label and the shortcut hint fold away and the
 // button shrinks to its icon, the way the search of a documentation site does.
@@ -36,12 +37,20 @@ const styles = stylex.create({
 });
 
 /** The search field of the top bar: it opens the palette, and says which keys do too. */
-export const SearchTrigger = ({ onOpen }: { onOpen: () => void }) => (
-  <button type="button" aria-label="Search" onClick={onOpen} {...stylex.props(styles.trigger)}>
-    <Search size={16} aria-hidden />
-    <span {...stylex.props(styles.label)}>Search</span>
-    <span {...stylex.props(styles.hint)}>
-      <Kbd keys="mod+k" />
-    </span>
-  </button>
-);
+export const SearchTrigger = ({ onOpen }: { onOpen: () => void }) => {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      aria-label={t("search.trigger")}
+      onClick={onOpen}
+      {...stylex.props(styles.trigger)}
+    >
+      <Search size={16} aria-hidden />
+      <span {...stylex.props(styles.label)}>{t("search.trigger")}</span>
+      <span {...stylex.props(styles.hint)}>
+        <Kbd keys="mod+k" />
+      </span>
+    </button>
+  );
+};

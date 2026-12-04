@@ -5,6 +5,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { useT } from "../i18n/context";
 
 export interface PagerTarget {
   readonly label: string;
@@ -17,13 +18,15 @@ const PageLink = ({
   direction,
 }: {
   target: PagerTarget | undefined;
-  direction: "Previous" | "Next";
+  direction: "previous" | "next";
 }) => {
+  const t = useT();
   if (target === undefined) return <span />;
-  const isNext = direction === "Next";
+  const isNext = direction === "next";
+  const word = t(isNext ? "pager.next" : "pager.previous");
   return (
     <ClickableCard
-      label={`${direction}: ${target.label}`}
+      label={t("pager.link", { direction: word, label: target.label })}
       href={target.href}
       variant="muted"
       padding={5}
@@ -32,7 +35,7 @@ const PageLink = ({
         <HStack gap={1} align="center">
           {isNext ? null : <Icon icon={ArrowLeft} size="xsm" color="secondary" />}
           <Text type="supporting" color="secondary">
-            {direction}
+            {word}
           </Text>
           {isNext ? <Icon icon={ArrowRight} size="xsm" color="secondary" /> : null}
         </HStack>
@@ -51,7 +54,7 @@ export const Pager = ({
   next: PagerTarget | undefined;
 }) => (
   <Grid columns={2} gap={4}>
-    <PageLink target={previous} direction="Previous" />
-    <PageLink target={next} direction="Next" />
+    <PageLink target={previous} direction="previous" />
+    <PageLink target={next} direction="next" />
   </Grid>
 );

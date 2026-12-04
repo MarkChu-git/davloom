@@ -8,7 +8,10 @@ import { useRouterState } from "@tanstack/react-router";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useState, type ReactNode } from "react";
 import { REPOSITORY_URL } from "../content/nav";
+import { useT } from "../i18n/context";
+import { withLocale } from "../i18n/locale";
 import { GithubMark } from "./GithubMark";
+import { LanguageSwitch } from "./LanguageSwitch";
 import { NavMenu, type MenuLink } from "./NavMenu";
 import { SearchPalette } from "./SearchPalette";
 import { SearchTrigger } from "./SearchTrigger";
@@ -59,15 +62,21 @@ export const SiteShell = ({
   navigation?: { label: string; sections: ReactNode };
   section: "home" | "docs" | "reference";
 }) => {
+  const t = useT();
+  const { locale } = t;
   const [isSearching, setIsSearching] = useState(false);
   // The menu stays open for the page it was opened on, so a link inside it closes it by moving on.
   const [menuPath, setMenuPath] = useState<string | undefined>(undefined);
   const path = useRouterState({ select: (state) => state.location.pathname });
   useSearchShortcut(() => setIsSearching(true));
   const links: readonly MenuLink[] = [
-    { label: "Docs", href: "/docs", isSelected: section === "docs" },
-    { label: "API", href: "/reference", isSelected: section === "reference" },
-    { label: "Quickstart", href: "/docs/quickstart", isSelected: false },
+    { label: t("nav.docs"), href: withLocale("/docs", locale), isSelected: section === "docs" },
+    {
+      label: t("nav.api"),
+      href: withLocale("/reference", locale),
+      isSelected: section === "reference",
+    },
+    { label: t("nav.quickstart"), href: withLocale("/docs/quickstart", locale), isSelected: false },
   ];
   return (
     <>
@@ -77,8 +86,14 @@ export const SiteShell = ({
         mobileNav={{ breakpoint: "none" }}
         topNav={
           <TopNav
-            label="Davloom"
-            heading={<TopNavHeading logo={<LoomMark />} heading="Davloom" headingHref="/" />}
+            label={t("brand.name")}
+            heading={
+              <TopNavHeading
+                logo={<LoomMark />}
+                heading={t("brand.name")}
+                headingHref={withLocale("/", locale)}
+              />
+            }
             startContent={
               <HStack xstyle={styles.links}>
                 {links.map((link) => (
@@ -94,10 +109,11 @@ export const SiteShell = ({
             endContent={
               <>
                 <SearchTrigger onOpen={() => setIsSearching(true)} />
+                <LanguageSwitch />
                 <ThemeToggle />
                 <Button
-                  label="GitHub"
-                  tooltip="GitHub"
+                  label={t("github.label")}
+                  tooltip={t("github.label")}
                   variant="ghost"
                   size="sm"
                   isIconOnly

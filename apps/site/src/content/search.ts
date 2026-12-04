@@ -1,4 +1,7 @@
 import { referencePath, type Operation } from "../api/spec";
+import type { Locale } from "../i18n/locale";
+import { groupTitle, operationText, pageText } from "../i18n/messages/content";
+import { translator } from "../i18n/translate";
 import { DOC_GROUPS, docPath, groupOf, headingsOf, type DocPage } from "./nav";
 
 /** One result of the search: a page, a heading inside one, or an operation of the API. */
@@ -13,32 +16,42 @@ export interface SearchEntry {
 }
 
 /** The entries of the API's operations: found by name, method, path or summary. */
-export const operationEntries = (operations: readonly Operation[]): SearchEntry[] =>
-  operations.map((operation) => ({
-    id: referencePath(operation),
-    label: operation.title,
-    detail: `${operation.method} ${operation.path}: ${operation.summary}`,
-    group: "API reference",
-    kind: "operation" as const,
-  }));
+export const operationEntries = (
+  operations: readonly Operation[],
+  locale: Locale = "en",
+): SearchEntry[] =>
+  operations.map((operation) => {
+    const text = operationText(operation, locale);
+    return {
+      id: referencePath(operation, locale),
+      label: text.title,
+      detail: `${operation.method} ${operation.path}: ${text.summary}`,
+      group: translator(locale)("nav.apiReference"),
+      kind: "operation" as const,
+    };
+  });
 
 /** The index of the search: each page, and each heading below a page's own title. */
-export const buildIndex = (sources: readonly (readonly [DocPage, string])[]): SearchEntry[] =>
+export const buildIndex = (
+  sources: readonly (readonly [DocPage, string])[],
+  locale: Locale = "en",
+): SearchEntry[] =>
   sources.flatMap(([page, markdown]) => {
-    const group = groupOf(page)?.title ?? DOC_GROUPS[0]?.title ?? "";
+    const text = pageText(page, locale);
+    const group = groupTitle(groupOf(page)?.title ?? DOC_GROUPS[0]?.title ?? "", locale);
     const headings = headingsOf(markdown).filter((heading) => heading.level > 1);
     return [
       {
-        id: docPath(page),
-        label: page.label,
-        detail: page.description,
+        id: docPath(page, locale),
+        label: text.label,
+        detail: text.description,
         group,
         kind: "page" as const,
       },
       ...headings.map((heading) => ({
-        id: `${docPath(page)}#${heading.id}`,
+        id: `${docPath(page, locale)}#${heading.id}`,
         label: heading.text,
-        detail: page.label,
+        detail: text.label,
         group,
         kind: "heading" as const,
       })),

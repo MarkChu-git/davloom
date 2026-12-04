@@ -4,6 +4,7 @@ import { Popover } from "@astryxdesign/core/Popover";
 import { SideNavItem } from "@astryxdesign/core/SideNav";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
+import { useT } from "../i18n/context";
 
 const NARROW = "@media (max-width: 760px)";
 
@@ -70,44 +71,47 @@ export const NavMenu = ({
   onOpenChange: (isOpen: boolean) => void;
   links: readonly MenuLink[];
   children?: ReactNode;
-}) => (
-  <Popover
-    label="Navigation"
-    isOpen={isOpen}
-    onOpenChange={onOpenChange}
-    placement="below"
-    alignment="end"
-    padding={2}
-    width="min(22rem, calc(100vw - 1.5rem))"
-    hasCloseButton={false}
-    hasAutoFocus={false}
-    xstyle={styles.panel}
-    content={
-      <nav aria-label="Site">
-        {links.map((link) => (
-          <SideNavItem
-            key={link.href}
-            label={link.label}
-            href={link.href}
-            isSelected={link.isSelected}
-          />
-        ))}
-        {children === undefined ? null : (
-          <>
-            <Divider />
-            {children}
-          </>
-        )}
-      </nav>
-    }
-  >
-    <Button
-      label={isOpen ? "Close navigation" : "Open navigation"}
-      variant="ghost"
-      size="sm"
-      isIconOnly
-      xstyle={styles.only}
-      icon={<MenuGlyph isOpen={isOpen} />}
-    />
-  </Popover>
-);
+}) => {
+  const t = useT();
+  return (
+    <Popover
+      label={t("nav.menu")}
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      placement="below"
+      alignment="end"
+      padding={2}
+      width="min(22rem, calc(100vw - 1.5rem))"
+      hasCloseButton={false}
+      hasAutoFocus={false}
+      xstyle={styles.panel}
+      content={
+        <nav aria-label={t("nav.site")}>
+          {links.map((link) => (
+            <SideNavItem
+              key={link.href}
+              label={link.label}
+              href={link.href}
+              isSelected={link.isSelected}
+            />
+          ))}
+          {children === undefined ? null : (
+            <>
+              <Divider />
+              {children}
+            </>
+          )}
+        </nav>
+      }
+    >
+      <Button
+        label={isOpen ? t("nav.close") : t("nav.open")}
+        variant="ghost"
+        size="sm"
+        isIconOnly
+        xstyle={styles.only}
+        icon={<MenuGlyph isOpen={isOpen} />}
+      />
+    </Popover>
+  );
+};

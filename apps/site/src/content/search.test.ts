@@ -10,7 +10,7 @@ const byLabel = (entries: readonly SearchEntry[]) => entries.map((entry) => entr
 describe("the search index", () => {
   it("holds every page once, and no page's own title as a heading", () => {
     const pages = index.filter((entry) => entry.kind === "page");
-    expect(pages.map((entry) => entry.id)).toEqual(DOC_PAGES.map(docPath));
+    expect(pages.map((entry) => entry.id)).toEqual(DOC_PAGES.map((page) => docPath(page)));
     expect(
       index.filter((entry) => entry.kind === "heading").every((entry) => entry.id.includes("#")),
     ).toBe(true);
@@ -66,7 +66,9 @@ describe("operationEntries", () => {
 
   it("holds each operation once, with an address in the API reference", () => {
     const entries = operationEntries(OPERATIONS);
-    expect(entries.map((entry) => entry.id)).toEqual(OPERATIONS.map(referencePath));
+    expect(entries.map((entry) => entry.id)).toEqual(
+      OPERATIONS.map((operation) => referencePath(operation)),
+    );
     expect(entries.every((entry) => entry.kind === "operation")).toBe(true);
   });
 

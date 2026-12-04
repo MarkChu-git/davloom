@@ -41,7 +41,12 @@ describe("the navigation", () => {
 
   it("starts at /docs and prerenders the landing page and every page", () => {
     expect(docPath(DOC_PAGES[0]!)).toBe("/docs");
-    expect(PRERENDERED_PATHS).toEqual(["/", ...DOC_PAGES.map(docPath)]);
+    expect(PRERENDERED_PATHS).toEqual([
+      "/",
+      ...DOC_PAGES.map((page) => docPath(page)),
+      "/zh",
+      ...DOC_PAGES.map((page) => docPath(page, "zh-CN")),
+    ]);
   });
 
   it.each([

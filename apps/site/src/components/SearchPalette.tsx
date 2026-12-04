@@ -5,6 +5,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { OPERATIONS } from "../api/spec";
 import { allSources } from "../content/docs";
+import { useT } from "../i18n/context";
 import { buildIndex, operationEntries, searchIndex, type SearchEntry } from "../content/search";
 
 type Result = SearchableItem<{ group: string; entry: SearchEntry }>;
@@ -24,20 +25,25 @@ export const SearchPalette = ({
   onOpenChange: (isOpen: boolean) => void;
 }) => {
   const router = useRouter();
+  const t = useT();
+  const { locale } = t;
   const source = useMemo<SearchSource<Result>>(() => {
-    const index = [...buildIndex(allSources()), ...operationEntries(OPERATIONS)];
+    const index = [
+      ...buildIndex(allSources(locale), locale),
+      ...operationEntries(OPERATIONS, locale),
+    ];
     return {
       search: (query) => searchIndex(index, query).map(toResult),
       bootstrap: () => searchIndex(index, "").map(toResult),
     };
-  }, []);
+  }, [locale]);
   return (
     <CommandPalette<Result>
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       searchSource={source}
-      label="Search the documentation and the API reference"
-      emptySearchText="Nothing in the documentation matches"
+      label={t("search.dialog")}
+      emptySearchText={t("search.empty")}
       onValueChange={(href) => {
         onOpenChange(false);
         void router.navigate({ href });

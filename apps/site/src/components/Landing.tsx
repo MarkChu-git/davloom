@@ -29,6 +29,11 @@ import storageDark from "../assets/dashboard/storage-dark.webp";
 import storageLight from "../assets/dashboard/storage-light.webp";
 import { ShinyText } from "../effects/ShinyText";
 import { SpotlightCard } from "../effects/SpotlightCard";
+import { useT } from "../i18n/context";
+import { RichText } from "../i18n/RichText";
+import { nowrapTag } from "../i18n/tags";
+import { withLocale } from "../i18n/locale";
+import type { MessageKey } from "../i18n/translate";
 import { REPOSITORY_URL } from "../content/nav";
 import { shell } from "../content/shell";
 import { Container } from "./Container";
@@ -63,265 +68,269 @@ const styles = stylex.create({
 
 const FEATURES: readonly {
   readonly icon: LucideIcon;
-  readonly title: string;
-  readonly text: string;
+  readonly id: "webdav" | "keys" | "storage" | "proven" | "free" | "dashboard";
 }[] = [
-  {
-    icon: Globe,
-    title: "WebDAV Class 1 and 2",
-    text: "Every RFC 4918 method, LOCK and UNLOCK included. Finder, Windows Explorer and rclone mount it read-write, and it passes every litmus suite.",
-  },
-  {
-    icon: KeyRound,
-    title: "API Keys for clients",
-    text: "Each key is Read Only or Read / Write, may expire, and may be limited to some Mounts or folders. The administrator's password never works over WebDAV.",
-  },
-  {
-    icon: HardDrive,
-    title: "Storage backends",
-    text: "Cloudflare Durable Objects (the free default), Cloudflare R2, or any S3-compatible store. A Mount publishes a backend, or a folder in one, at /dav/<mount>/.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Proven decisions",
-    text: "The rules that decide an outcome without I/O are written in Bend 2 and proven. The code that runs is compiled from the code that was proven.",
-  },
-  {
-    icon: Cloud,
-    title: "Free on Cloudflare Workers",
-    text: "Runs on the Workers Free plan with no payment method. One button creates the Worker, its D1 database and its Durable Objects in your account.",
-  },
-  {
-    icon: LayoutDashboard,
-    title: "A careful Dashboard",
-    text: "English and Simplified Chinese, light and dark mode, from a phone to a wide screen. Two-step verification and passkeys, and a fresh check before anything that destroys data.",
-  },
+  { icon: Globe, id: "webdav" },
+  { icon: KeyRound, id: "keys" },
+  { icon: HardDrive, id: "storage" },
+  { icon: ShieldCheck, id: "proven" },
+  { icon: Cloud, id: "free" },
+  { icon: LayoutDashboard, id: "dashboard" },
 ];
 
-const FeatureCard = ({ icon: Glyph, title, text }: (typeof FEATURES)[number]) => (
-  <SpotlightCard>
-    <VStack gap={3}>
-      <Glyph size={22} aria-hidden {...stylex.props(styles.glyph)} />
-      <Heading level={3}>{title}</Heading>
-      <Text color="secondary">{text}</Text>
-    </VStack>
-  </SpotlightCard>
-);
+const FeatureCard = ({ icon: Glyph, id: name }: (typeof FEATURES)[number]) => {
+  const t = useT();
+  return (
+    <SpotlightCard>
+      <VStack gap={3}>
+        <Glyph size={22} aria-hidden {...stylex.props(styles.glyph)} />
+        <Heading level={3}>{t(`landing.feature.${name}.title`)}</Heading>
+        <Text color="secondary">{t(`landing.feature.${name}.text`)}</Text>
+      </VStack>
+    </SpotlightCard>
+  );
+};
 
-const Hero = () => (
-  <Container gap={8} paddingBlock={10} align="center">
-    <VStack gap={5} align="center" maxWidth="48rem">
-      <Button
-        label="Runs on the Cloudflare Workers Free plan"
-        variant="secondary"
-        size="sm"
-        href="/docs/deployment/cloudflare"
-        endContent={<ArrowRight size={14} aria-hidden />}
-      >
-        <ShinyText>Runs on the Cloudflare Workers Free plan</ShinyText>
-      </Button>
-      <Heading level={1} type="display-2" justify="center" textWrap="balance">
-        Your own WebDAV drive, free on Cloudflare Workers
-      </Heading>
-      <Text type="large" color="secondary" justify="center" display="block" textWrap="balance">
-        Davloom is an open-source WebDAV storage server with a web Dashboard. Deploy it with one
-        button, or self-host it with Docker, and mount it in Finder, Windows Explorer or rclone.
-      </Text>
-      <HStack gap={3} wrap="wrap" hAlign="center">
+const Hero = () => {
+  const t = useT();
+  const { locale } = t;
+  return (
+    <Container gap={8} paddingBlock={10} align="center">
+      <VStack gap={5} align="center" maxWidth="48rem">
         <Button
-          label="Get started"
-          variant="primary"
-          size="lg"
-          href="/docs/quickstart"
-          endContent={<ArrowRight size={18} aria-hidden />}
-        />
-        <Button
-          label="Deploy to Cloudflare"
+          label={t("landing.badge")}
           variant="secondary"
-          size="lg"
-          href={DEPLOY_URL}
-          target="_blank"
-          rel="noopener noreferrer"
+          size="sm"
+          href={withLocale("/docs/deployment/cloudflare", locale)}
+          endContent={<ArrowRight size={14} aria-hidden />}
+        >
+          <ShinyText>{t("landing.badge")}</ShinyText>
+        </Button>
+        <Heading level={1} type="display-2" justify="center" textWrap="balance">
+          <RichText text={t("landing.title")} tags={{ nowrap: nowrapTag }} />
+        </Heading>
+        <Text type="large" color="secondary" justify="center" display="block" textWrap="balance">
+          {t("landing.lead")}
+        </Text>
+        <HStack gap={3} wrap="wrap" hAlign="center">
+          <Button
+            label={t("landing.getStarted")}
+            variant="primary"
+            size="lg"
+            href={withLocale("/docs/quickstart", locale)}
+            endContent={<ArrowRight size={18} aria-hidden />}
+          />
+          <Button
+            label={t("landing.deploy")}
+            variant="secondary"
+            size="lg"
+            href={DEPLOY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          />
+        </HStack>
+      </VStack>
+      <VStack width="100%" maxWidth="64rem">
+        <Screenshot
+          light={filesLight}
+          dark={filesDark}
+          alt={t("landing.filesAlt")}
+          width={1280}
+          height={720}
         />
-      </HStack>
-    </VStack>
-    <VStack width="100%" maxWidth="64rem">
-      <Screenshot
-        light={filesLight}
-        dark={filesDark}
-        alt="The Files page of the Davloom Dashboard, listing the folders and files of a Mount"
-        width={1280}
-        height={720}
-      />
-    </VStack>
-  </Container>
-);
+      </VStack>
+    </Container>
+  );
+};
 
-const STATS: readonly { readonly value: string; readonly label: string }[] = [
-  { value: "RFC 4918", label: "WebDAV Class 1 and 2" },
-  { value: "$0", label: "on Cloudflare Workers Free" },
-  { value: "3", label: "kinds of storage backend" },
-  { value: "AGPL-3.0", label: "open source, self-hostable" },
+const STATS: readonly { readonly value: string; readonly label: MessageKey }[] = [
+  { value: "RFC 4918", label: "landing.stat.rfc" },
+  { value: "$0", label: "landing.stat.cost" },
+  { value: "3", label: "landing.stat.backends" },
+  { value: "AGPL-3.0", label: "landing.stat.license" },
 ];
 
-const Stats = () => (
-  <Container paddingBlock={4}>
-    <Divider />
-    <Grid columns={{ minWidth: 160, repeat: "fit" }} gap={6} xstyle={styles.stats}>
-      {STATS.map((stat) => (
-        <VStack key={stat.label} gap={1} align="center">
-          <Heading level={3} type="display-3">
-            {stat.value}
-          </Heading>
-          <Text type="supporting" color="secondary" justify="center">
-            {stat.label}
-          </Text>
-        </VStack>
-      ))}
-    </Grid>
-    <Divider />
-  </Container>
-);
+const Stats = () => {
+  const t = useT();
+  return (
+    <Container paddingBlock={4}>
+      <Divider />
+      <Grid columns={{ minWidth: 160, repeat: "fit" }} gap={6} xstyle={styles.stats}>
+        {STATS.map((stat) => (
+          <VStack key={stat.label} gap={1} align="center">
+            <Heading level={3} type="display-3">
+              {stat.value}
+            </Heading>
+            <Text type="supporting" color="secondary" justify="center">
+              {t(stat.label)}
+            </Text>
+          </VStack>
+        ))}
+      </Grid>
+      <Divider />
+    </Container>
+  );
+};
 
-const Features = () => (
-  <Container gap={6} paddingBlock={8}>
-    <VStack gap={2}>
-      <Heading level={2}>Everything a drive needs, nothing it does not</Heading>
-      <Text color="secondary">
-        A protocol engine that clients trust, keys you can scope, and storage you choose.
-      </Text>
-    </VStack>
-    <Grid columns={{ minWidth: 300, repeat: "fit" }} gap={4}>
-      {FEATURES.map((feature) => (
-        <FeatureCard key={feature.title} {...feature} />
-      ))}
-    </Grid>
-  </Container>
-);
+const Features = () => {
+  const t = useT();
+  return (
+    <Container gap={6} paddingBlock={8}>
+      <VStack gap={2}>
+        <Heading level={2}>{t("landing.features.title")}</Heading>
+        <Text color="secondary">{t("landing.features.lead")}</Text>
+      </VStack>
+      <Grid columns={{ minWidth: 300, repeat: "fit" }} gap={4}>
+        {FEATURES.map((feature) => (
+          <FeatureCard key={feature.id} {...feature} />
+        ))}
+      </Grid>
+    </Container>
+  );
+};
 
-const DOCKER = `git clone https://github.com/MarkChu-git/davloom.git && cd davloom
-# First write deploy/docker/.env and point Davloom at RustFS, as the Docker page shows.
+const dockerCommands = (
+  comment: string,
+): string => `git clone https://github.com/MarkChu-git/davloom.git && cd davloom
+${comment}
 docker compose -f deploy/docker/compose.yaml up -d`;
 
 const RCLONE = `rclone config create davloom webdav \\
   url=https://<host>/dav vendor=other user=davloom pass=$(rclone obscure <key>)
 rclone ls davloom:`;
 
-const Run = () => (
-  <Container gap={6} paddingBlock={8}>
-    <VStack gap={2}>
-      <Heading level={2}>Run it where you like</Heading>
-      <Text color="secondary">
-        The same Dashboard and the same WebDAV address, on Cloudflare or on a machine you control.
-      </Text>
-    </VStack>
-    <Grid columns={{ minWidth: 380, repeat: "fit" }} gap={4}>
-      <Card padding={5}>
-        <VStack gap={4}>
-          <HStack gap={2} align="center">
-            <Cloud size={20} aria-hidden {...stylex.props(styles.glyph)} />
-            <Heading level={3}>Cloudflare Workers Free</Heading>
-          </HStack>
-          <Text color="secondary">
-            Select the button. Cloudflare copies the repository into your account, creates the
-            Worker, its D1 database and its Durable Objects, asks for one secret, and deploys.
-          </Text>
-          <HStack gap={3} wrap="wrap">
-            <Button
-              label="Deploy to Cloudflare"
-              variant="primary"
-              href={DEPLOY_URL}
-              target="_blank"
-              rel="noopener noreferrer"
+const Run = () => {
+  const t = useT();
+  const { locale } = t;
+  return (
+    <Container gap={6} paddingBlock={8}>
+      <VStack gap={2}>
+        <Heading level={2}>{t("landing.run.title")}</Heading>
+        <Text color="secondary">{t("landing.run.lead")}</Text>
+      </VStack>
+      <Grid columns={{ minWidth: 380, repeat: "fit" }} gap={4}>
+        <Card padding={5}>
+          <VStack gap={4}>
+            <HStack gap={2} align="center">
+              <Cloud size={20} aria-hidden {...stylex.props(styles.glyph)} />
+              <Heading level={3}>{t("landing.run.cloudflare")}</Heading>
+            </HStack>
+            <Text color="secondary">{t("landing.run.cloudflareText")}</Text>
+            <HStack gap={3} wrap="wrap">
+              <Button
+                label={t("landing.deploy")}
+                variant="primary"
+                href={DEPLOY_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              />
+              <Button
+                label={t("landing.run.guide")}
+                variant="ghost"
+                href={withLocale("/docs/deployment/cloudflare", locale)}
+              />
+            </HStack>
+          </VStack>
+        </Card>
+        <Card padding={5}>
+          <VStack gap={4}>
+            <HStack gap={2} align="center">
+              <ContainerIcon size={20} aria-hidden {...stylex.props(styles.glyph)} />
+              <Heading level={3}>{t("landing.run.docker")}</Heading>
+            </HStack>
+            <CodeBlock
+              code={dockerCommands(t("landing.run.dockerComment"))}
+              language={shell}
+              container="section"
+              hasLanguageLabel={false}
+              isWrapped
             />
-            <Button label="Read the guide" variant="ghost" href="/docs/deployment/cloudflare" />
-          </HStack>
-        </VStack>
-      </Card>
-      <Card padding={5}>
-        <VStack gap={4}>
-          <HStack gap={2} align="center">
-            <ContainerIcon size={20} aria-hidden {...stylex.props(styles.glyph)} />
-            <Heading level={3}>Docker</Heading>
-          </HStack>
-          <CodeBlock
-            code={DOCKER}
-            language={shell}
-            container="section"
-            hasLanguageLabel={false}
-            isWrapped
-          />
-          <Link href="/docs/deployment/docker">Docker guide</Link>
-        </VStack>
-      </Card>
-    </Grid>
-  </Container>
-);
+            <Link href={withLocale("/docs/deployment/docker", locale)}>
+              {t("landing.run.dockerGuide")}
+            </Link>
+          </VStack>
+        </Card>
+      </Grid>
+    </Container>
+  );
+};
 
-const Dashboard = () => (
-  <Container gap={6} paddingBlock={8}>
-    <VStack gap={2}>
-      <Heading level={2}>Manage it from the browser</Heading>
-      <Text color="secondary">
-        Create keys with their own access and scope, and publish storage backends as Mounts.
-      </Text>
-    </VStack>
-    <Grid columns={{ minWidth: 340, repeat: "fit" }} gap={5}>
-      <Screenshot
-        light={credentialsLight}
-        dark={credentialsDark}
-        alt="The Credentials page: API Keys with their access, scope, expiry and status"
-        width={1280}
-        height={720}
-      />
-      <Screenshot
-        light={storageLight}
-        dark={storageDark}
-        alt="The Storage and Mounts page: a Durable Objects backend, an S3-compatible backend and their Mounts"
-        width={1280}
-        height={720}
-      />
-    </Grid>
-  </Container>
-);
+const Dashboard = () => {
+  const t = useT();
+  return (
+    <Container gap={6} paddingBlock={8}>
+      <VStack gap={2}>
+        <Heading level={2}>{t("landing.dashboard.title")}</Heading>
+        <Text color="secondary">{t("landing.dashboard.lead")}</Text>
+      </VStack>
+      <Grid columns={{ minWidth: 340, repeat: "fit" }} gap={5}>
+        <Screenshot
+          light={credentialsLight}
+          dark={credentialsDark}
+          alt={t("landing.dashboard.credentialsAlt")}
+          width={1280}
+          height={720}
+        />
+        <Screenshot
+          light={storageLight}
+          dark={storageDark}
+          alt={t("landing.dashboard.storageAlt")}
+          width={1280}
+          height={720}
+        />
+      </Grid>
+    </Container>
+  );
+};
 
-const Connect = () => (
-  <Container gap={6} paddingBlock={8}>
-    <VStack gap={2}>
-      <Heading level={2}>Mount it anywhere WebDAV works</Heading>
-      <Text color="secondary">
-        Create an API Key on Credentials, then use it as the password. The username can be anything.
-      </Text>
-    </VStack>
-    <CodeBlock code={RCLONE} language={shell} title="rclone" width="100%" />
-    <HStack gap={3}>
-      <Button label="Connect a client" variant="secondary" href="/docs/connect" />
-    </HStack>
-  </Container>
-);
-
-const Footer = () => (
-  <Container gap={4} paddingBlock={8}>
-    <Divider />
-    <HStack gap={4} wrap="wrap" hAlign="between" align="center">
-      <Text type="supporting">
-        Davloom is open source under the GNU Affero General Public License, version 3 only.
-      </Text>
-      <HStack gap={2}>
-        <Button label="Documentation" variant="ghost" size="sm" href="/docs" />
+const Connect = () => {
+  const t = useT();
+  return (
+    <Container gap={6} paddingBlock={8}>
+      <VStack gap={2}>
+        <Heading level={2}>{t("landing.connect.title")}</Heading>
+        <Text color="secondary">{t("landing.connect.lead")}</Text>
+      </VStack>
+      <CodeBlock code={RCLONE} language={shell} title="rclone" width="100%" />
+      <HStack gap={3}>
         <Button
-          label="GitHub"
-          variant="ghost"
-          size="sm"
-          icon={<GithubMark />}
-          href={REPOSITORY_URL}
-          target="_blank"
-          rel="noopener noreferrer"
+          label={t("landing.connect.button")}
+          variant="secondary"
+          href={withLocale("/docs/connect", t.locale)}
         />
       </HStack>
-    </HStack>
-  </Container>
-);
+    </Container>
+  );
+};
+
+const Footer = () => {
+  const t = useT();
+  return (
+    <Container gap={4} paddingBlock={8}>
+      <Divider />
+      <HStack gap={4} wrap="wrap" hAlign="between" align="center">
+        <Text type="supporting">{t("landing.footer.license")}</Text>
+        <HStack gap={2}>
+          <Button
+            label={t("landing.footer.docs")}
+            variant="ghost"
+            size="sm"
+            href={withLocale("/docs", t.locale)}
+          />
+          <Button
+            label={t("github.label")}
+            variant="ghost"
+            size="sm"
+            icon={<GithubMark />}
+            href={REPOSITORY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          />
+        </HStack>
+      </HStack>
+    </Container>
+  );
+};
 
 /** The landing page: what Davloom is, what it offers, and how to start. */
 // The rays are WebGL, so they load after the page is interactive and never delay its first paint.

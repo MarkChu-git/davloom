@@ -7,10 +7,12 @@ import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { useMemo } from "react";
 import { toml } from "@astryxdesign/core/CodeBlock/languages/toml";
-import { sourceOf } from "../content/docs";
+import { anchorIn, sourceOf } from "../content/docs";
 import { docPath, editUrl, groupOf, neighbours, rewriteLinks, type DocPage } from "../content/nav";
 import { GithubMark } from "./GithubMark";
 import { shell } from "../content/shell";
+import { useT } from "../i18n/context";
+import { groupTitle, pageText } from "../i18n/messages/content";
 import { Pager } from "./Pager";
 import { docsNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";
@@ -42,43 +44,48 @@ const styles = stylex.create({
 
 /** One page of the documentation: its Markdown, the table of contents beside it, and the way on. */
 export const DocView = ({ page }: { page: DocPage }) => {
-  const markdown = useMemo(() => rewriteLinks(page.file, sourceOf(page)), [page]);
+  const t = useT();
+  const { locale } = t;
+  const markdown = useMemo(
+    () => rewriteLinks(page.file, sourceOf(page, locale), locale, anchorIn(locale)),
+    [page, locale],
+  );
   const items = useOutlineFromMarkdown(markdown);
   const { previous, next } = neighbours(page);
   const group = groupOf(page);
+  const target = (other: DocPage) => ({
+    label: pageText(other, locale).label,
+    href: docPath(other, locale),
+  });
   return (
-    <SiteShell navigation={docsNavigation(page)} section="docs">
+    <SiteShell navigation={docsNavigation(page, locale)} section="docs">
       <HStack gap={10} xstyle={styles.layout}>
         <VStack gap={6} xstyle={styles.article}>
           <Text type="supporting" color="accent">
-            {group?.title}
+            {group === undefined ? undefined : groupTitle(group.title, locale)}
           </Text>
           <Markdown contentWidth="100%" codeLanguages={CODE_LANGUAGES}>
             {markdown}
           </Markdown>
           <HStack>
             <Button
-              label="Edit this page on GitHub"
+              label={t("doc.edit")}
               variant="ghost"
               size="sm"
               icon={<GithubMark />}
-              href={editUrl(page)}
+              href={editUrl(page, locale)}
               target="_blank"
               rel="noopener noreferrer"
             />
           </HStack>
           <Pager
-            previous={
-              previous === undefined
-                ? undefined
-                : { label: previous.label, href: docPath(previous) }
-            }
-            next={next === undefined ? undefined : { label: next.label, href: docPath(next) }}
+            previous={previous === undefined ? undefined : target(previous)}
+            next={next === undefined ? undefined : target(next)}
           />
         </VStack>
         <VStack gap={3} xstyle={styles.rail}>
           <Text type="label" color="secondary">
-            On this page
+            {t("doc.onThisPage")}
           </Text>
           <Outline items={items.filter((item) => item.level > 1)} density="compact" />
         </VStack>
