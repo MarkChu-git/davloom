@@ -19,6 +19,10 @@
     "packages/ui/src/themes/davloom.d.ts",
     "packages/ui/src/themes/davloom.css.d.ts",
     "packages/ui/src/themes/davloom.variants.d.ts",
+    "apps/site/src/theme/davloom-site.js",
+    "apps/site/src/theme/davloom-site.d.ts",
+    "apps/site/src/theme/davloom-site.variants.d.ts",
+    "apps/site/src/theme/site.css.d.ts",
     "packages/laws/src/compiled/**"
   ],
   "rules": {

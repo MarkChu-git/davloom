@@ -1,0 +1,255 @@
+// What the documentation holds and in which order. Pure data and pure functions: vite.config.ts
+// imports this file to know which pages to prerender, so it reads no file and uses no Vite feature.
+
+/** The repository the documentation describes; links to files that are not pages point into it. */
+export const REPOSITORY_URL = "https://github.com/MarkChu-git/davloom";
+
+export interface DocPage {
+  /** The page's path below /docs; "" is the first page, at /docs itself. */
+  readonly slug: string;
+  /** The Markdown file, from the repository root. */
+  readonly file: string;
+  /** The label in the sidebar and in search, shorter than the page's own title. */
+  readonly label: string;
+  /** What the page says in a sentence, for search engines and the search dialog. */
+  readonly description: string;
+}
+
+export interface DocGroup {
+  readonly title: string;
+  readonly pages: readonly DocPage[];
+}
+
+// Files under docs/ are the project's own documents, read as they are; files under
+// apps/site/content/ are written for the site. The internal documents (CI, the phase 0
+// measurements, the release notes) stay out.
+export const DOC_GROUPS: readonly DocGroup[] = [
+  {
+    title: "Get started",
+    pages: [
+      {
+        slug: "",
+        file: "apps/site/content/introduction.md",
+        label: "Introduction",
+        description: "What Davloom is, what it speaks and where it runs.",
+      },
+      {
+        slug: "quickstart",
+        file: "apps/site/content/quickstart.md",
+        label: "Quickstart",
+        description: "Deploy Davloom on Cloudflare Workers Free or with Docker, then sign in.",
+      },
+      {
+        slug: "connect",
+        file: "apps/site/content/connect.md",
+        label: "Connect a client",
+        description: "Mount Davloom in Finder, Windows Explorer, rclone or Linux with an API Key.",
+      },
+    ],
+  },
+  {
+    title: "Deployment",
+    pages: [
+      {
+        slug: "deployment/cloudflare",
+        file: "docs/deployment/cloudflare.md",
+        label: "Cloudflare Workers Free",
+        description: "Deploy with the button or by hand, and the limits of the Free plan.",
+      },
+      {
+        slug: "deployment/docker",
+        file: "docs/deployment/docker.md",
+        label: "Docker",
+        description: "Self-host on Bun with SQLite and any S3-compatible store.",
+      },
+      {
+        slug: "deployment/migration",
+        file: "docs/deployment/migration.md",
+        label: "Moving an instance",
+        description: "Carry an instance's records between Workers and Docker.",
+      },
+      {
+        slug: "deployment/release",
+        file: "docs/deployment/release.md",
+        label: "Releases and rollback",
+        description: "How a release is tagged, published and rolled back.",
+      },
+    ],
+  },
+  {
+    title: "Concepts",
+    pages: [
+      {
+        slug: "architecture",
+        file: "docs/architecture/overview.md",
+        label: "Architecture",
+        description: "Ports, Adapters and the parts that make up Davloom.",
+      },
+      {
+        slug: "languages",
+        file: "docs/i18n.md",
+        label: "Languages",
+        description: "How the Dashboard chooses between English and Simplified Chinese.",
+      },
+    ],
+  },
+  {
+    title: "Reference",
+    pages: [
+      {
+        slug: "api",
+        file: "docs/api.md",
+        label: "Management API",
+        description: "The Dashboard's REST API and its OpenAPI document.",
+      },
+      {
+        slug: "security",
+        file: "docs/security.md",
+        label: "Security",
+        description: "Each security requirement, how it is met and which tests hold it.",
+      },
+    ],
+  },
+];
+
+export const DOC_PAGES: readonly DocPage[] = DOC_GROUPS.flatMap((group) => group.pages);
+
+/** The address of a page. */
+export const docPath = (page: DocPage): string =>
+  page.slug === "" ? "/docs" : `/docs/${page.slug}`;
+
+/** The page at an address below /docs: `""` and `"quickstart"` for /docs and /docs/quickstart. */
+export const pageBySlug = (slug: string): DocPage | undefined =>
+  DOC_PAGES.find((page) => page.slug === slug.replace(/^\/+|\/+$/g, ""));
+
+/** Every address the site prerenders, the landing page and the documentation. */
+export const PRERENDERED_PATHS: readonly string[] = ["/", ...DOC_PAGES.map(docPath)];
+
+/** The page before and the page after one, in the order of the sidebar. */
+export const neighbours = (
+  page: DocPage,
+): { readonly previous: DocPage | undefined; readonly next: DocPage | undefined } => {
+  const index = DOC_PAGES.findIndex((candidate) => candidate.file === page.file);
+  return { previous: DOC_PAGES[index - 1], next: DOC_PAGES[index + 1] };
+};
+
+/** The group a page is listed under. */
+export const groupOf = (page: DocPage): DocGroup | undefined =>
+  DOC_GROUPS.find((group) => group.pages.some((candidate) => candidate.file === page.file));
+
+const dirname = (file: string): string => file.slice(0, Math.max(0, file.lastIndexOf("/")));
+
+/** Resolves `.` and `..` in a path from the repository root; `undefined` when it leaves the root. */
+const normalize = (path: string): string | undefined => {
+  const parts: string[] = [];
+  for (const part of path.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part !== "..") {
+      parts.push(part);
+    } else if (parts.pop() === undefined) {
+      return undefined;
+    }
+  }
+  return parts.join("/");
+};
+
+/**
+ * Where a link of a Markdown file goes on the site. A link to another page of the documentation
+ * becomes that page's address, keeping its anchor. Any other link to a file of the repository,
+ * such as a source file or CLAUDE.md, goes to that file on GitHub. Addresses with a scheme, and
+ * anchors in the same page, stay as they are.
+ */
+export const resolveLink = (fromFile: string, href: string): string => {
+  if (href.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//")) {
+    return href;
+  }
+  if (href.startsWith("/")) return href;
+  const hashAt = href.indexOf("#");
+  const target = hashAt === -1 ? href : href.slice(0, hashAt);
+  const hash = hashAt === -1 ? "" : href.slice(hashAt);
+  const file = normalize(`${dirname(fromFile)}/${target}`);
+  if (file === undefined) return href;
+  const page = DOC_PAGES.find((candidate) => candidate.file === file);
+  if (page !== undefined) return `${docPath(page)}${hash}`;
+  return `${REPOSITORY_URL}/blob/main/${file}${hash}`;
+};
+
+/** A heading in a Markdown file, with the anchor the renderer gives it. */
+export interface DocHeading {
+  readonly id: string;
+  readonly text: string;
+  readonly level: number;
+}
+
+/** The anchor of a heading's text, as GitHub writes it: lower case, words joined by hyphens. */
+export const headingSlug = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[`*_~]/g, "")
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .trim()
+    .replace(/\s+/g, "-");
+
+/** The headings of a Markdown file, outside code fences, with a number added to a repeated anchor. */
+export const headingsOf = (markdown: string): DocHeading[] => {
+  const seen = new Map<string, number>();
+  const headings: DocHeading[] = [];
+  let fence: string | undefined;
+  for (const line of markdown.split("\n")) {
+    const opening = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (opening !== undefined) {
+      if (fence === undefined) fence = opening;
+      else if (opening.startsWith(fence)) fence = undefined;
+      continue;
+    }
+    if (fence !== undefined) continue;
+    const match = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    if (match === null) continue;
+    const text = (match[2] ?? "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`/g, "");
+    const base = headingSlug(text);
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    headings.push({
+      id: count === 0 ? base : `${base}-${count}`,
+      text,
+      level: match[1]?.length ?? 1,
+    });
+  }
+  return headings;
+};
+
+/**
+ * The Markdown of a file with the destination of each of its links resolved by `resolveLink`, so
+ * the renderer needs no knowledge of where the file lives. Code, fenced or inline, is left alone.
+ */
+export const rewriteLinks = (fromFile: string, markdown: string): string => {
+  let fence: string | undefined;
+  return markdown
+    .split("\n")
+    .map((line) => {
+      const opening = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+      if (opening !== undefined) {
+        if (fence === undefined) fence = opening;
+        else if (opening.startsWith(fence)) fence = undefined;
+        return line;
+      }
+      if (fence !== undefined) return line;
+      // Text outside inline code is every other piece of the line once it is split on backticks.
+      return line
+        .split(/(`[^`]*`)/)
+        .map((piece, index) =>
+          index % 2 === 1
+            ? piece
+            : piece.replace(
+                /(\]\()([^)\s]+)((?:\s+"[^"]*")?\))/g,
+                (_, open: string, href: string, close: string) =>
+                  `${open}${resolveLink(fromFile, href)}${close}`,
+              ),
+        )
+        .join("");
+    })
+    .join("\n");
+};
+
+/** Where a page's file is on GitHub, for the "Edit this page" link. */
+export const editUrl = (page: DocPage): string => `${REPOSITORY_URL}/edit/main/${page.file}`;

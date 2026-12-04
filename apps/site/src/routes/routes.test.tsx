@@ -1,0 +1,197 @@
+import { RouterProvider } from "@tanstack/react-router";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { titleOf } from "../content/docs";
+import { DOC_PAGES, docPath, neighbours } from "../content/nav";
+import { getRouter } from "../router";
+
+// A canceled animation's `finished` promise rejects, and browsers mark that rejection as handled
+// (Web Animations, "cancel an animation"); happy-dom leaves it unhandled, which fails the run when
+// Astryx cancels the animation of a control that leaves the page. This marks it handled, as
+// browsers do.
+// oxlint-disable-next-line typescript/unbound-method -- called below with the animation as `this`
+const cancelAnimation = Animation.prototype.cancel;
+function cancelHandled(this: Animation): void {
+  this.finished.catch(() => undefined);
+  cancelAnimation.call(this);
+}
+
+beforeEach(() => {
+  Animation.prototype.cancel = cancelHandled;
+  // As in the build: `vite dev` alone serves the StyleX stylesheet and runtime the head names.
+  vi.stubEnv("DEV", false);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
+
+/** The whole site, as the browser loads it at `href`. */
+const openSite = async (href: string) => {
+  window.history.replaceState(null, "", href);
+  const router = getRouter();
+  await router.load();
+  render(<RouterProvider router={router} />);
+  return router;
+};
+
+describe("the landing page", () => {
+  it("names the product, offers both ways to start and links the documentation", async () => {
+    await openSite("/");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("WebDAV drive");
+    expect(screen.getByRole("link", { name: /get started/i }).getAttribute("href")).toBe(
+      "/docs/quickstart",
+    );
+    const deploy = screen.getAllByRole("link", { name: /deploy to cloudflare/i })[0];
+    expect(deploy?.getAttribute("href")).toMatch(
+      /^https:\/\/deploy\.workers\.cloudflare\.com\/\?url=/,
+    );
+    expect(screen.getAllByRole("link", { name: "GitHub" }).length).toBeGreaterThan(0);
+    // The sidebar belongs to the documentation.
+    expect(screen.queryByRole("navigation", { name: "Documentation" })).toBeNull();
+  });
+
+  it("shows each screenshot with a description", async () => {
+    await openSite("/");
+    const screenshots = screen
+      .getAllByRole("img")
+      .filter((image): image is HTMLImageElement => image instanceof HTMLImageElement);
+    expect(screenshots).toHaveLength(3);
+    for (const image of screenshots) {
+      expect(image.alt.length).toBeGreaterThan(10);
+    }
+  });
+});
+
+describe("a page of the documentation", () => {
+  it.each(DOC_PAGES.map((page) => [docPath(page), page] as const))(
+    "%s shows its title, its place in the sidebar and the way on",
+    async (path, page) => {
+      await openSite(path);
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(titleOf(page));
+      const sidebar = screen.getAllByRole("navigation", { name: "Documentation" })[0]!;
+      const current = within(sidebar).getByRole("link", { current: "page" });
+      expect(current.getAttribute("href")).toBe(path);
+      const { previous, next } = neighbours(page);
+      // The sidebar lists every page, so the way on is the link after it in the page itself.
+      for (const neighbour of [previous, next]) {
+        if (neighbour === undefined) continue;
+        const hrefs = screen
+          .getAllByRole("link", { name: neighbour.label, hidden: true })
+          .map((link) => link.getAttribute("href"));
+        expect(hrefs.filter((href) => href === docPath(neighbour)).length).toBeGreaterThanOrEqual(
+          2,
+        );
+      }
+    },
+  );
+
+  it("turns a link between two pages into a link to the site", async () => {
+    await openSite("/docs/deployment/docker");
+    const links = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+    // A relative link to a Markdown file would leave the site; such links go to a page or to GitHub.
+    const relative = links.filter(
+      (href) => href !== null && !/^([a-z][a-z0-9+.-]*:|\/|#)/i.test(href),
+    );
+    expect(relative).toEqual([]);
+    expect(links).toContain("/docs/deployment/migration");
+  });
+
+  it("does not know a page that is not listed", async () => {
+    const router = getRouter();
+    window.history.replaceState(null, "", "/docs/nope");
+    await router.load();
+    expect(router.state.matches.some((match) => match.status === "notFound")).toBe(true);
+  });
+});
+
+describe("links", () => {
+  it("move to another page of the site without loading the document again", async () => {
+    const user = userEvent.setup();
+    const router = await openSite("/docs");
+    const sidebar = screen.getAllByRole("navigation", { name: "Documentation" })[0]!;
+    await user.click(within(sidebar).getByRole("link", { name: "Docker" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/docs/deployment/docker"));
+  });
+
+  it.each([
+    ["with Ctrl held", "{Control>}", "{/Control}"],
+    ["with Shift held", "{Shift>}", "{/Shift}"],
+  ])("are left to the browser %s, which opens a new tab", async (_, down, up) => {
+    const user = userEvent.setup();
+    const router = await openSite("/docs");
+    const sidebar = screen.getAllByRole("navigation", { name: "Documentation" })[0]!;
+    await user.keyboard(down);
+    await user.click(within(sidebar).getByRole("link", { name: "Docker" }));
+    await user.keyboard(up);
+    expect(router.state.location.pathname).toBe("/docs");
+  });
+
+  it("to another site are left to the browser", async () => {
+    const user = userEvent.setup();
+    const router = await openSite("/");
+    const external = screen.getAllByRole("link", { name: "GitHub" })[0]!;
+    external.addEventListener("click", (event) => event.preventDefault());
+    await user.click(external);
+    expect(router.state.location.pathname).toBe("/");
+  });
+});
+
+describe("the search", () => {
+  it("opens on Ctrl+K, finds a heading and goes to it", async () => {
+    const user = userEvent.setup();
+    const router = await openSite("/");
+    await user.keyboard("{Control>}k{/Control}");
+    const input = await screen.findByRole("combobox");
+    await user.type(input, "docker");
+    await screen.findByText("Self-host on Bun with SQLite and any S3-compatible store.");
+    await user.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/docs/deployment/docker"));
+  });
+
+  it("opens from the search button and shows the pages before anything is typed", async () => {
+    const user = userEvent.setup();
+    await openSite("/");
+    // The bar holds a labelled button and an icon-only one; the stylesheet shows one of them.
+    await user.click(screen.getAllByRole("button", { name: /search/i })[0]!);
+    expect((await screen.findAllByText("Cloudflare Workers Free")).length).toBeGreaterThan(1);
+  });
+
+  it("opens from the icon-only button that a phone's bar shows in its place", async () => {
+    const user = userEvent.setup();
+    await openSite("/");
+    const buttons = screen.getAllByRole("button", { name: /search/i });
+    expect(buttons).toHaveLength(2);
+    await user.click(buttons[1]!);
+    expect(await screen.findByRole("combobox")).toBeDefined();
+  });
+
+  it("opens on '/', but not while typing in a field", async () => {
+    const user = userEvent.setup();
+    await openSite("/");
+    // The key goes to the window, as it does from the page; the test's keyboard would press it in
+    // whichever field happy-dom focused first.
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }),
+    );
+    const input = await screen.findByRole("combobox");
+    await user.type(input, "/");
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
+    expect(input).toHaveProperty("value", "/");
+  });
+});
+
+describe("the color mode", () => {
+  it("is chosen with the switch and remembered", async () => {
+    const user = userEvent.setup();
+    localStorage.clear();
+    await openSite("/");
+    await user.click(screen.getByRole("radio", { name: "Dark" }));
+    expect(localStorage.getItem("davloom-appearance")).toBe("dark");
+    expect(document.documentElement.style.colorScheme).toBe("dark");
+    await user.click(screen.getByRole("radio", { name: "System" }));
+    expect(localStorage.getItem("davloom-appearance")).toBeNull();
+  });
+});
