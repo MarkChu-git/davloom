@@ -20,12 +20,12 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
-import credentialsDark from "../../../../docs/assets/screenshots/credentials-dark.png";
-import credentialsLight from "../../../../docs/assets/screenshots/credentials-light.png";
-import filesDark from "../../../../docs/assets/screenshots/files-dark.png";
-import filesLight from "../../../../docs/assets/screenshots/files-light.png";
-import storageDark from "../../../../docs/assets/screenshots/storage-dark.png";
-import storageLight from "../../../../docs/assets/screenshots/storage-light.png";
+import credentialsDark from "../assets/dashboard/credentials-dark.webp";
+import credentialsLight from "../assets/dashboard/credentials-light.webp";
+import filesDark from "../assets/dashboard/files-dark.webp";
+import filesLight from "../assets/dashboard/files-light.webp";
+import storageDark from "../assets/dashboard/storage-dark.webp";
+import storageLight from "../assets/dashboard/storage-light.webp";
 import { REPOSITORY_URL } from "../content/nav";
 import { Container } from "./Container";
 import { GithubMark } from "./GithubMark";
