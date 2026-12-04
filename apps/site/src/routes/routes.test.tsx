@@ -75,15 +75,14 @@ describe("a page of the documentation", () => {
       const current = within(sidebar).getByRole("link", { current: "page" });
       expect(current.getAttribute("href")).toBe(path);
       const { previous, next } = neighbours(page);
-      // The sidebar lists every page, so the way on is the link after it in the page itself.
-      for (const neighbour of [previous, next]) {
+      // The way on is a card for the page before and for the page after.
+      for (const [direction, neighbour] of [
+        ["Previous", previous],
+        ["Next", next],
+      ] as const) {
         if (neighbour === undefined) continue;
-        const hrefs = screen
-          .getAllByRole("link", { name: neighbour.label, hidden: true })
-          .map((link) => link.getAttribute("href"));
-        expect(hrefs.filter((href) => href === docPath(neighbour)).length).toBeGreaterThanOrEqual(
-          2,
-        );
+        const card = screen.getByRole("link", { name: `${direction}: ${neighbour.label}` });
+        expect(card.getAttribute("href")).toBe(docPath(neighbour));
       }
     },
   );
