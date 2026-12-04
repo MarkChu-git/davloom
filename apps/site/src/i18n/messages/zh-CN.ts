@@ -59,7 +59,7 @@ export const zhCN: Messages = {
   "ref.oneOf": "可取值：",
 
   "landing.badge": "可免费运行在 Cloudflare Workers 上",
-  "landing.title": "你自己的 WebDAV 网盘，<nowrap>免费运行在 Cloudflare Workers 上</nowrap>",
+  "landing.title": "你自己的 WebDAV 网盘，<phrase>免费运行在 Cloudflare Workers 上</phrase>",
   "landing.lead":
     "Davloom 是开源的 WebDAV 存储服务器，自带网页控制台。一键部署，或用 Docker 自托管，再用 Finder、Windows 资源管理器或 rclone 挂载，就像一块属于你的云盘。",
   "landing.getStarted": "快速开始",

@@ -31,7 +31,7 @@ import { ShinyText } from "../effects/ShinyText";
 import { SpotlightCard } from "../effects/SpotlightCard";
 import { useT } from "../i18n/context";
 import { RichText } from "../i18n/RichText";
-import { nowrapTag } from "../i18n/tags";
+import { phraseTag } from "../i18n/tags";
 import { withLocale } from "../i18n/locale";
 import type { MessageKey } from "../i18n/translate";
 import { REPOSITORY_URL } from "../content/nav";
@@ -107,7 +107,7 @@ const Hero = () => {
           <ShinyText>{t("landing.badge")}</ShinyText>
         </Button>
         <Heading level={1} type="display-2" justify="center" textWrap="balance">
-          <RichText text={t("landing.title")} tags={{ nowrap: nowrapTag }} />
+          <RichText text={t("landing.title")} tags={{ phrase: phraseTag }} />
         </Heading>
         <Text type="large" color="secondary" justify="center" display="block" textWrap="balance">
           {t("landing.lead")}

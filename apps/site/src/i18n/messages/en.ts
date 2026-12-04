@@ -57,7 +57,7 @@ export const en = {
   "ref.oneOf": "One of",
 
   "landing.badge": "Runs on the Cloudflare Workers Free plan",
-  "landing.title": "Your own WebDAV drive, <nowrap>free on Cloudflare Workers</nowrap>",
+  "landing.title": "Your own WebDAV drive, <phrase>free on Cloudflare Workers</phrase>",
   "landing.lead":
     "Davloom is an open-source WebDAV storage server with a web Dashboard. Deploy it with one button, or self-host it with Docker, and mount it in Finder, Windows Explorer or rclone.",
   "landing.getStarted": "Get started",
