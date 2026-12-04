@@ -2,12 +2,14 @@ import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import type { CSSProperties, ReactNode } from "react";
 
-// The band sits right of the text, crosses it during the first 60% of the cycle and rests left of
-// it for the other 40%, so the pause between two sweeps needs no timer and no script.
+// The gradient is three times as wide as the text and never leaves it uncovered: at 100% its band
+// sits half a text-width left of the text, at 0% half a text-width right of it. The band crosses
+// the text during the first 60% of the cycle and rests outside it for the other 40%, so the pause
+// between two sweeps needs no timer and no script.
 const sweep = stylex.keyframes({
-  "0%": { backgroundPosition: "150% 0" },
-  "60%": { backgroundPosition: "-50% 0" },
-  "100%": { backgroundPosition: "-50% 0" },
+  "0%": { backgroundPosition: "100% 0" },
+  "60%": { backgroundPosition: "0% 0" },
+  "100%": { backgroundPosition: "0% 0" },
 });
 
 const CLIPS = "(background-clip: text) or (-webkit-background-clip: text)";
@@ -19,14 +21,14 @@ const styles = stylex.create({
     backgroundImage: {
       default: null,
       [`@supports ${CLIPS}`]:
-        "linear-gradient(var(--shine-angle), var(--shine-base) 0%, var(--shine-base) calc(50% - var(--shine-half)), var(--shine-light) 50%, var(--shine-base) calc(50% + var(--shine-half)), var(--shine-base) 100%)",
+        "linear-gradient(var(--shine-angle), var(--shine-base) 0%, var(--shine-base) calc(50% - var(--shine-half) / 3), var(--shine-light) 50%, var(--shine-base) calc(50% + var(--shine-half) / 3), var(--shine-base) 100%)",
     },
-    backgroundSize: "200% 100%",
+    backgroundSize: "300% 100%",
     backgroundRepeat: "no-repeat",
     backgroundClip: { default: null, [`@supports ${CLIPS}`]: "text" },
     WebkitBackgroundClip: { default: null, [`@supports ${CLIPS}`]: "text" },
     color: { default: colorVars["--color-text-secondary"], [`@supports ${CLIPS}`]: "transparent" },
-    backgroundPosition: "-50% 0",
+    backgroundPosition: "0% 0",
     animationName: {
       default: null,
       [`@supports ${CLIPS}`]: { default: sweep, "@media (prefers-reduced-motion: reduce)": "none" },

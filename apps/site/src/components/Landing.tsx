@@ -9,6 +9,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   ArrowRight,
   Cloud,
@@ -38,6 +39,17 @@ export const DEPLOY_URL = `https://deploy.workers.cloudflare.com/?url=${REPOSITO
 
 const styles = stylex.create({
   glyph: { color: colorVars["--color-icon-accent"] },
+  page: { position: "relative", isolation: "isolate" },
+  backdrop: {
+    position: "absolute",
+    insetInline: 0,
+    top: 0,
+    height: "46rem",
+    zIndex: -1,
+    pointerEvents: "none",
+    maskImage: "linear-gradient(to bottom, black 55%, transparent)",
+    WebkitMaskImage: "linear-gradient(to bottom, black 55%, transparent)",
+  },
   stats: { paddingBlock: spacingVars["--spacing-6"] },
 });
 
@@ -304,8 +316,42 @@ const Footer = () => (
 );
 
 /** The landing page: what Davloom is, what it offers, and how to start. */
+// The rays are WebGL, so they load after the page is interactive and never delay its first paint.
+const LightRays = lazy(() =>
+  import("../effects/LightRays").then((module) => ({ default: module.LightRays })),
+);
+
+/** Whether the page has been idle once, so decoration that costs script time can start. */
+const useIdle = (): boolean => {
+  const [isIdle, setIsIdle] = useState(false);
+  useEffect(() => {
+    const start = () => setIsIdle(true);
+    if (typeof window.requestIdleCallback === "function") {
+      const handle = window.requestIdleCallback(start, { timeout: 1500 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const handle = window.setTimeout(start, 300);
+    return () => window.clearTimeout(handle);
+  }, []);
+  return isIdle;
+};
+
+const Backdrop = () => {
+  const isIdle = useIdle();
+  return (
+    <div aria-hidden="true" {...stylex.props(styles.backdrop)}>
+      {isIdle ? (
+        <Suspense fallback={null}>
+          <LightRays />
+        </Suspense>
+      ) : null}
+    </div>
+  );
+};
+
 export const Landing = () => (
-  <>
+  <div {...stylex.props(styles.page)}>
+    <Backdrop />
     <Hero />
     <Stats />
     <Features />
@@ -313,5 +359,5 @@ export const Landing = () => (
     <Dashboard />
     <Connect />
     <Footer />
-  </>
+  </div>
 );
