@@ -756,6 +756,37 @@ describe("the selection", () => {
   });
 });
 
+describe("the selection after the listing changes", () => {
+  // formal/dashboard Selection, finding F4: a ticked name that left the folder came back ticked.
+  it("forgets a ticked name that left the folder, so it is not ticked when it returns", async () => {
+    const { dav, client } = await open("/files");
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Select budget.xlsx" }));
+    expect(screen.getByRole("button", { name: "Move" })).toBeTruthy();
+    dav.nodes.delete("/files/budget.xlsx");
+    await client.invalidateQueries();
+    await waitFor(() => expect(listed()).not.toContain("budget.xlsx"));
+    dav.file("/files/budget.xlsx", { body: "again" });
+    await client.invalidateQueries();
+    await waitFor(() => expect(listed()).toContain("budget.xlsx"));
+    expect(
+      screen.getByRole<HTMLInputElement>("checkbox", { name: "Select budget.xlsx" }).checked,
+    ).toBe(false);
+    expect(screen.queryByRole("button", { name: "Move" })).toBeNull();
+  });
+
+  it("keeps the ticks of the names that stay", async () => {
+    const { dav, client } = await open("/files");
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Select budget.xlsx" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select README.txt" }));
+    dav.nodes.delete("/files/budget.xlsx");
+    await client.invalidateQueries();
+    await waitFor(() => expect(listed()).not.toContain("budget.xlsx"));
+    expect(
+      screen.getByRole<HTMLInputElement>("checkbox", { name: "Select README.txt" }).checked,
+    ).toBe(true);
+  });
+});
+
 /** Catches the link a download clicks, which the browser would save from. */
 const capture = () => {
   vi.stubGlobal(

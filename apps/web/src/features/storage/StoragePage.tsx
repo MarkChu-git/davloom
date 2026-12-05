@@ -371,20 +371,22 @@ export const StoragePage = () => {
   // Each form gets a new key, so that it starts from its mount or the default (useFormDialog).
   const openForm = (mount?: Mount) =>
     dialog.show(
-      <MountForm
-        key={nextFormKey()}
-        mount={mount}
-        backends={backends}
-        defaultBackendId={settings.data?.defaultBackendId}
-        takenPaths={mounts.filter((item) => item.id !== mount?.id).map(pathOf)}
-        onCancel={() => dialog.hide()}
-        onSaved={(path) => {
-          dialog.hide();
-          toast({
-            body: mount === undefined ? t("mount.added", { path }) : t("mount.renamed", { path }),
-          });
-        }}
-      />,
+      (hide) => (
+        <MountForm
+          key={nextFormKey()}
+          mount={mount}
+          backends={backends}
+          defaultBackendId={settings.data?.defaultBackendId}
+          takenPaths={mounts.filter((item) => item.id !== mount?.id).map(pathOf)}
+          onCancel={() => hide()}
+          onSaved={(path) => {
+            hide();
+            toast({
+              body: mount === undefined ? t("mount.added", { path }) : t("mount.renamed", { path }),
+            });
+          }}
+        />
+      ),
       mountFormTitle(t, mount),
       // Rename opens from the mount's menu, which is gone once the dialog is open, or on a phone
       // from the mount's details, whose button a tap does not focus in every browser.
@@ -401,22 +403,24 @@ export const StoragePage = () => {
 
   const openBackendForm = (backend?: Backend) =>
     dialog.show(
-      <BackendForm
-        key={nextFormKey()}
-        backend={backend}
-        kinds={kinds}
-        takenNames={backends.filter((item) => item.id !== backend?.id).map((item) => item.name)}
-        onCancel={() => dialog.hide()}
-        onSaved={(name) => {
-          dialog.hide();
-          toast({
-            body:
-              backend === undefined
-                ? t("backendForm.added", { name })
-                : t("backendForm.saved", { name }),
-          });
-        }}
-      />,
+      (hide) => (
+        <BackendForm
+          key={nextFormKey()}
+          backend={backend}
+          kinds={kinds}
+          takenNames={backends.filter((item) => item.id !== backend?.id).map((item) => item.name)}
+          onCancel={() => hide()}
+          onSaved={(name) => {
+            hide();
+            toast({
+              body:
+                backend === undefined
+                  ? t("backendForm.added", { name })
+                  : t("backendForm.saved", { name }),
+            });
+          }}
+        />
+      ),
       backend === undefined
         ? t("backendForm.addTitle")
         : t("backendForm.editTitle", { name: backend.name }),
@@ -456,16 +460,18 @@ export const StoragePage = () => {
 
   const openMove = (mount: Mount) =>
     dialog.show(
-      <MoveForm
-        key={nextFormKey()}
-        mount={mount}
-        backends={backends}
-        onCancel={() => dialog.hide()}
-        onSaved={(name) => {
-          dialog.hide();
-          toast({ body: t("mount.moved", { path: pathOf(mount), name }) });
-        }}
-      />,
+      (hide) => (
+        <MoveForm
+          key={nextFormKey()}
+          mount={mount}
+          backends={backends}
+          onCancel={() => hide()}
+          onSaved={(name) => {
+            hide();
+            toast({ body: t("mount.moved", { path: pathOf(mount), name }) });
+          }}
+        />
+      ),
       moveFormTitle(t, mount),
       () =>
         buttonLabelled(t("mount.actionsFor", { path: pathOf(mount) })) ??

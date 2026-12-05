@@ -290,6 +290,19 @@ export const FileExplorerPage = ({
     const shown = new Set(ordered.map((row) => row.id));
     return new Set([...selectedKeys].filter((key) => shown.has(key)));
   }, [ordered, selectedKeys]);
+  // A name that left the folder leaves the selection, so it is not ticked when a file of that name
+  // comes back. A search only hides names, so it prunes nothing (formal/dashboard, finding F4).
+  // The state is adjusted while rendering, when the listing is a new one, not in an effect.
+  const [seenEntries, setSeenEntries] = useState(entries);
+  if (entries !== seenEntries) {
+    setSeenEntries(entries);
+    if (entries !== undefined) {
+      const present = new Set(entries.map((entry) => entry.name));
+      if ([...selectedKeys].some((key) => !present.has(key))) {
+        setSelectedKeys(new Set([...selectedKeys].filter((key) => present.has(key))));
+      }
+    }
+  }
   const sortable = useTableSortable<Row, SortKey>(sortConfig);
   const { selectionConfig, selectionState } = useTableSelectionState<Row>({
     data: ordered,
@@ -409,80 +422,84 @@ export const FileExplorerPage = ({
   // Each form gets a new key, so that it starts from its own values (useFormDialog).
   const openNewFolder = () =>
     nameDialog.show(
-      <NameForm
-        key={nextFormKey()}
-        title={t("files.newFolder")}
-        submitLabel={t("files.createFolder")}
-        onCancel={() => nameDialog.hide()}
-        onSubmit={async (name) => {
-          const problem = nameProblem(
-            t,
-            name,
-            (entries ?? []).map((entry) => entry.name),
-          );
-          if (problem !== undefined) {
-            return problem;
-          }
-          const created = name.trim();
-          try {
-            await createFolder([...parts, created]);
-          } catch (error) {
-            return davProblem(t, error, path);
-          }
-          await refresh();
-          // A search can hide the new folder, and then focus goes to the search field.
-          nameDialog.hide(
-            () => linkTo(rowHref({ name: created, kind: "folder" })) ?? searchInput(),
-          );
-          toast({ body: t("files.created", { name: created }) });
-          return undefined;
-        }}
-      />,
+      (hide) => (
+        <NameForm
+          key={nextFormKey()}
+          title={t("files.newFolder")}
+          submitLabel={t("files.createFolder")}
+          onCancel={() => hide()}
+          onSubmit={async (name) => {
+            const problem = nameProblem(
+              t,
+              name,
+              (entries ?? []).map((entry) => entry.name),
+            );
+            if (problem !== undefined) {
+              return problem;
+            }
+            const created = name.trim();
+            try {
+              await createFolder([...parts, created]);
+            } catch (error) {
+              return davProblem(t, error, path);
+            }
+            await refresh();
+            // A search can hide the new folder, and then focus goes to the search field.
+            hide(() => linkTo(rowHref({ name: created, kind: "folder" })) ?? searchInput());
+            toast({ body: t("files.created", { name: created }) });
+            return undefined;
+          }}
+        />
+      ),
       t("files.newFolder"),
     );
 
   const openRename = (entry: { name: string; kind: EntryKind }) =>
     nameDialog.show(
-      <NameForm
-        key={nextFormKey()}
-        title={t("files.renameTitle", { name: entry.name })}
-        submitLabel={t("action.rename")}
-        initialName={entry.name}
-        onCancel={() => nameDialog.hide()}
-        onSubmit={async (name) => {
-          const to = name.trim();
-          if (to === entry.name) {
-            nameDialog.hide();
+      (hide) => (
+        <NameForm
+          key={nextFormKey()}
+          title={t("files.renameTitle", { name: entry.name })}
+          submitLabel={t("action.rename")}
+          initialName={entry.name}
+          onCancel={() => hide()}
+          onSubmit={async (name) => {
+            const to = name.trim();
+            if (to === entry.name) {
+              hide();
+              return undefined;
+            }
+            const problem = nameProblem(
+              t,
+              to,
+              (entries ?? []).filter((item) => item.name !== entry.name).map((item) => item.name),
+            );
+            if (problem !== undefined) {
+              return problem;
+            }
+            try {
+              await transferEntry("move", [...parts, entry.name], [...parts, to], entry.kind);
+            } catch (error) {
+              return davProblem(t, error, path);
+            }
+            // Before the listing is read again: the tick follows the row to its new name, and the
+            // pruning of names that left the folder would otherwise drop the old one first.
+            setSelectedKeys((current) =>
+              current.has(entry.name)
+                ? new Set([...current].map((key) => (key === entry.name ? to : key)))
+                : current,
+            );
+            await refresh();
+            // The old row's menu is gone, and a search can hide the new name too.
+            hide(() => linkTo(rowHref({ name: to, kind: entry.kind })) ?? searchInput());
+            if (selectedName === entry.name) {
+              void navigate({ href: filesHref(path, to), replace: true });
+            }
+            toast({ body: t("files.renamed", { name: to }) });
             return undefined;
-          }
-          const problem = nameProblem(
-            t,
-            to,
-            (entries ?? []).filter((item) => item.name !== entry.name).map((item) => item.name),
-          );
-          if (problem !== undefined) {
-            return problem;
-          }
-          try {
-            await transferEntry("move", [...parts, entry.name], [...parts, to], entry.kind);
-          } catch (error) {
-            return davProblem(t, error, path);
-          }
-          await refresh();
-          // The old row's menu is gone, and a search can hide the new name too.
-          nameDialog.hide(() => linkTo(rowHref({ name: to, kind: entry.kind })) ?? searchInput());
-          setSelectedKeys((current) =>
-            current.has(entry.name)
-              ? new Set([...current].map((key) => (key === entry.name ? to : key)))
-              : current,
-          );
-          if (selectedName === entry.name) {
-            void navigate({ href: filesHref(path, to), replace: true });
-          }
-          toast({ body: t("files.renamed", { name: to }) });
-          return undefined;
-        }}
-      />,
+          }}
+        />
+      ),
       t("files.renameTitle", { name: entry.name }),
       // Opened from the row's menu, which is gone once the dialog is open.
       () => buttonLabelled(t("files.actionsFor", { name: entry.name })),
@@ -499,54 +516,56 @@ export const FileExplorerPage = ({
 
   const openTransfer = (transfer: Transfer, names: readonly string[]) =>
     transferDialog.show(
-      <TransferForm
-        key={nextFormKey()}
-        transfer={transfer}
-        names={names}
-        from={path}
-        mounts={reachableMounts}
-        listFolders={listFolderNames}
-        onCancel={() => transferDialog.hide()}
-        onSubmit={async (destination) => {
-          const problem = destinationProblem(t, path, names, destination);
-          if (problem !== undefined) {
-            return problem;
-          }
-          const target = splitPath(normalizePath(destination));
-          const { done, error } = await eachInTurn(names, (name) =>
-            transferEntry(transfer, [...parts, name], [...target, name], kindOf(name)),
-          );
-          if (done.length > 0) {
-            await refresh();
-          }
-          if (error !== undefined) {
-            const reason =
-              isDavError(error) && error.status === 412
-                ? t("files.alreadyIn", { name: names[done.length] ?? "", path: joinPath(target) })
-                : davProblem(t, error, joinPath(target));
-            return done.length === 0
-              ? reason
-              : t(transfer === "move" ? "files.movedThen" : "files.copiedThen", {
-                  what: describe(done),
-                  reason,
-                });
-          }
-          if (transfer === "move") {
-            transferDialog.hide(focusAfterRemoval(names));
-            setSelectedKeys(new Set());
-            names.forEach(closeDetailsOf);
-          } else {
-            transferDialog.hide();
-          }
-          toast({
-            body: t(transfer === "move" ? "files.moved" : "files.copied", {
-              what: describe(names),
-              path: joinPath(target),
-            }),
-          });
-          return undefined;
-        }}
-      />,
+      (hide) => (
+        <TransferForm
+          key={nextFormKey()}
+          transfer={transfer}
+          names={names}
+          from={path}
+          mounts={reachableMounts}
+          listFolders={listFolderNames}
+          onCancel={() => hide()}
+          onSubmit={async (destination) => {
+            const problem = destinationProblem(t, path, names, destination);
+            if (problem !== undefined) {
+              return problem;
+            }
+            const target = splitPath(normalizePath(destination));
+            const { done, error } = await eachInTurn(names, (name) =>
+              transferEntry(transfer, [...parts, name], [...target, name], kindOf(name)),
+            );
+            if (done.length > 0) {
+              await refresh();
+            }
+            if (error !== undefined) {
+              const reason =
+                isDavError(error) && error.status === 412
+                  ? t("files.alreadyIn", { name: names[done.length] ?? "", path: joinPath(target) })
+                  : davProblem(t, error, joinPath(target));
+              return done.length === 0
+                ? reason
+                : t(transfer === "move" ? "files.movedThen" : "files.copiedThen", {
+                    what: describe(done),
+                    reason,
+                  });
+            }
+            if (transfer === "move") {
+              hide(focusAfterRemoval(names));
+              setSelectedKeys(new Set());
+              names.forEach(closeDetailsOf);
+            } else {
+              hide();
+            }
+            toast({
+              body: t(transfer === "move" ? "files.moved" : "files.copied", {
+                what: describe(names),
+                path: joinPath(target),
+              }),
+            });
+            return undefined;
+          }}
+        />
+      ),
       transferTitle(t, transfer, names),
     );
 

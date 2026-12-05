@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPage } from "../../test/render";
 import { buttonLabelled, buttonNamed, inMain, linkTo, refocusIfLost } from "./focus";
 import { RouterLink } from "./RouterLink";
-import { nextFormKey, useFormDialog } from "./useFormDialog";
+import { nextFormKey, useFormDialog, type HideForm } from "./useFormDialog";
 
 afterEach(() => {
   cleanup();
@@ -174,17 +174,17 @@ describe("nextFormKey", () => {
 const DialogPage = () => {
   const dialog = useFormDialog(400);
   const [isRenameShown, setIsRenameShown] = useState(true);
-  const form = (
+  const form = (hide: HideForm) => (
     <form key={nextFormKey()}>
       {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- as the Dashboard's forms do */}
       <input aria-label="Name" autoFocus />
-      <Button label="Save" onClick={() => dialog.hide()} />
-      <Button label="Save and go back" onClick={() => dialog.hide(() => buttonNamed("Back"))} />
+      <Button label="Save" onClick={() => hide()} />
+      <Button label="Save and go back" onClick={() => hide(() => buttonNamed("Back"))} />
       <Button
         label="Delete"
         onClick={() => {
           setIsRenameShown(false);
-          dialog.hide();
+          hide();
         }}
       />
     </form>
