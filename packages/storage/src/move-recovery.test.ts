@@ -346,6 +346,20 @@ const stopsRemoving = (driver: MemoryDriver) => {
   driver.failWhen((call) => (call === "delete" ? "unavailable" : null));
 };
 
+// A store may give a copy another etag than its source: R2 and S3 do for a multipart upload.
+const crashAfterCopy = async () => {
+  const made = await stopped();
+  made.driver.copiesGetNewEtag(true);
+  await made.storage.write(["src", "late"], text("late"), {});
+  // The resume records the copy it is about to make, copies, and stops before it records the copy.
+  let patches = 0;
+  made.properties.failWhen((call) => call === "patch" && (patches += 1) === 2);
+  expect(await retry(made.storage)).toEqual(failed("unavailable"));
+  made.properties.failWhen(null);
+  expect(await readText(made.storage, ["dst", "late"])).toBe("late");
+  return made;
+};
+
 describe("a resume after the destination changed", () => {
   // `stopped()` leaves dst whole (1,002 files), src with f0999, f1000 and f1001 and the move record.
   it("keeps an edit of a file the stopped move had copied", async () => {
@@ -428,6 +442,30 @@ describe("a resume after the destination changed", () => {
     driver.failWhen(null);
     expect(await retry(storage)).toEqual({ ok: true, value: { replaced: true } });
     expect(await readText(storage, ["dst", "f1001"])).toBe("edited in the source");
+  });
+
+  it("finishes on a retry when the stopped resume's copy has another etag than its source", async () => {
+    const { storage } = await crashAfterCopy();
+    expect(await retry(storage)).toEqual({ ok: true, value: { replaced: true } });
+    expect(await readText(storage, ["dst", "late"])).toBe("late");
+    expect(Object.keys(await snapshot(storage)).some((key) => key.startsWith("src"))).toBe(false);
+  });
+
+  it("refuses, and loses nothing, when that source file changed after the stopped resume", async () => {
+    const { storage } = await crashAfterCopy();
+    await storage.write(["src", "late"], text("changed"), {});
+    const before = await snapshot(storage);
+    expect(await retry(storage)).toEqual(failed("exists"));
+    expect(await snapshot(storage)).toEqual(before);
+  });
+
+  it("refuses a file at the destination that no resume was about to copy, whatever its etag", async () => {
+    const { driver, storage } = await stopped();
+    driver.copiesGetNewEtag(true);
+    await storage.write(["src", "late"], text("from the source"), {});
+    await storage.write(["dst", "late"], text("from a client"), {});
+    expect(await retry(storage)).toEqual(failed("exists"));
+    expect(await readText(storage, ["dst", "late"])).toBe("from a client");
   });
 
   it("replaces a destination that was deleted and made again, as a move that never stopped", async () => {

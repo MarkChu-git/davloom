@@ -185,13 +185,19 @@ const escapeXml = (text: string) =>
 const unescapeXml = (text: string) =>
   text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 
-/** The objects a move copied, by their key below the source's marker, with their etags. */
-type Copied = ReadonlyMap<string, string>;
+/** Objects by their key below the source's marker, with the source's etag. */
+type Etags = ReadonlyMap<string, string>;
+type EtagPairs = readonly (readonly [string, string])[];
 
-/** The record of a move of a collection to `to`, and of the objects it copied. */
-const journalOf = (to: Path, copied: readonly (readonly [string, string])[]): DeadProperty => ({
+/**
+ * The record of a move of a collection to `to`: the objects it copied, and the ones a resume was
+ * about to copy, recorded before it did so. A store may give a copy another etag than its source
+ * (a multipart upload's differs from a copy of it), so an object at the destination that a resume
+ * attempted is its own, whatever its etag, if the source is as it was.
+ */
+const journalOf = (to: Path, copied: EtagPairs, attempted: EtagPairs = []): DeadProperty => ({
   name: JOURNAL,
-  xml: `<move-to xmlns="urn:davloom:internal">${escapeXml(JSON.stringify({ to: pathKey(to), copied }))}</move-to>`,
+  xml: `<move-to xmlns="urn:davloom:internal">${escapeXml(JSON.stringify({ to: pathKey(to), copied, attempted }))}</move-to>`,
 });
 
 /** The record at the destination of a move from `from`. */
@@ -200,23 +206,36 @@ const landingOf = (from: Path): DeadProperty => ({
   xml: `<move-from xmlns="urn:davloom:internal">${escapeXml(pathKey(from))}</move-from>`,
 });
 
+const readPairs = (value: unknown): Etags | null => {
+  if (!Array.isArray(value)) return null;
+  const pairs: [string, string][] = [];
+  for (const pair of value as unknown[]) {
+    if (!Array.isArray(pair) || typeof pair[0] !== "string" || typeof pair[1] !== "string") {
+      return null;
+    }
+    pairs.push([pair[0], pair[1]]);
+  }
+  return new Map(pairs);
+};
+
 /** What a stopped move recorded, or null for no record or one that is not this format. */
-const readJournal = (xml: string | undefined): { to: string; copied: Copied } | null => {
+const readJournal = (
+  xml: string | undefined,
+): { to: string; copied: Etags; attempted: Etags } | null => {
   const text = /^<move-to xmlns="urn:davloom:internal">([^<]*)<\/move-to>$/.exec(xml ?? "")?.[1];
   if (text === undefined) return null;
   try {
     const parsed: unknown = JSON.parse(unescapeXml(text));
     if (typeof parsed !== "object" || parsed === null) return null;
-    const { to, copied } = parsed as { to?: unknown; copied?: unknown };
-    if (typeof to !== "string" || !Array.isArray(copied)) return null;
-    const pairs: [string, string][] = [];
-    for (const pair of copied as unknown[]) {
-      if (!Array.isArray(pair) || typeof pair[0] !== "string" || typeof pair[1] !== "string") {
-        return null;
-      }
-      pairs.push([pair[0], pair[1]]);
-    }
-    return { to, copied: new Map(pairs) };
+    const { to, copied, attempted } = parsed as {
+      to?: unknown;
+      copied?: unknown;
+      attempted?: unknown;
+    };
+    const done = readPairs(copied);
+    const tried = attempted === undefined ? new Map<string, string>() : readPairs(attempted);
+    if (typeof to !== "string" || done === null || tried === null) return null;
+    return { to, copied: done, attempted: tried };
   } catch {
     return null;
   }
@@ -707,17 +726,34 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
         const held = new Map(
           (await listAll(targetMarker)).map((object) => [object.key, object.etag]),
         );
-        // An object the destination holds with the source's own etag is already there, as a resume
-        // that stopped after copying it left it; one it holds with another is the client's.
+        // An object the destination holds is already there when it has the source's own etag, or
+        // when an earlier resume was about to copy it from this very source object (a store may
+        // give a copy another etag): that one stopped after the copy. Any other is the client's.
+        const isOurs = (object: { key: string; etag: string }, there: string) =>
+          there === object.etag ||
+          journal.attempted.get(object.key.slice(sourceMarker.length)) === object.etag;
         if (
           pending.some((object) => {
             const there = held.get(targetOf(object.key));
-            return there !== undefined && there !== object.etag;
+            return there !== undefined && !isOurs(object, there);
           })
         ) {
           return fail("exists");
         }
         const missing = pending.filter((object) => !held.has(targetOf(object.key)));
+        const attempted = new Map(journal.attempted);
+        for (const object of missing)
+          attempted.set(object.key.slice(sourceMarker.length), object.etag);
+        if (missing.length > 0) {
+          // Before the first copy, so a stop between a copy and the record of it is recoverable.
+          must(
+            await properties.patch(
+              record,
+              [journalOf(to, [...journal.copied], [...attempted])],
+              [],
+            ),
+          );
+        }
         // What this request adds, it takes away again if the store refuses a name part-way, so
         // that answer is true.
         const added: string[] = [];
@@ -741,7 +777,7 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
           const copied = new Map(journal.copied);
           for (const object of pending)
             copied.set(object.key.slice(sourceMarker.length), object.etag);
-          must(await properties.patch(record, [journalOf(to, [...copied])], []));
+          must(await properties.patch(record, [journalOf(to, [...copied], [...attempted])], []));
         }
         await keepCollection(parentOf(from), sourceParent);
         must(await properties.moveTree(from, to));

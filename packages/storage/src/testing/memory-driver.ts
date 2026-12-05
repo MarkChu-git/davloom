@@ -35,6 +35,8 @@ export interface MemoryDriver extends ObjectStoreDriver {
    * prefix, that `rule` holds for fails with `name-refused`, as does a copy onto such a key.
    */
   refuseKeys(rule: ((key: string) => boolean) | null): void;
+  /** Gives each copy a new etag, as R2 and S3 do for a copy of a multipart upload. */
+  copiesGetNewEtag(on: boolean): void;
   /** The calls made, for counting requests. */
   readonly calls: { call: DriverCall; key: string }[];
 }
@@ -59,6 +61,7 @@ export const createMemoryDriver = (options: MemoryDriverOptions = {}): MemoryDri
   const calls: { call: DriverCall; key: string }[] = [];
   let rule: ((call: DriverCall, key: string) => StorageFailure | null) | null = null;
   let keyRule: ((key: string) => boolean) | null = null;
+  let newEtagOnCopy = false;
   const refusesKey = (key: string) => keyRule?.(key) ?? false;
   let counter = 0;
   const nextTag = () => `e${(counter += 1).toString(36)}`;
@@ -119,6 +122,9 @@ export const createMemoryDriver = (options: MemoryDriverOptions = {}): MemoryDri
     failWhen: (next) => {
       rule = next;
     },
+    copiesGetNewEtag: (on) => {
+      newEtagOnCopy = on;
+    },
     refuseKeys: (next) => {
       keyRule = next;
     },
@@ -175,7 +181,11 @@ export const createMemoryDriver = (options: MemoryDriverOptions = {}): MemoryDri
       const stored = objects.get(from);
       if (!stored) return Promise.resolve(ok(false));
       // A copy has the source's content, so it has its etag, as S3 and R2 give it.
-      objects.set(to, { ...stored, modified: now() });
+      objects.set(to, {
+        ...stored,
+        etag: newEtagOnCopy ? nextTag() : stored.etag,
+        modified: now(),
+      });
       return Promise.resolve(ok(true));
     },
   };
