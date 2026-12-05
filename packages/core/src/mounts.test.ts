@@ -199,6 +199,22 @@ describe("mounted storage", () => {
     });
   });
 
+  it.each(["__proto__", "constructor", "toString"])(
+    "keeps the dead properties of an entry named %s, and of an entry that is gone",
+    async (name) => {
+      const { storage } = await namespace();
+      await storage.write(["a", name], stream("x"), {});
+      await storage.patchProperties(["a", name], [{ name: "{u}p", xml: "<p/>" }], []);
+      const result = await storage.properties([
+        ["a", name],
+        ["a", "gone"],
+      ]);
+      expect(result.ok && Object.entries(result.value)).toEqual([
+        [`a/${name}`, [{ name: "{u}p", xml: "<p/>" }]],
+      ]);
+    },
+  );
+
   it("asks the Mount's backend for its quota, or falls back to its usage", async () => {
     const limited = createMemoryStorage({ capacity: 10 });
     const plain = createMemoryStorage();
