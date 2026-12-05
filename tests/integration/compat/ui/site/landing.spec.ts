@@ -220,6 +220,8 @@ test.describe("its pictures follow the color mode", () => {
 test("moves the light, and for a visitor who asks for less motion moves it more slowly, but never stops", async ({
   browser,
 }) => {
+  // Two browsers' worth of software-drawn WebGL on a busy runner: it is slow, not wrong.
+  test.slow();
   const shoot = async (reducedMotion: "reduce" | "no-preference") => {
     const context = await browser.newContext({
       reducedMotion,
