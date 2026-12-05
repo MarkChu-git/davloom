@@ -596,7 +596,7 @@ describe("listKeys", () => {
         name: "",
         start: null,
         access: "read-only",
-        paths: null,
+        paths: [],
         enabled: false,
         expiresAt: null,
         createdAt: "2026-01-02T03:04:05.000Z",
@@ -1191,9 +1191,11 @@ describe("key scopes", () => {
       keys: [
         apiKey({ metadata: { access: "read-only", paths: "x" } }),
         apiKey({ id: "k-2", metadata: "{bad" }),
+        apiKey({ id: "k-3", metadata: 5 }),
+        apiKey({ id: "k-4", metadata: [] }),
       ],
     });
-    expect(valueOf(await run(listKeys)).map((key) => key.paths)).toEqual([[], []]);
+    expect(valueOf(await run(listKeys)).map((key) => key.paths)).toEqual([[], [], [], []]);
   });
 
   it("lists a key's roots", async () => {
@@ -1210,7 +1212,17 @@ describe("key scopes", () => {
     ],
     [{ access: "read-write", paths: null }, null],
     ["{not json", null],
+    // Metadata that is not an object says nothing of what the key may do: it is refused, not read as
+    // a read-only key on every Mount.
+    [null, null],
+    [undefined, null],
+    [5, null],
+    [true, null],
+    [[], null],
+    [["/files"], null],
+    ["[]", null],
     [{ access: "read-write" }, { keyId: "key-1", access: "read-write", scope: null }],
+    [{}, { keyId: "key-1", access: "read-only", scope: null }],
     [{ access: "read-write", paths: ["/"] }, null],
     [{ access: "read-write", paths: "files" }, null],
   ])("verifies a key with metadata %j as %j", async (metadata, expected) => {
@@ -1257,7 +1269,7 @@ describe("verifyApiKey", () => {
       { metadata: { access: "read-only" } },
       { keyId: "key-1", access: "read-only", scope: null },
     ],
-    ["no metadata", { metadata: null }, { keyId: "key-1", access: "read-only", scope: null }],
+    ["no metadata", { metadata: null }, null],
     [
       "an expiry after now",
       { expiresAt: new Date(KEY_NOW + 1) },
@@ -1292,6 +1304,7 @@ describe("verifyApiKey", () => {
     ["an expired key", { expiresAt: new Date(KEY_NOW - 1) }],
     ["a disabled key", { enabled: false }],
     ["a key with a broken scope", { metadata: { access: "read-write", paths: "files" } }],
+    ["a key whose metadata is no object", { metadata: 5 }],
   ])("records no use of %s", async (_case, overrides: Partial<ApiKeyRecord>) => {
     const { run, calls } = await worldWith(apiKey(overrides));
 

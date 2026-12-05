@@ -447,12 +447,13 @@ const accessOf = (metadata: unknown): Access =>
 
 /**
  * The roots a key's metadata limits it to, or null for every Mount. Metadata that cannot be
- * trusted to say what a key reaches, such as text that is not JSON or a `paths` that is not a list
- * of roots, is "broken": such a key reaches nothing rather than everything.
+ * trusted to say what a key reaches, such as text that is not JSON, JSON that is no object (a
+ * number, a list, null) or a `paths` that is not a list of roots, is "broken": such a key reaches
+ * nothing rather than everything.
  */
 const keyScope = (metadata: unknown): Scope | "broken" => {
-  if (typeof metadata === "string") return "broken";
-  if (typeof metadata !== "object" || metadata === null || !("paths" in metadata)) return null;
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return "broken";
+  if (!("paths" in metadata)) return null;
   const scope = parseScope(metadata.paths);
   return scope === null && metadata.paths !== undefined ? "broken" : scope;
 };
