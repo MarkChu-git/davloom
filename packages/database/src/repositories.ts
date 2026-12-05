@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, or, sql } from "drizzle-orm";
+import { and, count, eq, exists, inArray, or, sql } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import * as schema from "./schema";
 
@@ -107,7 +107,21 @@ const strictlyUnder = (key: string) =>
 
 export const createRepositories = (db: Database) => ({
   users: {
-    count: async () => (await db.select({ value: count() }).from(schema.user))[0]?.value ?? 0,
+    /**
+     * The users who can sign in, those with an account row. A sign-up writes the user and then its
+     * account in two statements, so a failure between them leaves a user who is no owner.
+     */
+    count: async () =>
+      (
+        await db
+          .select({ value: count() })
+          .from(schema.user)
+          .where(
+            exists(
+              db.select().from(schema.account).where(eq(schema.account.userId, schema.user.id)),
+            ),
+          )
+      )[0]?.value ?? 0,
   },
   backends: {
     list: async (): Promise<BackendRecord[]> =>

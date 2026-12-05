@@ -50,7 +50,25 @@ const time = (value: unknown): number => {
 };
 
 export const createIdentity = (auth: Auth) => {
+  /**
+   * Better Auth writes a sign-up as two statements, the user and then its credential, and D1 has
+   * no transaction to join them. A failure between the two, or a crash, leaves a user nobody can
+   * sign in as, which would close registration for good. Such a user is no owner: this removes it.
+   * It runs before the owner check and after a failed sign-up. A sign-up still in flight on
+   * another request would lose its user the same way and fail, and its owner retries.
+   */
+  const dropUsersWithoutCredential = async () => {
+    const { adapter } = await auth.$context;
+    const accounts = await adapter.findMany<{ userId: string }>({ model: "account" });
+    const signable = new Set(accounts.map((account) => account.userId));
+    for (const user of await adapter.findMany<{ id: string }>({ model: "user" })) {
+      if (signable.has(user.id)) continue;
+      await adapter.delete({ model: "user", where: [{ field: "id", value: user.id }] });
+    }
+  };
+
   const countUsers = async () => {
+    await dropUsersWithoutCredential();
     const context = await auth.$context;
     return await context.adapter.count({ model: "user" });
   };

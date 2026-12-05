@@ -72,17 +72,31 @@ const insertUser = (id: string) =>
     .insert(schema.user)
     .values({ id, name: id, email: `${id}@davloom.test`, createdAt: T0, updatedAt: T0 });
 
+const insertAccount = (userId: string) =>
+  db.insert(schema.account).values({
+    id: `a-${userId}`,
+    accountId: userId,
+    providerId: "credential",
+    userId,
+    password: "hash",
+    createdAt: T0,
+    updatedAt: T0,
+  });
+
 describe("users", () => {
-  it("counts the users", async () => {
+  it("counts the users who can sign in, not one left without an account", async () => {
     expect(await repositories.users.count()).toBe(0);
 
     await insertUser("u1");
+    expect(await repositories.users.count()).toBe(0);
 
+    await insertAccount("u1");
     expect(await repositories.users.count()).toBe(1);
   });
 
   it("holds one user, its owner: the database refuses a second", async () => {
     await insertUser("u1");
+    await insertAccount("u1");
 
     await expect(insertUser("u2")).rejects.toThrow(/registration is closed/);
     expect(await repositories.users.count()).toBe(1);
