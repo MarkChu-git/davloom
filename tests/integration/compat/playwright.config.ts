@@ -54,8 +54,17 @@ const SCREENSHOTS = "screenshots.spec.ts";
 /** Specs that only desktop Chromium runs (PRD §11): the large directory lists. */
 const DESKTOP_CHROMIUM_ONLY = ["large-lists.spec.ts"];
 
+/** The website's specs: `playwright.site.config.ts` runs them against the website's build. */
+const SITE_SPECS = "**/ui/site/**";
+
 /** What `workers` leaves to other projects. */
-const NOT_ON_WORKERS = ["dev-server.spec.ts", "no-api.spec.ts", "instances.setup.ts", SCREENSHOTS];
+const NOT_ON_WORKERS = [
+  SITE_SPECS,
+  "dev-server.spec.ts",
+  "no-api.spec.ts",
+  "instances.setup.ts",
+  SCREENSHOTS,
+];
 
 /**
  * The screenshots' three sizes (PRD §11: 30 screenshot cases at three sizes in Chromium). They show

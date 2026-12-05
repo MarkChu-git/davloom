@@ -1,9 +1,11 @@
-// Runs Lighthouse on every Dashboard page of the production build, in local workerd, with the
-// desktop and the mobile preset, and fails when the median score of any category is below
-// THRESHOLD. `bun run lighthouse` from the repository root; CI's `lighthouse` job runs the same.
+// Runs Lighthouse on every Dashboard page and every kind of page of the website, from their
+// production builds, in local workerd, with the desktop and the mobile preset, and fails when the
+// median score of any category is below THRESHOLD. `bun run lighthouse` from the repository root;
+// CI's `lighthouse` job runs the same.
 //
-//   bun run lighthouse                 builds the Dashboard first
-//   bun run lighthouse --no-build      measures the build in apps/web/dist as it is
+//   bun run lighthouse                 builds the Dashboard and the website first
+//   bun run lighthouse --target=site   measures the website only (or `--target=dashboard`)
+//   bun run lighthouse --no-build      measures the builds in apps/web/dist and apps/site/dist
 //   bun run lighthouse --only=sign-in  measures the pages whose name or path contains the text
 //
 // It writes the HTML report of each page's median run and summary.json to reports/lighthouse/.
@@ -18,6 +20,7 @@ import desktopConfig from "lighthouse/core/config/desktop-config.js";
 import { computeMedianRun } from "lighthouse/core/lib/median-run.js";
 import { ReportGenerator } from "lighthouse/report/generator/report-generator.js";
 import { ADMIN, signInOwner, startWorkersServer } from "../http/davloom";
+import { startSiteServer } from "../http/site";
 
 /** The lowest median score, out of 100, that any category of any page may have. */
 const THRESHOLD = 96;
@@ -30,18 +33,30 @@ type Category = (typeof CATEGORIES)[number];
  * What the instance holds when a page is measured. The pages run in this order: `new` before the
  * owner has an account, `signed-out` after, and `signed-in` with the owner's session.
  */
-type State = "new" | "signed-out" | "signed-in";
-const STATES: readonly State[] = ["new", "signed-out", "signed-in"];
+type State = "new" | "signed-out" | "signed-in" | "static";
+const STATES: readonly State[] = ["static", "new", "signed-out", "signed-in"];
 
-/** Every Dashboard page. Add a page here; `path` must be where the page stays once it has loaded. */
-const PAGES: readonly { name: string; path: string; state: State }[] = [
-  { name: "register", path: "/register", state: "new" },
-  { name: "sign-in", path: "/sign-in", state: "signed-out" },
-  { name: "overview", path: "/", state: "signed-in" },
-  { name: "files", path: "/files", state: "signed-in" },
-  { name: "credentials", path: "/credentials", state: "signed-in" },
-  { name: "storage", path: "/storage", state: "signed-in" },
-  { name: "settings", path: "/settings", state: "signed-in" },
+/** What a page belongs to: the Dashboard (a Worker with a database) or the website (static files). */
+type Target = "dashboard" | "site";
+
+/**
+ * Every Dashboard page, and one of each kind of page of the website: the landing page, the
+ * documentation's index, a page with code blocks, the API reference's index and one endpoint. Add
+ * a page here; `path` must be where the page stays once it has loaded.
+ */
+const PAGES: readonly { name: string; path: string; state: State; target: Target }[] = [
+  { name: "site-home", path: "/", state: "static", target: "site" },
+  { name: "site-docs", path: "/docs", state: "static", target: "site" },
+  { name: "site-quickstart", path: "/docs/quickstart", state: "static", target: "site" },
+  { name: "site-reference", path: "/reference", state: "static", target: "site" },
+  { name: "site-endpoint", path: "/reference/post-mounts", state: "static", target: "site" },
+  { name: "register", path: "/register", state: "new", target: "dashboard" },
+  { name: "sign-in", path: "/sign-in", state: "signed-out", target: "dashboard" },
+  { name: "overview", path: "/", state: "signed-in", target: "dashboard" },
+  { name: "files", path: "/files", state: "signed-in", target: "dashboard" },
+  { name: "credentials", path: "/credentials", state: "signed-in", target: "dashboard" },
+  { name: "storage", path: "/storage", state: "signed-in", target: "dashboard" },
+  { name: "settings", path: "/settings", state: "signed-in", target: "dashboard" },
 ];
 
 const PRESETS: readonly { name: string; config: Config | undefined }[] = [
@@ -63,20 +78,35 @@ if (!Number.isInteger(RUNS) || RUNS < 1) {
   process.exit(1);
 }
 const presets = PRESETS.filter(({ name }) => [undefined, name].includes(option("preset")));
+const targetOption = option("target");
+if (targetOption !== undefined && targetOption !== "dashboard" && targetOption !== "site") {
+  console.error(`--target takes dashboard or site, not ${targetOption}`);
+  process.exit(1);
+}
 const pages = PAGES.filter(
-  ({ name, path }) => only === undefined || name.includes(only) || path.includes(only),
+  ({ name, path, target }) =>
+    (targetOption === undefined || target === targetOption) &&
+    (only === undefined || name.includes(only) || path.includes(only)),
 );
 if (pages.length === 0) {
   console.error(`No page matches --only=${only}`);
   process.exit(1);
 }
 
+const needs = (target: Target) => pages.some((page) => page.target === target);
+
 if (!args.includes("--no-build")) {
-  const build = spawnSync("bun", ["run", "--filter", "@davloom/web", "build"], {
-    cwd: REPO_ROOT,
-    stdio: "inherit",
-  });
-  if (build.status !== 0) process.exit(build.status ?? 1);
+  for (const [target, workspace] of [
+    ["dashboard", "@davloom/web"],
+    ["site", "@davloom/site"],
+  ] as const) {
+    if (!needs(target)) continue;
+    const build = spawnSync("bun", ["run", "--filter", workspace, "build"], {
+      cwd: REPO_ROOT,
+      stdio: "inherit",
+    });
+    if (build.status !== 0) process.exit(build.status ?? 1);
+  }
 }
 
 const median = (values: readonly number[]): number => {
@@ -102,7 +132,13 @@ const METRICS = [
 ] as const;
 
 const chromePath = process.env.DAVLOOM_CHROMIUM_PATH || chromium.executablePath();
-const server = await startWorkersServer();
+const server = needs("dashboard") ? await startWorkersServer() : undefined;
+const site = needs("site") ? await startSiteServer() : undefined;
+const originOf = (target: Target): string => {
+  const origin = (target === "site" ? site : server)?.url;
+  if (origin === undefined) throw new Error(`The ${target} server is not running`);
+  return origin;
+};
 // The browser's language, such as zh-CN, which the Dashboard shows its pages in.
 const lang = option("lang");
 const chrome = await launch({
@@ -124,8 +160,9 @@ let hasOwner = false;
 
 /** Moves the instance on to `state`, and returns the headers its pages are measured with. */
 const reach = async (state: State): Promise<Record<string, string>> => {
-  if (state === "new") return {};
+  if (state === "new" || state === "static") return {};
   // `--only` can skip the pages before this one, so the owner is created where it is first needed.
+  if (server === undefined) throw new Error("The Dashboard server is not running");
   if (!hasOwner) {
     const registered = await server.fetch("/api/registration", {
       method: "POST",
@@ -145,7 +182,7 @@ const measure = async (
   preset: (typeof PRESETS)[number],
   extraHeaders: Record<string, string>,
 ): Promise<Measurement> => {
-  const url = `${server.url}${page.path}`;
+  const url = `${originOf(page.target)}${page.path}`;
   const runs: Result[] = [];
   for (let run = 0; run < RUNS; run++) {
     const flags: Flags = { port: chrome.port, output: "html", logLevel: "error", extraHeaders };
@@ -214,7 +251,8 @@ try {
   }
 } finally {
   chrome.kill();
-  await server.stop();
+  await server?.stop();
+  await site?.stop();
 }
 
 writeFileSync(

@@ -16,6 +16,7 @@
     "scripts/**/*.ts",
     "ui/**/*.ts",
     "playwright.config.ts",
+    "playwright.site.config.ts",
     "vitest.bun-sqlite.config.ts",
     "vitest.cloud.config.ts",
     "vitest.http.config.ts",
