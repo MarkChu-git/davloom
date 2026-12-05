@@ -132,8 +132,9 @@ export const test = base.extend<{
           reason !== "NS_BINDING_ABORTED" &&
           reason !== "<unknown error>" &&
           reason !== "cancelled" &&
-          // WebKit's word for it.
-          reason !== "Load request cancelled"
+          // WebKit's words for it.
+          reason !== "Load request cancelled" &&
+          reason !== "Frame load interrupted"
         ) {
           found.push(`requestfailed: ${request.url()} ${reason}`);
         }
