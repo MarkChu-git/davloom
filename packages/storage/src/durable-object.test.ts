@@ -293,4 +293,21 @@ describe("the Durable Objects adapter on its SQLite rows", () => {
     await backend.remove(["f"]);
     expect(await backend.release?.()).toEqual({ ok: true, value: null });
   });
+
+  it("stays closed when the object of a removed backend starts again, until it is adopted", async () => {
+    const database = engine();
+    const first = new StorageObject(sqliteObjectState(database), env);
+    expect(first.destroyIfEmpty()).toEqual({ ok: true, value: null });
+    const restarted = new StorageObject(sqliteObjectState(database), env);
+    await Promise.resolve();
+    expect(restarted.stat([])).toEqual({ ok: false, failure: "unavailable" });
+    expect(await restarted.write(["f"], streamOf("x"), {})).toEqual({
+      ok: false,
+      failure: "unavailable",
+    });
+    expect(restarted.adopt()).toEqual({ ok: true, value: null });
+    const adopted = new StorageObject(sqliteObjectState(database), env);
+    await Promise.resolve();
+    expect(adopted.list([])).toEqual({ ok: true, value: [] });
+  });
 });
