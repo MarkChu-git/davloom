@@ -195,7 +195,7 @@ jobs:
   # The Playwright specs of the website (apps/site) against its production build, served from
   # Miniflare with the Worker's asset rules: every page in both languages on five Chromium
   # viewports, Firefox and WebKit, with the axe-core audit, the Core Web Vitals budget and a run
-  # with scripts off. Four shards run side by side.
+  # with scripts off. Eight shards run side by side.
   site:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -205,7 +205,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -216,12 +216,12 @@ jobs:
         uses: ./.github/actions/setup
       - name: Build the site
         run: bun run --filter @davloom/site build
-      - name: Run shard ${{ matrix.shard }} of 4 of the site specs
+      - name: Run shard ${{ matrix.shard }} of 8 of the site specs
         working-directory: tests/integration/compat
         env:
           SHARD: ${{ matrix.shard }}
           HOME: /root
-        run: bunx --bun playwright test -c playwright.site.config.ts --shard="$SHARD/4"
+        run: bunx --bun playwright test -c playwright.site.config.ts --shard="$SHARD/8"
       - name: Print the Playwright failure context
         if: failure()
         shell: bash
