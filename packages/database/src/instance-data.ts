@@ -9,7 +9,7 @@ import {
   type OperationErrorRecord,
 } from "@davloom/core";
 import { and, desc, eq, getTableColumns, gte, lt, or, sql } from "drizzle-orm";
-import type { Atomic } from "./archive";
+import { MAX_BOUND, type Atomic } from "./archive";
 import type { Database } from "./repositories";
 import * as schema from "./schema";
 
@@ -88,8 +88,6 @@ export const createOperationLog = (db: Database, atomic: Atomic) => ({
 
 const audit = schema.auditEvents;
 
-/** The parameters D1 binds to one statement at most. */
-const MAX_BOUND = 100;
 /** The columns an audit row binds. */
 const AUDIT_COLUMNS = Object.keys(getTableColumns(audit)).length;
 

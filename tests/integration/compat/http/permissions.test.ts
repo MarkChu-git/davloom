@@ -6,7 +6,8 @@ import {
   type Row,
 } from "../../../../packages/webdav/src/tables/permission-oracle";
 import { COLLECTIONS, FILES, type MountState } from "../../../../packages/webdav/src/tables/world";
-import { basic, startDavloom, startWorkersServer, stringField, type Davloom } from "./davloom";
+import { stringField } from "../shared/json";
+import { basic, startDavloom, startWorkersServer, type Davloom } from "./davloom";
 import { hasDocker, startSelfHostedServer } from "./selfhosted";
 import type { Server } from "./servers";
 

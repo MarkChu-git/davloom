@@ -71,7 +71,7 @@ fast-check and table tests check the compiled code against independent oracles.
 
 ## Runtimes
 
-|           | Cloudflare Workers                     | Bun (Docker)                       |
+| Part      | Cloudflare Workers                     | Bun (Docker)                       |
 | --------- | -------------------------------------- | ---------------------------------- |
 | Entry     | `apps/api/src/entry.workers.ts`        | `apps/api/src/entry.bun.ts`        |
 | Records   | D1                                     | Bun SQLite in `DAVLOOM_DATA_DIR`   |

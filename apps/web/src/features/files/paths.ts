@@ -5,6 +5,9 @@ import type { Translator } from "../i18n/translate";
 
 export const splitPath = (path: string): string[] => path.split("/").filter((part) => part !== "");
 
+/** Whether a path segment is `.` or `..`, which no folder the page shows can be named. */
+export const isDotSegment = (part: string): boolean => part === "." || part === "..";
+
 export const joinPath = (parts: readonly string[]): string => `/${parts.join("/")}`;
 
 /**
@@ -13,7 +16,7 @@ export const joinPath = (parts: readonly string[]): string => `/${parts.join("/"
  */
 export const normalizePath = (path: string): string => {
   const parts = splitPath(path);
-  return parts.some((part) => part === "." || part === "..") ? "/" : joinPath(parts);
+  return parts.some(isDotSegment) ? "/" : joinPath(parts);
 };
 
 /**
@@ -32,7 +35,7 @@ export const nameProblem = (
   if (trimmed.includes("/")) {
     return t("name.slash");
   }
-  if (trimmed === "." || trimmed === "..") {
+  if (isDotSegment(trimmed)) {
     return t("name.dots");
   }
   if (siblings.includes(trimmed)) {
@@ -55,7 +58,7 @@ export const destinationProblem = (
   names: readonly string[],
   to: string,
 ): string | undefined => {
-  if (splitPath(to).some((part) => part === "." || part === "..")) {
+  if (splitPath(to).some(isDotSegment)) {
     return t("destination.dots");
   }
   const target = normalizePath(to);

@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pollUntil } from "../shared/poll";
 import { OFFLINE_VARS, SECRET } from "./davloom";
 import { startBunServer, type Server } from "./servers";
 
@@ -22,16 +23,18 @@ const docker = (...args: string[]) => {
 };
 
 const waitFor = async (url: string, timeoutMs: number) => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      await fetch(url);
-      return;
-    } catch {
-      await new Promise((done) => setTimeout(done, 250));
-    }
-  }
-  throw new Error(`${url} did not answer in time`);
+  const answered = await pollUntil(
+    () =>
+      fetch(url).then(
+        () => true,
+        () => false,
+      ),
+    {
+      timeoutMs,
+      intervalMs: 250,
+    },
+  );
+  if (!answered) throw new Error(`${url} did not answer in time`);
 };
 
 export interface SelfHostedOptions {

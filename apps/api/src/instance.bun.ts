@@ -101,14 +101,15 @@ export const bunInstance =
     const cipher = Effect.runPromise(makeCredentialCipher(Redacted.make(secret)));
     const unseal = async (backendId: string, sealed: string) =>
       await unsealWith(await cipher)(backendId, sealed);
-    const operationLog = createOperationLog(db, bunSqliteAtomic(db));
-    const auditLog = createAuditLog(db, bunSqliteAtomic(db));
+    const atomic = bunSqliteAtomic(db);
+    const operationLog = createOperationLog(db, atomic);
+    const auditLog = createAuditLog(db, atomic);
     const sqliteVersion =
       sqlite.query<{ version: string }, []>("SELECT sqlite_version() AS version").get()?.version ??
       "";
     const layer = Layer.mergeAll(
       Layer.succeed(Records, repositories),
-      Layer.succeed(Archive, createArchive(db, bunSqliteAtomic(db))),
+      Layer.succeed(Archive, createArchive(db, atomic)),
       Layer.succeed(OperationLog, operationLog),
       Layer.succeed(AuditLog, auditLog),
       Layer.succeed(InstanceSettings, createSettingsStore(db)),

@@ -1,11 +1,10 @@
 import { S3ServiceException } from "@aws-sdk/client-s3";
 import { createMemoryPropertyStore } from "@davloom/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createObjectStoreStorage } from "./object-store";
+import { CREATED_METADATA, createObjectStoreStorage } from "./object-store";
 import {
   createS3Client,
   createS3Driver,
-  CREATED_METADATA,
   decodeKey,
   failureOfError,
   sizeOfRange,

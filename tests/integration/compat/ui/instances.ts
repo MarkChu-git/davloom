@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import type { APIRequestContext, APIResponse, Page } from "@playwright/test";
+import { stringField } from "../shared/json";
 
 // The instances the browser tests run against, and the files they start with. The secrets are
 // those of `../http/davloom.ts`, written out so that Playwright's config loads no Miniflare.
@@ -22,8 +23,11 @@ const base = Number(process.env.DAVLOOM_UI_PORT_BASE ?? "") || 4310;
 export const BUN_PORT = base;
 export const WORKERS_PORT = base + 1;
 export const DEV_WORKER_PORT = base + 3;
+/** The website's production build, served by `scripts/serve-site.ts`, for `playwright.site.config.ts`. */
+export const SITE_PORT = base + 4;
 
 export const BUN_ORIGIN = `http://127.0.0.1:${BUN_PORT}`;
+export const SITE_ORIGIN = `http://127.0.0.1:${SITE_PORT}`;
 export const WORKERS_ORIGIN = `http://127.0.0.1:${WORKERS_PORT}`;
 /** The `dev` project's Worker, on the host name the dev server shares. */
 export const DEV_WORKER_ORIGIN = `http://localhost:${DEV_WORKER_PORT}`;
@@ -258,27 +262,17 @@ export const api = async (
   return response.status() === 204 ? null : ((await response.json()) as unknown);
 };
 
-/** A field of a JSON answer, as text. */
-export const field = (value: unknown, name: string): string => {
-  const found: unknown =
-    typeof value === "object" && value !== null ? Reflect.get(value, name) : undefined;
-  if (typeof found !== "string") {
-    throw new Error(`no ${name} in ${JSON.stringify(value)}`);
-  }
-  return found;
-};
-
 /** Creates an API Key through the API, as another device's owner would have earlier. */
 export const createKey = async (
   request: APIRequestContext,
   name: string,
   access: "read-only" | "read-write" = "read-write",
   expiresInDays: number | null = 90,
-) => field(await api(request, "POST", "/api/keys", { name, access, expiresInDays }), "key");
+) => stringField(await api(request, "POST", "/api/keys", { name, access, expiresInDays }), "key");
 
 /** Adds a Mount on the default backend, named `name`, showing `root` of the backend. */
 export const createMount = async (request: APIRequestContext, name: string, root = "") => {
   const backends = await api(request, "GET", "/api/backends");
-  const backendId = Array.isArray(backends) ? field(backends[0], "id") : "";
-  return field(await api(request, "POST", "/api/mounts", { name, backendId, root }), "id");
+  const backendId = Array.isArray(backends) ? stringField(backends[0], "id") : "";
+  return stringField(await api(request, "POST", "/api/mounts", { name, backendId, root }), "id");
 };

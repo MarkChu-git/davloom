@@ -1,3 +1,5 @@
+import { mergeHeaders } from "../shared/headers";
+import { stringField } from "../shared/json";
 import { startWorkerdServer, type Server } from "./servers";
 
 // Starts the production Worker in local workerd with its owner, and gives the tests an API Key of
@@ -57,20 +59,6 @@ export interface Davloom {
   readonly dav: (path: string, init?: RequestInit & { key?: string }) => Promise<Response>;
   readonly api: (path: string, init?: RequestInit) => Promise<Response>;
 }
-
-/** A string field of a JSON object, or a failed test. */
-export const stringField = (value: unknown, name: string): string => {
-  const field: unknown =
-    typeof value === "object" && value !== null ? Reflect.get(value, name) : undefined;
-  if (typeof field !== "string") throw new Error(`no string ${name} in ${JSON.stringify(value)}`);
-  return field;
-};
-
-const mergeHeaders = (base: Record<string, string>, extra: HeadersInit | undefined) => {
-  const headers = new Headers(base);
-  new Headers(extra).forEach((value, name) => headers.set(name, value));
-  return headers;
-};
 
 export const basic = (key: string) => `Basic ${btoa(`davloom:${key}`)}`;
 

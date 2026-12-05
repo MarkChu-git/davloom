@@ -1,37 +1,8 @@
+import type { FieldRefusal, KeyMetadata, RegistrationResult } from "@davloom/core";
 import { isAPIError } from "better-auth/api";
 import { publicEmail, placeholderEmail, type Auth } from "./auth";
 
 // The Identity Port of @davloom/core, implemented with Better Auth.
-
-export interface KeyMetadata {
-  readonly access: "read-only" | "read-write";
-  readonly paths?: readonly string[];
-}
-
-/**
- * Why a field was refused, as a code that stays the same whatever Better Auth's English says
- * (FieldRefusal of @davloom/core).
- */
-export type FieldRefusal =
-  | "too_short"
-  | "too_long"
-  | "compromised"
-  | "taken"
-  | "invalid_characters"
-  | "invalid";
-
-/** Why Better Auth refused a registration, by the field it names, or that it could not check. */
-export type Registration =
-  | { readonly ok: true; readonly id: string }
-  | { readonly ok: false; readonly refusal: "closed" }
-  | {
-      readonly ok: false;
-      readonly refusal: "field";
-      readonly field: "username" | "password" | "email";
-      readonly code: FieldRefusal;
-      readonly reason: string;
-    }
-  | { readonly ok: false; readonly refusal: "check-failed"; readonly reason: string };
 
 export type Reverification =
   | "verified"
@@ -95,7 +66,7 @@ export const createIdentity = (auth: Auth) => {
       name: string;
       email: string | null;
       password: string;
-    }): Promise<Registration> => {
+    }): Promise<RegistrationResult> => {
       if ((await countUsers()) > 0) return { ok: false, refusal: "closed" };
       try {
         const created = await auth.api.signUpEmail({

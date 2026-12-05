@@ -31,7 +31,7 @@ const TABLES: Readonly<Record<ArchiveTable, SQLiteTable>> = {
 };
 
 /** D1 binds at most 100 values to one statement. */
-const MAX_BOUND = 100;
+export const MAX_BOUND = 100;
 
 type Kind = "text" | "json" | "integer" | "boolean" | "timestamp";
 

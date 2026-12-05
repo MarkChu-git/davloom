@@ -16,9 +16,6 @@ export const GENERATED_PASSWORD_LENGTH = 24;
 /** A random password from Better Auth's generator, over letters, digits, `-` and `_`. */
 export const generatePassword = (): string => generateRandomString(GENERATED_PASSWORD_LENGTH);
 
-/** The shortest password the server accepts (packages/auth MIN_PASSWORD_LENGTH). */
-export const MIN_PASSWORD = 12;
-
 /** Better Auth's client, only for the WebAuthn ceremonies of passkeys. */
 const authClient = () =>
   createAuthClient({
@@ -117,8 +114,7 @@ export const reverify = (password: string, code: string) =>
 
 // --- Profile -------------------------------------------------------------------------------
 
-export const accountKeys = {
-  session: ["account", "session"] as const,
+const accountKeys = {
   sessions: ["account", "sessions"] as const,
   passkeys: ["account", "passkeys"] as const,
 };

@@ -5,15 +5,9 @@ import { openArchive, sealArchive, type ArchiveTables } from "@davloom/core";
 import { Effect, Redacted } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Database } from "bun:sqlite";
-import {
-  ADMIN,
-  OFFLINE_VARS,
-  registerOwner,
-  SECRET,
-  startDavloom,
-  stringField,
-  type Davloom,
-} from "./davloom";
+import { ADMIN, OFFLINE_VARS, registerOwner, SECRET, startDavloom, type Davloom } from "./davloom";
+import { pollUntil } from "../shared/poll";
+import { stringField } from "../shared/json";
 import { hasDocker, SECRET_KEY, startSelfHostedServer } from "./selfhosted";
 import { startBunServer, startWorkerdServer, type Server } from "./servers";
 
@@ -294,14 +288,17 @@ const failImport = async (
  * which each deployment counts in memory and writes some seconds later.
  */
 const readTrail = async ({ api }: Davloom): Promise<string> => {
-  const deadline = Date.now() + 40_000;
-  for (;;) {
-    const response = await api("/api/audit?limit=100");
-    const text = await response.text();
-    if (response.status !== 200) throw new Error(`audit: ${response.status} ${text}`);
-    if (text.includes('"webdav.auth"') || Date.now() > deadline) return text;
-    await new Promise((done) => setTimeout(done, 1000));
-  }
+  let text = "";
+  await pollUntil(
+    async () => {
+      const response = await api("/api/audit?limit=100");
+      text = await response.text();
+      if (response.status !== 200) throw new Error(`audit: ${response.status} ${text}`);
+      return text.includes('"webdav.auth"');
+    },
+    { timeoutMs: 40_000, intervalMs: 1000 },
+  );
+  return text;
 };
 
 /** The forms a secret takes on its way: as it is, in Basic Auth, in Base64 and percent-encoded. */

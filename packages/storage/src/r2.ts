@@ -1,8 +1,5 @@
 import { fail, ok, type StorageResult } from "@davloom/core";
-import type { ObjectInfo, ObjectStoreDriver } from "./object-store";
-
-/** The metadata entry that keeps a file's creation time, the same as the S3 driver's. */
-export const CREATED_METADATA = "davloom-created";
+import { CREATED_METADATA, type ObjectInfo, type ObjectStoreDriver } from "./object-store";
 
 // The object-store driver for Cloudflare R2 through its Workers binding (PRD §9, optional backend).
 // R2 bills beyond its free allowance, so the default deployment does not use it; a deployment that

@@ -21,7 +21,7 @@ export type AuditPage = Answer<"GET /api/audit">;
 /** An event of the audit trail; `count` says how often it happened within the minute. */
 export type AuditEvent = AuditPage["events"][number];
 
-export const activityKey = ["audit"] as const;
+const activityKey = ["audit"] as const;
 
 const PAGE = 50;
 
@@ -33,7 +33,7 @@ const styles = stylex.create({
   },
 });
 
-export const useActivity = () =>
+const useActivity = () =>
   useInfiniteQuery({
     queryKey: activityKey,
     queryFn: ({ pageParam }) =>

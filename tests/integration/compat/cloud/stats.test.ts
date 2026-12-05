@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { pollUntil } from "../shared/poll";
 import { countBy, distributionOf } from "./stats";
-import { createJsonObjectSplitter, pollUntil } from "./tail";
+import { createJsonObjectSplitter } from "./tail";
 
 describe("distributionOf", () => {
   it("has nothing to say about no samples", () => {

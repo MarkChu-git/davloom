@@ -33,8 +33,12 @@ export const createSqlLockStore = (locks: Repositories["locks"]): LockStore => (
           (descendants && lock.root.length > path.length),
       );
   },
-  create: async (lock, now) =>
-    await locks.createIfFree(
+  create: async (lock, now) => {
+    // A lock that has run out is ignored when read but not deleted, so the table would only grow.
+    // A new lock is the moment to drop them: the work is one statement that deletes nothing when
+    // nothing has expired.
+    await locks.purge(now);
+    return await locks.createIfFree(
       {
         token: lock.token,
         root: pathKey(lock.root),
@@ -46,7 +50,8 @@ export const createSqlLockStore = (locks: Repositories["locks"]): LockStore => (
       },
       ancestors(lock.root.slice(0, -1)).filter((key) => key !== pathKey(lock.root)),
       now,
-    ),
+    );
+  },
   refresh: async (token, timeout, expires, now) => {
     const record = await locks.refresh(token, timeout, expires, now);
     return record ? toLock(record) : null;

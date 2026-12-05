@@ -2,8 +2,8 @@ import { createMemoryPropertyStore } from "@davloom/core";
 import { storageContract } from "@davloom/core/testing";
 import { describe, expect, it } from "vitest";
 import { createObjectStoreStorage } from "../src/object-store";
-import { createR2Driver, CREATED_METADATA } from "../src/r2";
-import { CREATED_METADATA as S3_CREATED } from "../src/s3";
+import { CREATED_METADATA } from "../src/object-store";
+import { createR2Driver } from "../src/r2";
 
 // The cases of the R2 driver, run against Miniflare's R2 in workerd (r2.test.ts, test:storage) and
 // against a bucket in memory on Bun (src/r2.test.ts, with the unit tests' coverage). Each backend
@@ -22,8 +22,8 @@ export const r2Suite = (runtime: string, bucket: R2Bucket, runs: number) => {
   storageContract(`R2, ${runtime}`, { make: fresh, runs });
 
   describe(`R2 driver, ${runtime}`, () => {
-    it("keeps the creation time under the same name as the S3 driver", () => {
-      expect(CREATED_METADATA).toBe(S3_CREATED);
+    it("keeps the creation time under the name the buckets already hold", () => {
+      expect(CREATED_METADATA).toBe("davloom-created");
     });
 
     it.each([0, 1, 5 * 1024 * 1024 + 3, 11 * 1024 * 1024])(

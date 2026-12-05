@@ -14,3 +14,13 @@ export const readJson = async <S extends Schema.ConstraintDecoder<unknown>>(
   response: Response,
   schema: S,
 ): Promise<S["Type"]> => decodeJson(schema, await response.json());
+
+/** A string field of a JSON object, or a failed test. */
+export const stringField = (value: unknown, name: string): string => {
+  const field: unknown =
+    typeof value === "object" && value !== null ? Reflect.get(value, name) : undefined;
+  if (typeof field !== "string") {
+    throw new Error(`no string ${name} in ${JSON.stringify(value)}`);
+  }
+  return field;
+};

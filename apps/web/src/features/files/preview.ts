@@ -1,7 +1,7 @@
 import type { Entry } from "../api/dav";
 
 /** The largest file whose text the details read for a preview. */
-export const PREVIEW_LIMIT_BYTES = 256_000;
+const PREVIEW_LIMIT_BYTES = 256_000;
 
 const TEXT_EXTENSIONS = new Set([
   "md",

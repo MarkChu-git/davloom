@@ -40,6 +40,7 @@ import {
   type Backend,
   type Mount,
 } from "../api/queries";
+import { isDotSegment } from "../files/paths";
 import { useT } from "../i18n/I18nProvider";
 import type { Translator } from "../i18n/translate";
 import { ExpandableList } from "../shell/ExpandableList";
@@ -124,7 +125,7 @@ const mountFailure = (
 };
 
 /** The title of the mount form: Add a mount, or Rename /files. */
-export const mountFormTitle = (t: Translator, mount?: Mount): string =>
+const mountFormTitle = (t: Translator, mount?: Mount): string =>
   mount === undefined ? t("mount.addTitle") : t("mount.renameTitle", { path: pathOf(mount) });
 
 /** Adds a mount, or renames one: a mount keeps its backend and folder. */
@@ -162,9 +163,7 @@ const MountForm = ({
     const folder = mountFolderOf(name);
     const nameProblem = mountNameProblem(t, name, takenPaths);
     const rootParts = root.split("/").filter((part) => part.trim() !== "");
-    const rootProblem = rootParts.some((part) => part === "." || part === "..")
-      ? t("mount.rootDots")
-      : undefined;
+    const rootProblem = rootParts.some(isDotSegment) ? t("mount.rootDots") : undefined;
     setProblems({ name: nameProblem, root: mount === undefined ? rootProblem : undefined });
     if (nameProblem !== undefined || (mount === undefined && rootProblem !== undefined)) {
       return;
@@ -283,7 +282,7 @@ const MoveForm = ({
 
   const submit = () => {
     const rootParts = root.split("/").filter((part) => part.trim() !== "");
-    if (rootParts.some((part) => part === "." || part === "..")) {
+    if (rootParts.some(isDotSegment)) {
       setProblems({ root: t("mount.rootDots") });
       return;
     }
