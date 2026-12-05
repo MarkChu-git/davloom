@@ -394,8 +394,13 @@ const Footer = () => {
 
 // The light is WebGL, so it loads after the page is interactive and never delays its first paint.
 // Cool white on the dark page, silver on the light one, where white light could not show.
+// A chunk that cannot be fetched, because a deploy replaced it or the network failed, leaves the
+// light out; it must not take the page down with it.
 const HeroLight = lazy(() =>
-  import("../effects/HeroLight").then((module) => ({ default: module.HeroLight })),
+  import("../effects/HeroLight").then(
+    (module) => ({ default: module.HeroLight }),
+    () => ({ default: () => null }),
+  ),
 );
 
 /** Whether the page has been idle once, so decoration that costs script time can start. */

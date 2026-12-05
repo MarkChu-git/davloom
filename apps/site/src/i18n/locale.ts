@@ -28,7 +28,8 @@ export const localeOfSegment = (segment: string | undefined): Locale | undefined
 /** An address without its language segment: `/zh/docs` is `/docs`, and `/zh` is `/`. */
 export const withoutLocale = (pathname: string): string => {
   if (localeOfPath(pathname) === "en") return pathname;
-  return pathname.slice(3) || "/";
+  // `/zh//host/x` is no address on another host: leading slashes collapse to one.
+  return "/" + pathname.slice(3).replace(/^[/\\]+/, "");
 };
 
 /** The address of a path, in a language: `/docs` for English, `/zh/docs` for Chinese. */
@@ -63,7 +64,8 @@ export function applyLanguage(key: string): void {
   if (stored === "zh-CN" || (stored !== "en" && browserWantsChinese)) {
     if (!onChinese) target = path === "/" ? "/zh" : "/zh" + path;
   } else if (stored === "en" && onChinese) {
-    target = path.slice(3) || "/";
+    // One leading slash, never two: `/zh//host/x` must not become the address `//host/x`.
+    target = "/" + path.slice(3).replace(/^[/\\]+/, "");
   }
   if (target !== null) location.replace(target + location.search + location.hash);
 }

@@ -55,6 +55,10 @@ describe("the language of an address", () => {
     ["/zh", "/"],
     ["/zh/", "/"],
     ["/zh/docs/quickstart", "/docs/quickstart"],
+    // Slashes after the language are not a way to another host.
+    ["/zh//evil.example/x", "/evil.example/x"],
+    ["/zh///evil.example", "/evil.example"],
+    ["/zh/\\evil.example", "/evil.example"],
   ])("takes the language out of %s: %s", (path, expected) => {
     expect(withoutLocale(path)).toBe(expected.replace(/^\/$/, "/"));
   });
@@ -113,6 +117,9 @@ describe("the script that takes a reader to their language", () => {
     ["/", "zh-CN", ["en-US"], ["/zh"]],
     ["/zh/docs/quickstart", "en", ["zh-CN"], ["/docs/quickstart"]],
     ["/zh", "en", ["zh-CN"], ["/"]],
+    // An address with extra slashes stays on this site: never `//host`, which leaves it.
+    ["/zh//evil.example/x", "en", ["zh-CN"], ["/evil.example/x"]],
+    ["/zh///evil.example", "en", ["zh-CN"], ["/evil.example"]],
     // Nothing stored: a browser that prefers Chinese is taken to the Chinese page ...
     ["/docs", null, ["zh-CN", "en"], ["/zh/docs"]],
     ["/", null, ["zh-TW"], ["/zh"]],
