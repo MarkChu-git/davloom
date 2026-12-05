@@ -192,6 +192,7 @@ export const attachHeroLight = (box: HTMLElement, getConfig: () => Config): (() 
   let lost = false;
   let frameId = 0;
   let lastMs: number | null = null;
+  let hasDrawn = false;
 
   const draw = () => {
     if (!resources || lost || width === 0) return;
@@ -215,6 +216,7 @@ export const attachHeroLight = (box: HTMLElement, getConfig: () => Config): (() 
     gl.uniform1f(uniforms.uShadow, scene.shadow);
     gl.uniform1fv(uniforms.uRipples, new Float32Array(rippleProgress(scene)));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    hasDrawn = true;
   };
 
   const canRun = () => onScreen && !document.hidden && !lost && resources !== null;
@@ -251,7 +253,11 @@ export const attachHeroLight = (box: HTMLElement, getConfig: () => Config): (() 
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     if (width > 0) gl.viewport(0, 0, width, height);
-    if (frameId === 0) draw();
+    // Setting a canvas's size clears its buffer. A new size is seen after the frame's animation
+    // callbacks and before its paint, so waiting for the loop's next tick would paint the cleared
+    // buffer for one frame: once a picture has been drawn, the new size is drawn at once, loop or
+    // not. Before that the loop's first frame is the first picture.
+    if (frameId === 0 || hasDrawn) draw();
   };
   const measure = () => {
     const rect = box.getBoundingClientRect();

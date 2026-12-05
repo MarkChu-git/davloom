@@ -111,6 +111,14 @@ export const test = base.extend<{
       page.on("pageerror", (error) => {
         // WebKit throws the load event itself when a part of the page is dropped for the same reason.
         if (error.message === "[object Event]") return;
+        // WebKit reports a resize that settled after a layout pass (the menu opening, a language
+        // change). It is a notice of the browser, not an error of the page; nothing was lost.
+        if (
+          /^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/.test(
+            error.message,
+          )
+        )
+          return;
         // Firefox, with a part of the page dropped as above, hydrates a boundary on the client
         // instead (React error 422); a mismatch of the HTML itself shows in the other browsers too.
         if (browserName === "firefox" && /React error #422/.test(error.message)) return;
@@ -124,8 +132,9 @@ export const test = base.extend<{
           reason !== "NS_BINDING_ABORTED" &&
           reason !== "<unknown error>" &&
           reason !== "cancelled" &&
-          // WebKit's word for it.
-          reason !== "Load request cancelled"
+          // WebKit's words for it.
+          reason !== "Load request cancelled" &&
+          reason !== "Frame load interrupted"
         ) {
           found.push(`requestfailed: ${request.url()} ${reason}`);
         }

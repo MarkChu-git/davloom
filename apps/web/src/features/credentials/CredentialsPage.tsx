@@ -407,35 +407,37 @@ export const CredentialsPage = () => {
 
   const openRename = (key: ApiKey) =>
     nameDialog.show(
-      <NameForm
-        key={nextFormKey()}
-        title={t("files.renameTitle", { name: key.name })}
-        submitLabel={t("action.rename")}
-        initialName={key.name}
-        onCancel={() => nameDialog.hide()}
-        onSubmit={async (name) => {
-          const problem = keyNameProblem(t, name);
-          if (problem !== undefined) {
-            return problem;
-          }
-          const to = name.trim();
-          if (to !== key.name) {
-            try {
-              await rename.mutateAsync({ id: key.id, name: to });
-            } catch (error) {
-              return describeError(t, error);
+      (hide) => (
+        <NameForm
+          key={nextFormKey()}
+          title={t("files.renameTitle", { name: key.name })}
+          submitLabel={t("action.rename")}
+          initialName={key.name}
+          onCancel={() => hide()}
+          onSubmit={async (name) => {
+            const problem = keyNameProblem(t, name);
+            if (problem !== undefined) {
+              return problem;
             }
-            toast({ body: t("files.renamed", { name: to }) });
-          }
-          // The menu or the details that opened the dialog now carry the new name.
-          nameDialog.hide(
-            () =>
-              buttonLabelled(t("keys.actionsFor", { name: to })) ??
-              buttonLabelled(t("keys.detailsFor", { name: to })),
-          );
-          return undefined;
-        }}
-      />,
+            const to = name.trim();
+            if (to !== key.name) {
+              try {
+                await rename.mutateAsync({ id: key.id, name: to });
+              } catch (error) {
+                return describeError(t, error);
+              }
+              toast({ body: t("files.renamed", { name: to }) });
+            }
+            // The menu or the details that opened the dialog now carry the new name.
+            hide(
+              () =>
+                buttonLabelled(t("keys.actionsFor", { name: to })) ??
+                buttonLabelled(t("keys.detailsFor", { name: to })),
+            );
+            return undefined;
+          }}
+        />
+      ),
       t("files.renameTitle", { name: key.name }),
     );
 

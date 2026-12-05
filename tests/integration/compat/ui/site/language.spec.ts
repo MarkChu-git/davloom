@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { CJK, COPY, PAGES, STORAGE, bar, htmlLang, pageAt, prefix, shownText } from "./site";
 
@@ -14,6 +14,10 @@ const remember = (page: Page, value: string) =>
 const storedLanguage = (page: Page) =>
   page.evaluate((key) => localStorage.getItem(key), STORAGE.language);
 
+// Playwright's WebKit on Linux takes a Ctrl-click for the context menu's gesture, not a new tab.
+const skipUnlessItOpensATab = (name: string, browserName: string) =>
+  test.skip(name === "Ctrl-click" && browserName === "webkit", "WebKit does not open a tab");
+
 test.describe("a first visit", () => {
   for (const locale of ["zh-CN", "zh", "zh-TW", "zh-HK", "zh-Hans-CN", "zh-Hant-HK"]) {
     test.describe(`from a browser in ${locale}`, () => {
@@ -24,11 +28,24 @@ test.describe("a first visit", () => {
       }) => {
         await page.goto("/");
         await expect(page).toHaveURL("/zh");
-        await page.goto("/docs/deployment/docker#behind-a-reverse-proxy");
-        await expect(page).toHaveURL("/zh/docs/deployment/docker#behind-a-reverse-proxy");
-        await page.goto("/reference/get-keys?from=a#responses");
-        await expect(page).toHaveURL("/zh/reference/get-keys?from=a#responses");
+        await page.goto("/reference/get-keys?from=a");
+        await expect(page).toHaveURL("/zh/reference/get-keys?from=a");
         expect(await htmlLang(page)).toBe("zh-CN");
+      });
+
+      test("keeps a fragment that names the same part of the Chinese page, and drops one that names none", async ({
+        page,
+      }) => {
+        // A heading's anchor comes from its text, so the Chinese page names the heading otherwise.
+        await page.goto("/docs/deployment/docker#behind-a-reverse-proxy");
+        await expect(page).toHaveURL(/\/zh\/docs\/deployment\/docker#.+/);
+        const anchor = decodeURIComponent(new URL(page.url()).hash.slice(1));
+        expect(anchor).not.toBe("behind-a-reverse-proxy");
+        await expect(page.locator(`[id="${anchor}"]`)).toHaveText("放在反向代理之后");
+        await page.goto("/docs/deployment/docker#no-such-part");
+        await expect(page).toHaveURL("/zh/docs/deployment/docker");
+        await page.goto("/reference/get-keys?from=a#no-such-part");
+        await expect(page).toHaveURL("/zh/reference/get-keys?from=a");
       });
     });
   }
@@ -72,6 +89,23 @@ test.describe("a first visit", () => {
       await page.goto("/zh");
       await page.waitForTimeout(500);
       expect(requests.filter((url) => url.endsWith("/zh"))).toHaveLength(1);
+    });
+
+    test("is sent from a Chinese fragment to the English page's own, and from none to none", async ({
+      page,
+    }) => {
+      await page.goto("/zh/docs/deployment/docker");
+      const anchor = await page
+        .getByRole("heading", { name: "放在反向代理之后" })
+        .getAttribute("id");
+      expect(anchor).not.toBeNull();
+      await remember(page, "en");
+      // A fresh document: a move to another fragment of the same page would not load it again.
+      await page.goto("/robots.txt", { waitUntil: "load" });
+      await page.goto(`/zh/docs/deployment/docker#${anchor}`);
+      await expect(page).toHaveURL("/docs/deployment/docker#behind-a-reverse-proxy");
+      await page.goto("/zh/docs/deployment/docker#no-such-part");
+      await expect(page).toHaveURL("/docs/deployment/docker");
     });
 
     test("is not redirected from a page it has chosen to read in English", async ({ page }) => {
@@ -132,6 +166,62 @@ test.describe("the switcher", () => {
       expect(await storedLanguage(page)).toBe(other);
     });
   }
+
+  // A click that opens the page in a new tab is the browser's, and the choice goes with it: the
+  // new tab must not be sent back to the language the visitor had before.
+  type Click = NonNullable<Parameters<Locator["click"]>[0]>;
+  const NEW_TAB: readonly (readonly [name: string, click: Click])[] = [
+    ["Ctrl-click", { modifiers: ["Control"] }],
+    ["middle click", { button: "middle" }],
+  ];
+
+  for (const [name, click] of NEW_TAB) {
+    test(`a ${name} on Chinese opens it in a new tab and keeps it, for a reader who chose English`, async ({
+      page,
+      browserName,
+    }) => {
+      skipUnlessItOpensATab(name, browserName);
+      await remember(page, "en");
+      await page.goto("/docs/quickstart");
+      await bar(page, "en").language.click();
+      const [tab] = await Promise.all([
+        page.context().waitForEvent("page"),
+        page.getByRole("menuitem", { name: "简体中文" }).click(click),
+      ]);
+      await tab.waitForLoadState("load");
+      await tab.waitForTimeout(500);
+      expect(new URL(tab.url()).pathname).toBe("/zh/docs/quickstart");
+      expect(await tab.evaluate(() => document.documentElement.lang)).toBe("zh-CN");
+      expect(await storedLanguage(tab)).toBe("zh-CN");
+      await tab.reload();
+      await tab.waitForTimeout(300);
+      expect(new URL(tab.url()).pathname).toBe("/zh/docs/quickstart");
+    });
+  }
+
+  test.describe("from a browser in Chinese", () => {
+    test.use({ locale: "zh-CN" });
+
+    for (const [name, click] of NEW_TAB) {
+      test(`a ${name} on English opens it in a new tab and keeps it`, async ({
+        page,
+        browserName,
+      }) => {
+        skipUnlessItOpensATab(name, browserName);
+        await page.goto("/docs/quickstart");
+        await expect(page).toHaveURL("/zh/docs/quickstart");
+        await bar(page, "zh-CN").language.click();
+        const [tab] = await Promise.all([
+          page.context().waitForEvent("page"),
+          page.getByRole("menuitem", { name: "English" }).click(click),
+        ]);
+        await tab.waitForLoadState("load");
+        await tab.waitForTimeout(500);
+        expect(new URL(tab.url()).pathname).toBe("/docs/quickstart");
+        expect(await storedLanguage(tab)).toBe("en");
+      });
+    }
+  });
 
   test("marks the language in use", async ({ page }) => {
     await page.goto("/zh/docs");

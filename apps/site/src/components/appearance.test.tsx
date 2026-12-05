@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -113,5 +113,51 @@ describe("the stored color mode", () => {
     });
     // oxlint-disable-next-line typescript/no-implied-eval -- runs the script the page inlines in <head>
     expect(() => new Function(APPEARANCE_SCRIPT)()).not.toThrow();
+  });
+});
+
+const changeElsewhere = (value: string | null) => {
+  if (value === null) localStorage.removeItem("davloom-appearance");
+  else localStorage.setItem("davloom-appearance", value);
+  window.dispatchEvent(new StorageEvent("storage", { key: "davloom-appearance", newValue: value }));
+};
+
+describe("a choice made in another tab", () => {
+  it.each([
+    ["dark", "dark", "dark"],
+    ["light", "light", "light"],
+    [null, "system", ""],
+  ])("takes %j: the mode is %s and the color scheme %j", async (value, mode, scheme) => {
+    localStorage.setItem("davloom-appearance", value === "light" ? "dark" : "light");
+    const { useAppearanceMode } = await load();
+    const Probe = probe(useAppearanceMode);
+    render(<Probe />);
+    act(() => changeElsewhere(value));
+    expect(screen.getByText(mode)).toBeDefined();
+    expect(document.documentElement.style.colorScheme).toBe(scheme);
+  });
+
+  it("takes a storage that was cleared", async () => {
+    localStorage.setItem("davloom-appearance", "dark");
+    const { useAppearanceMode } = await load();
+    const Probe = probe(useAppearanceMode);
+    render(<Probe />);
+    localStorage.clear();
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: null }));
+    });
+    expect(screen.getByText("system")).toBeDefined();
+  });
+
+  it("ignores the other keys", async () => {
+    localStorage.setItem("davloom-appearance", "dark");
+    const { useAppearanceMode } = await load();
+    const Probe = probe(useAppearanceMode);
+    render(<Probe />);
+    localStorage.setItem("davloom-appearance", "light");
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "davloom-site-language" }));
+    });
+    expect(screen.getByText("dark")).toBeDefined();
   });
 });

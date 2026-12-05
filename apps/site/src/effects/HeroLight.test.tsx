@@ -942,6 +942,18 @@ describe("the buffer", () => {
     expect(uniform("uSource")).toEqual([250, -50]);
   });
 
+  // formal/site HeroLight, finding 4: a new size clears the buffer, and the browser paints right
+  // after the resize callbacks, before the loop's next tick.
+  it("draws a new size at once while the loop runs, so no frame is painted blank", () => {
+    start();
+    const drawn = gl.count("draw");
+    resizeTo(500, 250);
+    expect(gl.count("draw")).toBe(drawn + 1);
+    expect(uniform("uRes")).toEqual([500, 250]);
+    flush();
+    expect(gl.count("draw")).toBe(drawn + 2);
+  });
+
   it("scales by the device pixel ratio, up to 2", () => {
     vi.stubGlobal("devicePixelRatio", 3);
     const { canvas } = start();
