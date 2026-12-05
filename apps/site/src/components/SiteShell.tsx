@@ -6,12 +6,13 @@ import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { LoomMark } from "@davloom/ui";
 import { useRouterState } from "@tanstack/react-router";
 import * as stylex from "@stylexjs/stylex";
-import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { REPOSITORY_URL } from "../content/nav";
 import { useT } from "../i18n/context";
 import { withLocale } from "../i18n/locale";
 import { GithubMark } from "./GithubMark";
 import { LanguageSwitch } from "./LanguageSwitch";
+import { lazyOptional } from "./lazyOptional";
 import { NavMenu, type MenuLink } from "./NavMenu";
 import { SearchTrigger } from "./SearchTrigger";
 import { ThemeToggle } from "./ThemeToggle";
@@ -35,13 +36,7 @@ const styles = stylex.create({
 // a visitor who never searches does not download it, and a page that needs none of the
 // documentation's text (the landing page) does not carry it.
 const loadSearchPalette = () => import("./SearchPalette");
-// A chunk that cannot be fetched leaves the search out; it must not take the page down with it.
-const SearchPalette = lazy(() =>
-  loadSearchPalette().then(
-    (module) => ({ default: module.SearchPalette }),
-    () => ({ default: () => null }),
-  ),
-);
+const SearchPalette = lazyOptional(() => loadSearchPalette().then((m) => m.SearchPalette));
 
 /** Opens the search on ⌘K or Ctrl+K, and on "/" outside a field, as the documentation sites do. */
 const useSearchShortcut = (open: () => void) => {
