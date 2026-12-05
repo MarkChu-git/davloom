@@ -86,7 +86,16 @@ export const NavMenu = ({
       hasAutoFocus={false}
       xstyle={styles.panel}
       content={
-        <nav aria-label={t("nav.site")}>
+        // A link to the page that is open moves nowhere, so the page's address cannot close the
+        // menu then: following any link in it does.
+        <nav
+          aria-label={t("nav.site")}
+          onClick={(event) => {
+            if (event.target instanceof Element && event.target.closest("a[href]") !== null) {
+              onOpenChange(false);
+            }
+          }}
+        >
           {links.map((link) => (
             <SideNavItem
               key={link.href}
