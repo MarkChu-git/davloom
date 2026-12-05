@@ -23,30 +23,45 @@ const styles = stylex.create({
 export const Screenshot = ({
   light,
   dark,
+  lightSmall,
+  darkSmall,
+  sizes,
   alt,
   width,
   height,
   first = false,
 }: {
+  /** The picture at twice its largest size, for a screen that needs the detail. */
   light: string;
   dark: string;
+  /** The same picture at half the size: the phone that shows it 380 pixels wide gets this one. */
+  lightSmall: string;
+  darkSmall: string;
+  /** How wide the picture is on the page, for the browser to pick between the two sizes. */
+  sizes: string;
   alt: string;
   width: number;
   height: number;
   /** Whether it is the largest thing in the first screen: it is then fetched before all else. */
   first?: boolean;
 }) => {
-  // A picture below the first screen waits until the visitor scrolls near it, and the one in it
-  // asks for its bytes first, so the pictures do not share the connection with the largest paint.
+  // A picture below the first screen waits until the visitor scrolls near it. The one in the first
+  // screen asks for its bytes first, so the pictures do not share the connection with the largest
+  // paint, and is decoded before the first frame, so that frame holds the largest paint too.
   const loading = first
-    ? ({ fetchPriority: "high" } as const)
+    ? ({ fetchPriority: "high", decoding: "sync" } as const)
     : ({ loading: "lazy", decoding: "async" } as const);
   const mode = useAppearanceMode();
+  const image = (large: string, small: string) => ({
+    src: small,
+    srcSet: `${small} 1280w, ${large} 2560w`,
+    sizes,
+  });
   if (mode !== "system") {
     return (
       <img
         {...stylex.props(styles.frame)}
-        src={mode === "dark" ? dark : light}
+        {...(mode === "dark" ? image(dark, darkSmall) : image(light, lightSmall))}
         alt={alt}
         width={width}
         height={height}
@@ -56,10 +71,14 @@ export const Screenshot = ({
   }
   return (
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcSet={dark} />
+      <source
+        media="(prefers-color-scheme: dark)"
+        srcSet={`${darkSmall} 1280w, ${dark} 2560w`}
+        sizes={sizes}
+      />
       <img
         {...stylex.props(styles.frame)}
-        src={light}
+        {...image(light, lightSmall)}
         alt={alt}
         width={width}
         height={height}
