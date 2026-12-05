@@ -36,7 +36,8 @@ export const parseRange = (header: string | null): RangeSpec | null => {
   }
   if (!DIGITS.test(first)) return null;
   if (last === "") return { kind: "from", first: Number(first) };
-  if (!DIGITS.test(last) || Number(last) < Number(first)) return null;
+  // Compared exactly: above 2^53 two different digit strings can give the same Number.
+  if (!DIGITS.test(last) || BigInt(last) < BigInt(first)) return null;
   return { kind: "from-to", first: Number(first), last: Number(last) };
 };
 
@@ -68,11 +69,49 @@ export const parseEntityTags = (header: string): "*" | EntityTag[] | null => {
   return tags.length > 0 ? tags : null;
 };
 
-/** An HTTP date in milliseconds, or null. */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH = `(?<month>${MONTHS.join("|")})`;
+const CLOCK = "(?<hour>\\d{2}):(?<minute>\\d{2}):(?<second>\\d{2})";
+const DAY_NAME = "(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)";
+const LONG_DAY_NAME = "(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)";
+// The three HTTP-date formats a recipient must accept (RFC 9110 §5.6.7).
+const HTTP_DATES = [
+  new RegExp(`^${DAY_NAME}, (?<day>\\d{2}) ${MONTH} (?<year>\\d{4}) ${CLOCK} GMT$`),
+  new RegExp(`^${LONG_DAY_NAME}, (?<day>\\d{2})-${MONTH}-(?<year>\\d{2}) ${CLOCK} GMT$`),
+  new RegExp(`^${DAY_NAME} ${MONTH} (?<day>[ \\d]\\d) ${CLOCK} (?<year>\\d{4})$`),
+];
+
+/**
+ * An HTTP date in milliseconds, or null for any other value, which a recipient ignores (RFC 9110
+ * §13.1.3, §13.1.4). `Date.parse` is not used: it also reads "0", "garbage 5" and "31 Feb".
+ */
 export const parseHttpDate = (header: string | null): number | null => {
   if (header === null) return null;
-  const time = Date.parse(header);
-  return Number.isNaN(time) ? null : time;
+  const value = header.trim();
+  for (const format of HTTP_DATES) {
+    const found = format.exec(value)?.groups;
+    if (!found) continue;
+    const [day, hour, minute, second] = [found.day, found.hour, found.minute, found.second].map(
+      Number,
+    ) as [number, number, number, number];
+    let year = Number(found.year);
+    // A two-digit year of the rfc850-date is 20yy below 50 and 19yy from 50 on, as Date.parse reads it.
+    if (found.year?.length === 2) year += year < 50 ? 2000 : 1900;
+    const month = MONTHS.indexOf(found.month ?? "");
+    // Not Date.UTC, which reads the years 0 to 99 as 1900 to 1999.
+    const date = new Date(0);
+    date.setUTCFullYear(year, month, day);
+    date.setUTCHours(hour, minute, second);
+    // An hour above 23, a minute or second above 59 or a day the month lacks rolls over.
+    const ok =
+      hour <= 23 &&
+      minute <= 59 &&
+      second <= 59 &&
+      date.getUTCDate() === day &&
+      date.getUTCMonth() === month;
+    return ok ? date.getTime() : null;
+  }
+  return null;
 };
 
 /** Truncates to whole seconds, the resolution of HTTP dates. */

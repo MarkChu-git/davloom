@@ -75,6 +75,10 @@ describe("parseRange (RFC 9110 §14.1.2)", () => {
     "bytes=",
     "bytes=-",
     "bytes=3-1",
+    // Above 2^53 two digit strings can give one Number: last < first must still be seen
+    // (formal/fstar/webdav-headers/Numbers.fst, range_witness).
+    "bytes=9007199254740993-9007199254740992",
+    "bytes=18446744073709551617-18446744073709551616",
     "bytes=a-1",
     "bytes=1a-",
     "bytes=a1-",
@@ -136,6 +140,49 @@ describe("parseHttpDate (RFC 9110 §5.6.7)", () => {
   });
 
   it.each([null, "", "not a date"])("is null for %j", (header) => {
+    expect(parseHttpDate(header)).toBeNull();
+  });
+
+  // The three formats of §5.6.7 are the only dates (a recipient must accept all three), and
+  // anything else is not a date, which RFC 9110 §13.1.3 and §13.1.4 say to ignore. The oracle is
+  // the grammar written out; formal/fstar/webdav-headers has no model of V8's Date.parse, so this
+  // table is what pins its leniency: "0", "garbage 5" and "31 Feb" are dates to Date.parse.
+  const SUNDAY = Date.UTC(1994, 10, 6, 8, 49, 37);
+  it.each([
+    ["IMF-fixdate", "Sun, 06 Nov 1994 08:49:37 GMT", SUNDAY],
+    ["rfc850-date", "Sunday, 06-Nov-94 08:49:37 GMT", SUNDAY],
+    ["rfc850-date, year 26", "Friday, 06-Nov-26 08:49:37 GMT", Date.UTC(2026, 10, 6, 8, 49, 37)],
+    ["asctime-date", "Sun Nov  6 08:49:37 1994", SUNDAY],
+    ["asctime-date, two-digit day", "Sat Nov 12 08:49:37 1994", Date.UTC(1994, 10, 12, 8, 49, 37)],
+    ["a leap day", "Mon, 29 Feb 2016 00:00:00 GMT", Date.UTC(2016, 1, 29)],
+    ["spaces around", "  Sun, 06 Nov 1994 08:49:37 GMT\t", SUNDAY],
+  ])("reads %s", (_, header, time) => {
+    expect(parseHttpDate(header)).toBe(time);
+  });
+
+  it.each([
+    "0",
+    "1",
+    "-1",
+    "1994",
+    "garbage 5",
+    "2026-11-24",
+    "2026-11-24T12:00:00Z",
+    "Nov 6 1994",
+    "Sun, 06 Nov 1994 08:49:37",
+    "Sun, 06 Nov 1994 08:49:37 +0200",
+    "Sun, 06 Nov 1994 08:49:37 UTC",
+    "Sun, 6 Nov 1994 08:49:37 GMT",
+    "sun, 06 nov 1994 08:49:37 gmt",
+    "Sun, 31 Feb 2026 00:00:00 GMT",
+    "Mon, 29 Feb 2026 00:00:00 GMT",
+    "Thu, 31 Apr 2026 00:00:00 GMT",
+    "Thu, 00 Jan 2026 00:00:00 GMT",
+    "Thu, 01 Jan 2026 24:00:00 GMT",
+    "Thu, 01 Jan 2026 00:60:00 GMT",
+    "Thu, 01 Jan 2026 00:00:60 GMT",
+    "Thu, 01 Jan 2026 00:00:00 GMT, Thu, 01 Jan 2026 00:00:00 GMT",
+  ])("is null for %j", (header) => {
     expect(parseHttpDate(header)).toBeNull();
   });
 
