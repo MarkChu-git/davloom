@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createMemoryR2, LocalFixedLengthStream } from "../test/memory-r2";
 import { r2Suite } from "../test/r2-suite";
 import { createObjectStoreStorage } from "./object-store";
-import { createR2Driver, CREATED_METADATA, R2_PART_BYTES } from "./r2";
+import { CREATED_METADATA } from "./object-store";
+import { createR2Driver, R2_PART_BYTES } from "./r2";
 
 // The R2 driver on Bun, against a bucket in memory, with the cases it passes against Miniflare's R2
 // in workerd (test/r2.test.ts). Bun has no FixedLengthStream, so the stand-in takes its place.
