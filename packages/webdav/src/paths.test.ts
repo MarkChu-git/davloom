@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { hrefOf, parseDavPath, parseDestination } from "./paths";
 
 const BASE = "/dav";
+
+const through = (path: readonly string[]) => {
+  const url = new URL(hrefOf(BASE, path, false), "https://dav.example");
+  return parseDavPath(url.pathname, BASE);
+};
 const REQUEST = new URL("https://dav.example/dav/source");
 
 describe("parseDavPath", () => {
@@ -73,10 +78,6 @@ describe("parseDavPath and hrefOf against the URL parser", () => {
   const names = boundaries
     .map((c) => String.fromCodePoint(c))
     .filter((name) => name !== "." && name !== "..");
-  const through = (path: readonly string[]) => {
-    const url = new URL(hrefOf(BASE, path, false), "https://dav.example");
-    return parseDavPath(url.pathname, BASE);
-  };
 
   it("reads back every name hrefOf wrote, through new URL", () => {
     for (const name of [...names, "...", "a.", ".a", "%2e", "%2e%2e", "a%2fb", "\\", "a\\..\\b"])

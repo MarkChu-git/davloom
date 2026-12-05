@@ -91,9 +91,10 @@ export const parseHttpDate = (header: string | null): number | null => {
   for (const format of HTTP_DATES) {
     const found = format.exec(value)?.groups;
     if (!found) continue;
-    const [day, hour, minute, second] = [found.day, found.hour, found.minute, found.second].map(
-      Number,
-    ) as [number, number, number, number];
+    const day = Number(found.day);
+    const hour = Number(found.hour);
+    const minute = Number(found.minute);
+    const second = Number(found.second);
     let year = Number(found.year);
     // A two-digit year of the rfc850-date is 20yy below 50 and 19yy from 50 on, as Date.parse reads it.
     if (found.year?.length === 2) year += year < 50 ? 2000 : 1900;

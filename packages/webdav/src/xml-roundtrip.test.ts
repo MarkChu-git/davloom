@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hrefOf, parseDavPath } from "./paths";
 import { BASE, multistatus, propfindBody, setup, valueOf } from "./test/harness";
-import { escapeText, parseClark, parseXml, clark, XML_NAMESPACE, type XmlElement } from "./xml";
+import { childElements, escapeText, parseClark, parseXml, clark, XML_NAMESPACE } from "./xml";
 
 // What the multistatus says about names and dead properties must read back as what was stored: the
 // models in formal/fstar/webdav-xml/ state the properties, and this table runs their boundaries
@@ -97,7 +97,8 @@ const DEAD_PROPERTIES: readonly (readonly [label: string, xml: string])[] = [
 
 describe("dead properties", () => {
   it.each(DEAD_PROPERTIES)("%s read back as stored", async (_label, xml) => {
-    const stored = parseXml(`<D:prop xmlns:D="DAV:">${xml}</D:prop>`).children[0] as XmlElement;
+    const stored = childElements(parseXml(`<D:prop xmlns:D="DAV:">${xml}</D:prop>`))[0];
+    if (!stored) throw new Error("no element");
     const w = setup();
     await w.put("/f.txt", "x");
     const patch = await w.dav("PROPPATCH", "/f.txt", {

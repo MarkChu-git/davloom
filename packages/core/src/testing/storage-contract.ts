@@ -462,14 +462,14 @@ export const storageContract = (adapter: string, { make, runs = 60 }: ContractOp
     // still be an own key: PROPFIND reads it with `Object.hasOwn` and shows the properties only then.
     it.each(["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf"])(
       "keeps the dead properties of an entry named %s as its own key",
-      async (name) => {
+      async (entry) => {
         const storage = await make();
-        await run(storage, { op: "write", path: [name], text: "x" });
-        await run(storage, { op: "prop", path: [name], value: "x" });
-        const found = await storage.properties([[name]]);
+        await run(storage, { op: "write", path: [entry], text: "x" });
+        await run(storage, { op: "prop", path: [entry], value: "x" });
+        const found = await storage.properties([[entry]]);
         assert(found.ok);
-        expect(Object.hasOwn(found.value, name)).toBe(true);
-        expect(Object.getOwnPropertyDescriptor(found.value, name)?.value).toEqual([
+        expect(Object.hasOwn(found.value, entry)).toBe(true);
+        expect(Object.getOwnPropertyDescriptor(found.value, entry)?.value).toEqual([
           { name: "{urn:t}p", xml: '<p xmlns="urn:t">x</p>' },
         ]);
       },

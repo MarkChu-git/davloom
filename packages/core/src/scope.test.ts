@@ -90,6 +90,10 @@ describe("scopeStorage", () => {
   });
 });
 
+const key = (path: string[]) => path.join("/");
+const textInside = (path: string[], root: string[]) =>
+  root.length === 0 || key(path) === key(root) || key(path).startsWith(`${key(root)}/`);
+
 // formal/fstar/auth-scope/Scope.fst and Keys.fst, run over every path of three names or fewer from
 // an alphabet that holds names which prefix each other and sort next to "/".
 describe("relationOf against the text of the paths", () => {
@@ -100,9 +104,6 @@ describe("relationOf against the text of the paths", () => {
     if (path.length < 3) for (const name of alphabet) paths.push([...path, name]);
   }
   // The oracle reads a path as its text: the root's key ends the path's key or is followed by "/".
-  const key = (path: string[]) => path.join("/");
-  const textInside = (path: string[], root: string[]) =>
-    root.length === 0 || key(path) === key(root) || key(path).startsWith(`${key(root)}/`);
   const scopes: string[][][] = [
     [["a"]],
     [["a", "ab"]],
