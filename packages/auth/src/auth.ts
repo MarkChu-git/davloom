@@ -246,6 +246,8 @@ export const createAuth = ({
         startingCharactersConfig: { shouldStore: true, charactersLength: 10 },
         // The services take names of up to 64 characters; Better Auth's default stops at 32.
         maximumNameLength: 64,
+        // The API takes 1 to 3650 days (MAX_KEY_DAYS in core/instance.ts); Better Auth stops at 365.
+        keyExpiration: { maxExpiresIn: 3650 },
       }),
     ],
   });

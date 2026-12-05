@@ -197,6 +197,24 @@ describe("conditional requests (RFC 9110 §13)", () => {
       "PUT",
       412,
     ],
+    // A value that is not an HTTP-date is ignored (RFC 9110 §13.1.3, §13.1.4), whatever Date.parse
+    // makes of it: "0" is 2000-01-01 and "31 Feb" is 3 March to V8.
+    ["If-Unmodified-Since: 0", "if-unmodified-since", "0", "PUT", 204],
+    ["If-Unmodified-Since: ISO date", "if-unmodified-since", "2020-01-01", "PUT", 204],
+    [
+      "If-Unmodified-Since: 31 Feb",
+      "if-unmodified-since",
+      "Sun, 31 Feb 2019 00:00:00 GMT",
+      "PUT",
+      204,
+    ],
+    [
+      "If-Modified-Since: a time far ahead, as 31 Feb",
+      "if-modified-since",
+      "Sun, 31 Feb 2099 00:00:00 GMT",
+      "GET",
+      200,
+    ],
     // Other methods than GET and HEAD fail with 412 where GET would get 304 (RFC 9110 §13.1.2).
     ["If-None-Match: * on DELETE", "if-none-match", "*", "DELETE", 412],
     ["If-None-Match: * on COPY", "if-none-match", "*", "COPY", 412],

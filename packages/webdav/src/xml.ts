@@ -108,12 +108,24 @@ export const textOf = (element: XmlElement): string =>
 export const clark = (ns: string, local: string) => `{${ns}}${local}`;
 
 export const parseClark = (name: string): { ns: string; local: string } => {
-  const close = name.indexOf("}");
+  // A namespace name may hold `}`; a local name, an XML name, never does.
+  const close = name.lastIndexOf("}");
   return { ns: name.slice(1, close), local: name.slice(close + 1) };
 };
 
+// XML 1.0 has no way to write a C0 control other than tab, LF and CR, U+FFFE, U+FFFF or a lone
+// surrogate, not even as a character reference. A name from a store may hold any of them, and one
+// such name would make the whole multistatus unparseable, so they read as U+FFFD instead.
+// oxlint-disable-next-line no-control-regex
+const NOT_XML_CHARACTER = /[\u{0}-\u{8}\u{B}\u{C}\u{E}-\u{1F}\u{FFFE}\u{FFFF}\u{D800}-\u{DFFF}]/gu;
+
+// A CR is written as a character reference, or a reader would turn it into LF.
 export const escapeText = (text: string): string =>
-  text.replace(/[&<>]/g, (c) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;"));
+  text
+    .replace(NOT_XML_CHARACTER, "\u{FFFD}")
+    .replace(/[&<>\r]/g, (c) =>
+      c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&#13;",
+    );
 
 export const escapeAttribute = (text: string): string =>
   escapeText(text)
@@ -128,8 +140,12 @@ export const escapeAttribute = (text: string): string =>
  * default namespace in scope where the element is written.
  */
 export const serializeElement = (element: XmlElement, inheritedDefault = ""): string => {
+  // An element in the XML namespace takes the `xml` prefix, which is bound by definition; the
+  // namespace may not be a default namespace or be declared for another prefix.
+  const inXml = element.ns === XML_NAMESPACE;
+  const name = inXml ? `xml:${element.local}` : element.local;
   let declarations =
-    element.ns === inheritedDefault ? "" : ` xmlns="${escapeAttribute(element.ns)}"`;
+    inXml || element.ns === inheritedDefault ? "" : ` xmlns="${escapeAttribute(element.ns)}"`;
   let attributes = "";
   element.attributes.forEach((attribute, index) => {
     if (attribute.ns === "") {
@@ -143,8 +159,12 @@ export const serializeElement = (element: XmlElement, inheritedDefault = ""): st
     }
   });
   const inner = element.children
-    .map((child) => (isElement(child) ? serializeElement(child, element.ns) : escapeText(child)))
+    .map((child) =>
+      isElement(child)
+        ? serializeElement(child, inXml ? inheritedDefault : element.ns)
+        : escapeText(child),
+    )
     .join("");
-  const open = `${element.local}${declarations}${attributes}`;
-  return inner === "" ? `<${open}/>` : `<${open}>${inner}</${element.local}>`;
+  const open = `${name}${declarations}${attributes}`;
+  return inner === "" ? `<${open}/>` : `<${open}>${inner}</${name}>`;
 };

@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { hrefOf, parseDavPath, parseDestination } from "./paths";
 
 const BASE = "/dav";
+
+const through = (path: readonly string[]) => {
+  const url = new URL(hrefOf(BASE, path, false), "https://dav.example");
+  return parseDavPath(url.pathname, BASE);
+};
 const REQUEST = new URL("https://dav.example/dav/source");
 
 describe("parseDavPath", () => {
@@ -50,6 +55,62 @@ describe("hrefOf", () => {
       expect(parseDavPath(hrefOf(BASE, path, false), BASE)).toEqual(path);
     },
   );
+});
+
+// formal/fstar/webdav-headers/PercentPath.fst proves these for every list of scalar values; here
+// the same statements run against the real URL parser, decodeURIComponent and encodeURIComponent
+// at the boundaries F* reasons about (UTF-8 length classes, surrogates, the unreserved set).
+describe("parseDavPath and hrefOf against the URL parser", () => {
+  const boundaries = [
+    ...Array.from({ length: 128 }, (_, c) => c),
+    0x7f,
+    0x80,
+    0x7ff,
+    0x800,
+    0xd7ff,
+    0xe000,
+    0xfffd,
+    0xffff,
+    0x10000,
+    0x1f600,
+    0x10ffff,
+  ].filter((c) => c !== 0 && c !== 0x2f);
+  const names = boundaries
+    .map((c) => String.fromCodePoint(c))
+    .filter((name) => name !== "." && name !== "..");
+
+  it("reads back every name hrefOf wrote, through new URL", () => {
+    for (const name of [...names, "...", "a.", ".a", "%2e", "%2e%2e", "a%2fb", "\\", "a\\..\\b"])
+      expect(through([name]), JSON.stringify(name)).toEqual([name]);
+    expect(through(names)).toEqual(names);
+  });
+
+  it.each([
+    ["an overlong dot", "/dav/%C0%AE"],
+    ["an overlong dot in three bytes", "/dav/%E0%80%AE"],
+    ["an overlong slash", "/dav/a%C0%AFb"],
+    ["a surrogate", "/dav/%ED%A0%80"],
+    ["a code point above U+10FFFF", "/dav/%F4%90%80%80"],
+    ["a lead byte above 0xF7", "/dav/%F8%80%80%80%80"],
+    ["a continuation byte alone", "/dav/%80"],
+    ["a literal inside a sequence", "/dav/%C3a"],
+  ])("refuses %s", (_, pathname) => {
+    expect(parseDavPath(pathname, BASE)).toBeNull();
+  });
+
+  // The URL parser removes `.` and `..` in all their escaped spellings before a name is read, and
+  // a name is never `.` or `..` (the F* lemma dot_agreement says the two definitions coincide).
+  it.each([
+    ["/dav/a/%2e%2e/b", ["b"]],
+    ["/dav/a/.%2E/b", ["b"]],
+    ["/dav/a/%2e./b", ["b"]],
+    ["/dav/a/%2E/b", ["a", "b"]],
+    ["/dav/a\\..\\b", ["b"]],
+    ["/dav/%2e%2e/%2e%2e/x", null],
+  ])("%s is %j", (pathname, path) => {
+    const url = new URL(pathname, "https://dav.example");
+    expect(parseDavPath(url.pathname, BASE)).toEqual(path);
+  });
 });
 
 describe("parseDestination (RFC 4918 §10.3)", () => {

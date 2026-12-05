@@ -860,9 +860,10 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
       attempt(async () => {
         const existing = await existingOf(paths);
         const stored = must(await properties.get(existing));
-        const result: Record<string, readonly DeadProperty[]> = {};
-        for (const path of existing) result[pathKey(path)] = stored[pathKey(path)] ?? [];
-        return ok(result);
+        // Object.fromEntries defines every key as its own, also `__proto__`, which an assignment would not.
+        return ok(
+          Object.fromEntries(existing.map((path) => [pathKey(path), stored[pathKey(path)] ?? []])),
+        );
       }),
 
     patchProperties: (path, set, remove) =>

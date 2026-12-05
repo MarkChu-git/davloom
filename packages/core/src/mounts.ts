@@ -163,7 +163,7 @@ export const createMountedStorage = (mounts: readonly Mount[], created = 0): Sto
     move: (from, to, options) =>
       transfer(from, to, (backend, a, b) => backend.move(a, b, options), true),
     properties: async (paths) => {
-      const result: Record<string, readonly DeadProperty[]> = {};
+      const entries: [string, readonly DeadProperty[]][] = [];
       const groups = new Map<Mount, { dav: Path; backend: Path }[]>();
       for (const path of paths) {
         const located = locate(path);
@@ -176,11 +176,13 @@ export const createMountedStorage = (mounts: readonly Mount[], created = 0): Sto
         const found = await mount.backend.properties(group.map((item) => item.backend));
         if (!found.ok) return found;
         for (const item of group) {
-          const properties = found.value[pathKey(item.backend)];
-          if (properties) result[pathKey(item.dav)] = properties;
+          // An own key only: an entry named `__proto__` must not read what every object inherits.
+          const key = pathKey(item.backend);
+          const properties = Object.hasOwn(found.value, key) ? found.value[key] : undefined;
+          if (properties) entries.push([pathKey(item.dav), properties]);
         }
       }
-      return ok(result);
+      return ok(Object.fromEntries(entries));
     },
     patchProperties: async (path, set, remove) => {
       const { located, route } = routeOf("patch", path);

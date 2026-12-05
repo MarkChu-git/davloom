@@ -244,12 +244,12 @@ export const createMemoryStorage = (options: MemoryStorageOptions = {}): Storage
       Promise.resolve(transfer(from, to, overwrite, false, shallow)),
     move: (from, to, { overwrite }) => Promise.resolve(transfer(from, to, overwrite, true, false)),
     properties: (paths) => {
-      const result: Record<string, readonly DeadProperty[]> = {};
-      for (const path of paths) {
+      // Object.fromEntries defines every key as its own, also `__proto__`, which an assignment would not.
+      const found = paths.flatMap((path): [string, readonly DeadProperty[]][] => {
         const item = get(path);
-        if (item) result[pathKey(path)] = [...item.properties.values()];
-      }
-      return Promise.resolve(ok(result));
+        return item ? [[pathKey(path), [...item.properties.values()]]] : [];
+      });
+      return Promise.resolve(ok(Object.fromEntries(found)));
     },
     patchProperties: (path, set, remove) => {
       const item = get(path);
