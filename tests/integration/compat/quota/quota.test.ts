@@ -313,9 +313,9 @@ const ROWS: readonly Row[] = [
     request: (context) => lock(context, `${context.base}/a.txt`),
     status: 200,
     budget: budget({
-      d1Queries: 2,
-      d1Calls: 2,
-      d1RowsRead: 11,
+      d1Queries: 3,
+      d1Calls: 3,
+      d1RowsRead: 12,
       d1RowsWritten: 3,
       objectCalls: 1,
       objectRowsRead: 2,

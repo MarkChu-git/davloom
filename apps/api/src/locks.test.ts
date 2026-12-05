@@ -31,6 +31,17 @@ const tokens = async (path: string[], descendants: boolean) =>
   (await store.covering(path, { descendants, now: NOW })).map((l) => l.token).toSorted();
 
 describe("the SQL lock store", () => {
+  it("drops the locks that ran out when a new one is stored, so the table does not only grow", async () => {
+    await store.create(lock("old", ["a"], { expires: NOW + 1_000 }), NOW);
+    await store.create(lock("live", ["b"], { expires: NOW + 600_000 }), NOW);
+    // Asked about a time before they ran out, a lock that is still stored would still be found.
+    expect(await tokens(["a"], false)).toEqual(["old"]);
+    await store.create(lock("new", ["c"]), NOW + 10_000);
+    expect(await tokens(["a"], false)).toEqual([]);
+    expect(await tokens(["b"], false)).toEqual(["live"]);
+    expect(await tokens(["c"], false)).toEqual(["new"]);
+  });
+
   it("finds the locks that cover a path, and those under it when asked", async () => {
     expect(await store.create(lock("deep", ["a"]), NOW)).toBe(true);
     expect(await store.create(lock("zero", ["b"], { depth: "0", scope: "shared" }), NOW)).toBe(
