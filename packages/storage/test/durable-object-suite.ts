@@ -26,6 +26,16 @@ export const durableObjectSuite = (
 ) => {
   const fresh = () => durableObjectStorage(namespace, crypto.randomUUID());
 
+  /** A backend whose storage was released, as removing the backend does. */
+  const removed = async () => {
+    const name = crypto.randomUUID();
+    const storage = durableObjectStorage(namespace, name);
+    await storage.createCollection(["d"]);
+    await storage.remove(["d"]);
+    expect(await storage.release?.()).toEqual({ ok: true, value: null });
+    return { storage, stub: namespace.get(namespace.idFromName(name)) };
+  };
+
   storageContract(`Durable Objects, ${runtime}`, { make: fresh, runs });
 
   describe(`Durable Objects adapter, ${runtime}`, () => {
@@ -150,6 +160,63 @@ export const durableObjectSuite = (
       expect(await stub.destroyIfEmpty()).toEqual({ ok: false, failure: "exists" });
       await storage.remove(["f"]);
       expect(await stub.destroyIfEmpty()).toEqual({ ok: true, value: null });
+    });
+
+    describe("after its backend was removed", () => {
+      const gone = { ok: false, failure: "unavailable" };
+
+      it("fails every call closed, also through a stub that was made before", async () => {
+        const { storage, stub } = await removed();
+        const calls = [
+          storage.stat([]),
+          storage.list([]),
+          storage.read(["f"]),
+          storage.write(["f"], streamOf(bytes(3)), {}),
+          storage.createCollection(["d"]),
+          storage.remove(["f"]),
+          storage.copy(["a"], ["b"], { overwrite: false, shallow: false }),
+          storage.move(["a"], ["b"], { overwrite: false }),
+          storage.properties([[]]),
+          storage.patchProperties([], [], []),
+          storage.usage(),
+          storage.quota?.([]),
+          stub.stat(["f"]),
+        ];
+        for (const call of calls) expect(await call).toEqual(gone);
+        expect(await storage.release?.()).toEqual({ ok: true, value: null });
+      });
+
+      it("refuses a write that was streaming when it was removed, and keeps nothing of it", async () => {
+        const name = crypto.randomUUID();
+        const storage = durableObjectStorage(namespace, name);
+        const stream = new TransformStream<Uint8Array, Uint8Array>();
+        const sender = stream.writable.getWriter();
+        const first = sender.write(bytes(10));
+        const body = stream.readable;
+        const writing = storage.write(["f"], body, {});
+        // Let the write take its first bytes, then remove the backend while it waits for the rest.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(await storage.release?.()).toEqual({ ok: true, value: null });
+        await first;
+        await sender.close();
+        expect(await writing).toEqual(gone);
+        expect(await storage.adopt?.()).toEqual({ ok: true, value: null });
+        expect(await storage.list([])).toEqual({ ok: true, value: [] });
+        expect(await storage.usage()).toEqual({
+          ok: true,
+          value: { files: 0, collections: 0, bytes: 0 },
+        });
+      });
+
+      it("starts clean when the same id is adopted again", async () => {
+        const { storage } = await removed();
+        expect(await storage.adopt?.()).toEqual({ ok: true, value: null });
+        expect(await storage.list([])).toEqual({ ok: true, value: [] });
+        expect((await storage.write(["f"], streamOf(bytes(5)), {})).ok).toBe(true);
+        // Adopting an object that is in use changes nothing.
+        expect(await storage.adopt?.()).toEqual({ ok: true, value: null });
+        expect((await storage.stat(["f"])).ok).toBe(true);
+      });
     });
 
     it("answers unavailable when the object cannot be reached", async () => {

@@ -71,7 +71,7 @@ export class BackendUnavailable extends Data.TaggedError("BackendUnavailable")<{
 
 /**
  * Removes a backend that no Mount uses. A Durable Objects backend must be empty, and its storage
- * is deleted with it. An S3-compatible or R2 backend keeps every object in its bucket; only the
+ * is closed with it. An S3-compatible or R2 backend keeps every object in its bucket; only the
  * dead properties Davloom kept for it go. `filesKept` says which happened.
  */
 export const removeBackend = (id: string) =>
@@ -84,17 +84,14 @@ export const removeBackend = (id: string) =>
       return yield* Effect.fail(new BackendInUse());
     const storage = opener.open(backend);
     const release = storage?.release?.bind(storage);
-    // A Durable Objects backend must be empty before its record goes, so it is released first. An
-    // S3 backend keeps its objects, and its dead properties go only once the record is gone, so a
-    // removal that fails leaves it whole.
     const emptiesFirst = backend.kind === "durable-object";
-    if (emptiesFirst && release) {
-      const released = yield* Effect.promise(() => release());
-      if (!released.ok) {
-        return yield* Effect.fail(
-          released.failure === "exists" ? new BackendNotEmpty() : new BackendUnavailable(),
-        );
-      }
+    if (emptiesFirst && storage) {
+      // Only a look: closing the storage waits until the record is gone, since a Mount created in
+      // the meantime makes the delete below fail and must find the backend whole.
+      const used = yield* Effect.promise(() => storage.usage());
+      if (!used.ok) return yield* Effect.fail(new BackendUnavailable());
+      if (used.value.files + used.value.collections > 0)
+        return yield* Effect.fail(new BackendNotEmpty());
     }
     // A Mount created since the check above makes the delete fail on its foreign key.
     const removed = yield* Effect.tryPromise({
@@ -102,8 +99,10 @@ export const removeBackend = (id: string) =>
       catch: () => new BackendInUse(),
     });
     if (!removed) return yield* Effect.fail(new NotFound());
-    if (!emptiesFirst && release) yield* Effect.promise(() => release().catch(() => null));
-    return { id, filesKept: backend.kind !== "durable-object" };
+    // Once the record is gone nothing reaches the storage by a Mount. A Durable Object closes for
+    // good here, so a request that still holds the old namespace fails instead of filling it.
+    if (release) yield* Effect.promise(() => release().catch(() => null));
+    return { id, filesKept: !emptiesFirst };
   });
 
 /** What a check of a backend found: whether it answered, how fast, and why not. */

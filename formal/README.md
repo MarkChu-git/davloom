@@ -23,13 +23,14 @@ against the real code. Findings are open until a pull request fixes them.
 - **WebDAV**: a PUT streams its body after the lock check, so a lock granted in between is
   overwritten; `If-None-Match: *` and `If-Match` on PUT are check-then-write; `removeTree` deletes
   a lock granted in between; MOVE or COPY over an existing destination leaves locks under the
-  replaced one; the R2/S3 move journal can overwrite a concurrent edit when it resumes.
+  replaced one. (Fixed: the R2/S3 move journal no longer overwrites an edit or merges into a
+  recreated destination when it resumes.)
 - **Auth**: a half-created owner (user row without its account row) leaves the instance unable to
-  sign up or in; a key can be created for a mount that is being removed; a username change and
-  2FA enrollment are not audited; key metadata that is valid JSON but not an object yields a
-  read-only key on every mount.
-- **Storage**: a stale move journal can merge into a recreated destination; a dead Durable Object
-  after `removeBackend` can race a new mount.
+  sign up or in. (Fixed: a key made while its mount is removed or renamed is revoked; a username
+  change and the 2FA enrollment steps are audited; key metadata that is not an object makes the key
+  malformed, so it is refused.)
+- **Storage**: none open. (Fixed: a removed backend's Durable Object is closed for good after its
+  record is deleted, and a stale move journal cannot merge into a recreated destination.)
 - **Dashboard**: the step-up dialog hangs until reload when it unmounts while pending; a second
   sign-in is needed after the session expires; a key's secret is never shown when the form is
   cancelled while the request is pending; stale ticks stay in the selection; Cancel followed by a

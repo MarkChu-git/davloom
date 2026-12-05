@@ -47,6 +47,8 @@ const useActivity = () =>
   });
 
 const TWO_FACTOR: Record<string, MessageKey> = {
+  "setup started": "activity.twoFactor.setupStarted",
+  "secret viewed": "activity.twoFactor.secretViewed",
   enabled: "activity.twoFactor.enabled",
   disabled: "activity.twoFactor.disabled",
   "backup codes": "activity.twoFactor.backupCodes",
