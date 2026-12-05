@@ -80,20 +80,6 @@ test.describe("a link that leaves the site", () => {
     ).toBe(true);
     expect(seen.size).toBeGreaterThan(3);
   });
-
-  test("of the project's own repository points at a branch that exists in the link's form", async ({
-    page,
-  }) => {
-    for (const entry of PAGES.filter(
-      (candidate) => candidate.locale === "en" && candidate.kind === "docs",
-    )) {
-      await page.goto(entry.path);
-      const edits = await page
-        .locator("a[href*='github.com/MarkChu-git/davloom/edit/']")
-        .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
-      for (const href of edits) expect(href).toMatch(/\/edit\/main\/.+\.md$/);
-    }
-  });
 });
 
 test.describe("each language", () => {

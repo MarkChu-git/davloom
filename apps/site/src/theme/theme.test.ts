@@ -21,9 +21,7 @@ describe("the site theme", () => {
 
   it("gives the same tokens in the source and in the build, so a stale build shows up here", () => {
     for (const token of FONT_TOKENS) {
-      expect(String(siteTheme.tokens?.[token] ?? davloomSiteTheme.tokens[token])).toContain(
-        "Geist",
-      );
+      expect(String(davloomSiteTheme.tokens[token])).toBe(String(siteTheme.tokens?.[token]));
     }
   });
 });

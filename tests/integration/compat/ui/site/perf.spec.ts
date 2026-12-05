@@ -29,16 +29,17 @@ const fetched = async (page: Page, path: string) => {
   page.on("response", (response) => {
     // The page may be idle before the last body is read: every read is awaited below.
     reading.push(
-      response
-        .body()
-        .catch(() => Buffer.alloc(0))
-        .then((body) => {
-          files.push({
-            url: new URL(response.url()).pathname,
-            type: response.headers()["content-type"] ?? "",
-            bytes: body.length,
-          });
-        }),
+      // A redirect has no body to read; a failed read of any other answer fails the test.
+      (response.status() >= 300 && response.status() < 400
+        ? Promise.resolve(Buffer.alloc(0))
+        : response.body()
+      ).then((body) => {
+        files.push({
+          url: new URL(response.url()).pathname,
+          type: response.headers()["content-type"] ?? "",
+          bytes: body.length,
+        });
+      }),
     );
   });
   await page.goto(path, { waitUntil: "networkidle" });

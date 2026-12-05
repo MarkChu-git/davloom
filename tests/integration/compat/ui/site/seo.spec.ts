@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test } from "./fixtures";
-import { COPY, PAGES, type SitePage } from "./site";
+import { COPY, DIST, PAGES, type SitePage } from "./site";
 
 // What search engines, link previews and crawlers get: the files the site ships, the head of every
 // page, and the answers the host gives.
@@ -147,7 +149,8 @@ test.describe("what the host says", () => {
     const bare = await request.get("/docs/quickstart", { maxRedirects: 0 });
     expect(bare.status()).toBe(200);
     const withExtension = await request.get("/docs/quickstart.html", { maxRedirects: 0 });
-    expect([200, 307, 308]).toContain(withExtension.status());
+    // The address with .html is sent to the one without, so a page has one address.
+    expect([307, 308]).toContain(withExtension.status());
   });
 });
 
@@ -155,7 +158,22 @@ const META = (page: import("@playwright/test").Page, selector: string) =>
   page.locator(selector).getAttribute("content");
 
 test.describe("the head of a page", () => {
-  const titles = new Map<string, string>();
+  // Each test runs in a worker of its own, so one test reads every title from the files.
+  test("gives no two pages of a language the same title", () => {
+    const owner = new Map<string, string>();
+    for (const entry of PAGES) {
+      const file = resolve(DIST, entry.path === "/" ? "index.html" : `${entry.path.slice(1)}.html`);
+      const title = /<title[^>]*>([^<]*)<\/title>/.exec(readFileSync(file, "utf8"))?.[1] ?? "";
+      const key = `${entry.locale} ${title}`;
+      expect(
+        owner.get(key),
+        `${entry.path} has the title of ${owner.get(key)}: ${title}`,
+      ).toBeUndefined();
+      owner.set(key, entry.path);
+    }
+    expect(owner.size).toBe(PAGES.length);
+  });
+
   for (const entry of PAGES) {
     test(`${entry.path} names itself and says what it is`, async ({ page }) => {
       await page.goto(entry.path);
@@ -163,11 +181,6 @@ test.describe("the head of a page", () => {
       const title = await page.title();
       expect(title.length, "a title").toBeGreaterThan(5);
       expect(title.length, "a title").toBeLessThanOrEqual(70);
-      expect(
-        titles.get(`${entry.locale}${title}`),
-        `${title} is the title of another page`,
-      ).toBeUndefined();
-      titles.set(`${entry.locale}${title}`, entry.path);
       const description = (await META(page, 'meta[name="description"]')) ?? "";
       // A Chinese sentence says as much in fewer characters.
       expect(description.length, "a description").toBeGreaterThanOrEqual(

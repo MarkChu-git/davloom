@@ -6,7 +6,7 @@ import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { LoomMark } from "@davloom/ui";
 import { useRouterState } from "@tanstack/react-router";
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { REPOSITORY_URL } from "../content/nav";
 import { useT } from "../i18n/context";
 import { withLocale } from "../i18n/locale";
@@ -43,7 +43,13 @@ const useSearchShortcut = (open: () => void) => {
       if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         open();
-      } else if (event.key === "/" && !typing) {
+      } else if (
+        event.key === "/" &&
+        !typing &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey
+      ) {
         event.preventDefault();
         open();
       }
@@ -73,7 +79,7 @@ export const SiteShell = ({
   // The menu stays open for the page it was opened on, so a link inside it closes it by moving on.
   const [menuPath, setMenuPath] = useState<string | undefined>(undefined);
   const path = useRouterState({ select: (state) => state.location.pathname });
-  useSearchShortcut(() => setIsSearching(true));
+  useSearchShortcut(useCallback(() => setIsSearching(true), []));
   // Marks the page once its frame has handlers, so a test (or a script) that acts on the
   // prerendered HTML waits for this instead of clicking a button that does nothing yet.
   useEffect(() => {

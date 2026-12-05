@@ -180,7 +180,8 @@ export const LightRays = (props: LightRaysProps) => {
       const color = light ? s.lightColor : s.color;
       const dt = clamp((now - last) / 1000 || 0, 0, 0.05);
       last = Math.max(last, now);
-      time += dt * s.speed * (reduced ? 0.35 : 1);
+      // A visitor who asked for less motion gets the light still: one picture, drawn once.
+      if (!reduced) time += dt * s.speed;
       if (opening < 1) opening = Math.min(1, opening + dt / 1.8);
 
       const steer = 1 - Math.exp(-dt / 0.2);
@@ -247,7 +248,7 @@ export const LightRays = (props: LightRaysProps) => {
           Math.abs(shade.x - pointer.x) + Math.abs(shade.y - pointer.y) > 1e-4) ||
         Math.abs((shading ? 1 : 0) - shade.presence) > 1e-3 ||
         pulses.length > 0;
-      const busy = s.speed > 0 || opening < 1 || settling;
+      const busy = (s.speed > 0 && !reduced) || opening < 1 || settling;
       if (busy && visible && pageVisible) raf = requestAnimationFrame(frame);
     };
 

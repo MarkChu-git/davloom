@@ -9,13 +9,19 @@ import {
   type DocPage,
 } from "./nav";
 
-// Every Markdown file the documentation reads, by its path from the repository root. The files
-// are read at build time, so the prerendered pages hold their text and the browser fetches none.
-const sources = import.meta.glob<string>(["../../../../docs/**/*.md", "../../content/**/*.md"], {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+// The Markdown files the navigation names (see nav.ts), by their path from the repository root.
+// They are read at build time, so the prerendered pages hold their text and the browser fetches
+// none. The glob lists them instead of taking all of docs/, so the notes that no page shows (CI,
+// findings, release notes) do not ship in the script of every visit.
+const sources = import.meta.glob<string>(
+  [
+    "../../../../docs/{api,security,i18n}.md",
+    "../../../../docs/deployment/*.md",
+    "../../../../docs/architecture/overview.md",
+    "../../content/**/*.md",
+  ],
+  { query: "?raw", import: "default", eager: true },
+);
 
 const byFile = new Map(
   Object.entries(sources).map(([path, text]) => [
@@ -53,6 +59,13 @@ export const anchorIn =
     const index = headingsOf(sourceOf(page, "en")).findIndex((heading) => heading.id === fragment);
     return headingsOf(sourceOf(page, locale))[index]?.id ?? fragment;
   };
+
+/** The anchor a heading has in the language a reader moves to, given the one it has in theirs. */
+export const anchorAcross = (page: DocPage, from: Locale, to: Locale, fragment: string): string => {
+  if (from === to) return fragment;
+  const index = headingsOf(sourceOf(page, from)).findIndex((heading) => heading.id === fragment);
+  return headingsOf(sourceOf(page, to))[index]?.id ?? fragment;
+};
 
 /** Where the Management API page lists the error codes, in a language. */
 export const errorCodesHref = (locale: Locale): string => {

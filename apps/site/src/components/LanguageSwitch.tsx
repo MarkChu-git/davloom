@@ -1,8 +1,10 @@
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { useRouterState } from "@tanstack/react-router";
 import { Check, Languages } from "lucide-react";
+import { anchorAcross } from "../content/docs";
+import { basePath, DOC_PAGES } from "../content/nav";
 import { useT } from "../i18n/context";
-import { LANGUAGE_NAMES, LOCALES, withLocale, withoutLocale } from "../i18n/locale";
+import { LANGUAGE_NAMES, LOCALES, type Locale, withLocale, withoutLocale } from "../i18n/locale";
 import { rememberLanguage } from "../i18n/store";
 
 /**
@@ -14,6 +16,13 @@ export const LanguageSwitch = () => {
   const t = useT();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const base = withoutLocale(path);
+  const fragment = useRouterState({ select: (state) => state.location.hash }).replace(/^#/, "");
+  const page = DOC_PAGES.find((candidate) => basePath(candidate) === base);
+  // A heading's anchor comes from its text, so it differs between the languages of a page.
+  const hashIn = (locale: Locale): string => {
+    if (fragment === "") return "";
+    return `#${page === undefined ? fragment : anchorAcross(page, t.locale, locale, fragment)}`;
+  };
   return (
     <DropdownMenu
       button={{
@@ -30,7 +39,7 @@ export const LanguageSwitch = () => {
       menuWidth="10rem"
       items={LOCALES.map((locale) => ({
         label: LANGUAGE_NAMES[locale],
-        href: withLocale(base, locale),
+        href: `${withLocale(base, locale)}${hashIn(locale)}`,
         onClick: () => rememberLanguage(locale),
         endContent: locale === t.locale ? <Check size={16} aria-hidden /> : undefined,
       }))}

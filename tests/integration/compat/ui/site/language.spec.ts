@@ -144,7 +144,16 @@ test.describe("the switcher", () => {
     await page.goto("/docs/deployment/docker#behind-a-reverse-proxy");
     await bar(page, "en").language.click();
     await page.getByRole("menuitem", { name: "简体中文" }).click();
-    await expect(page).toHaveURL(/\/zh\/docs\/deployment\/docker/);
+    // A heading's anchor comes from its text, so the address names the same heading in Chinese.
+    await expect(page).toHaveURL(/\/zh\/docs\/deployment\/docker#.+/);
+    const chinese = new URL(page.url()).hash.slice(1);
+    expect(chinese).not.toBe("behind-a-reverse-proxy");
+    await expect(page.locator(`[id="${decodeURIComponent(chinese)}"]`)).toHaveText(
+      "放在反向代理之后",
+    );
+    await bar(page, "zh-CN").language.click();
+    await page.getByRole("menuitem", { name: "English" }).click();
+    await expect(page).toHaveURL("/docs/deployment/docker#behind-a-reverse-proxy");
   });
 
   test("is opened and used from the keyboard", async ({ page }) => {
@@ -209,8 +218,7 @@ test.describe("the words of each language", () => {
       test(`${site.path} has no Chinese`, async ({ page }) => {
         await page.goto(site.path);
         // The page about languages is about Chinese: it names the language and lists its terms.
-        if (site.base === "/docs/languages") return;
-        expect(await shownText(page)).not.toMatch(CJK);
+        if (site.base !== "/docs/languages") expect(await shownText(page)).not.toMatch(CJK);
         expect(await page.title()).not.toMatch(CJK);
         expect(await page.locator('meta[name="description"]').getAttribute("content")).not.toMatch(
           CJK,

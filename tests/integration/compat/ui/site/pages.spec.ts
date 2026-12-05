@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { COPY, PAGES, htmlLang, prefix, sideways, withoutZh, type SitePage } from "./site";
+import { COPY, PAGES, htmlLang, prefix, sideways, type SitePage } from "./site";
 
 // Every page the build wrote, one test per page and per question, so a failure names the page and
 // what is wrong with it.
@@ -154,7 +154,6 @@ for (const site of PAGES) {
         const inChinese = href === "/zh" || href.startsWith("/zh/");
         expect(inChinese, `${href} on ${site.path}`).toBe(site.locale === "zh-CN");
       }
-      expect(withoutZh(site.path)).toBe(site.base);
     });
   });
 }

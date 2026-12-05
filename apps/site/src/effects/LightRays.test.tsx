@@ -335,18 +335,23 @@ describe("LightRays", () => {
     expect(uniform("uIntensity")).toEqual([4]);
   });
 
-  it("moves slower for a visitor who asks for less motion, and skips the intro", () => {
+  it("holds still for a visitor who asks for less motion, and skips the intro", () => {
     prefersReduced = true;
     mount();
     tick(16);
     expect(uniform("uIntro")[0]).toBeCloseTo(2.6, 5);
-    const slow = uniform("uTime")[0] ?? 0;
+    expect(uniform("uTime")[0]).toBe(0);
+    // One picture is enough: no further frame is asked for while nothing else changes.
+    const draws = gl.draws;
+    run(200);
+    expect(uniform("uTime")[0]).toBe(0);
+    expect(gl.draws).toBe(draws);
     cleanup();
     gl = makeGl();
     prefersReduced = false;
     mount({ intro: false });
     tick(16);
-    expect(slow).toBeLessThan(uniform("uTime")[0] ?? 0);
+    expect(uniform("uTime")[0] ?? 0).toBeGreaterThan(0);
   });
 
   describe("the pointer", () => {

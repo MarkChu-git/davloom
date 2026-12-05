@@ -227,4 +227,6 @@ test("moves the rays, and shows the page just the same to a visitor who asks for
   expect(Buffer.compare(moving.first, moving.second)).not.toBe(0);
   const calm = await shoot("reduce");
   expect(calm.first.length).toBeGreaterThan(1000);
+  // A visitor who asked for less motion sees the same picture a moment later.
+  expect(Buffer.compare(calm.first, calm.second)).toBe(0);
 });

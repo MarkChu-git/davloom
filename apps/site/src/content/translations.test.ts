@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anchorIn, errorCodesHref, sourceOf, titleOf } from "./docs";
+import { anchorAcross, anchorIn, errorCodesHref, sourceOf, titleOf } from "./docs";
 import {
   DOC_PAGES,
   contentFile,
@@ -122,6 +122,23 @@ describe("links in Chinese", () => {
     expect(resolveLink("apps/site/content/intro.md", href, "zh-CN")).toBe(expected);
     expect(resolveLink("apps/site/content/intro.md", href, "en")).toBe(href);
   });
+
+  it.each(DOC_PAGES.map((page) => [page.file, page] as const))(
+    "carry every heading of %s to the other language and back",
+    (_file, page) => {
+      const english = headingsOf(sourceOf(page, "en"));
+      const chinese = headingsOf(sourceOf(page, "zh-CN"));
+      // A translation keeps the headings in the English order, so each one has a partner.
+      expect(chinese.length).toBe(english.length);
+      for (const [index, heading] of english.entries()) {
+        const there = anchorAcross(page, "en", "zh-CN", heading.id);
+        expect(there).toBe(chinese[index]?.id);
+        expect(anchorAcross(page, "zh-CN", "en", there)).toBe(heading.id);
+        expect(anchorAcross(page, "en", "en", heading.id)).toBe(heading.id);
+      }
+      expect(anchorAcross(page, "en", "zh-CN", "no-such-heading")).toBe("no-such-heading");
+    },
+  );
 
   it("follow a heading that was translated, wherever the link is written", () => {
     const anchorOf = anchorIn("zh-CN");

@@ -80,6 +80,7 @@ test.describe("opening it", () => {
     await page.keyboard.press("Escape");
     await page.keyboard.press("/");
     await expect(input(page)).toBeFocused();
+    await expect(input(page)).toHaveValue("");
   });
 
   for (const locale of LOCALES) {
@@ -195,13 +196,8 @@ test.describe("finding", () => {
     await page.goto("/zh/docs");
     await bar(page, "zh-CN").search.click();
     await input(page).fill("reverse proxy");
-    for (const href of await results(page).evaluateAll((items) =>
-      items.map(
-        (item) => item.closest("a")?.getAttribute("href") ?? item.getAttribute("href") ?? "",
-      ),
-    )) {
-      expect(href === "" || href.startsWith("/zh")).toBe(true);
-    }
+    // The empty answer is the one to wait for: the list before the query had every page in it.
+    await expect(results(page)).toHaveCount(0);
   });
 
   test("says so when nothing matches, and recovers when the words change", async ({ page }) => {
