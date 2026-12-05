@@ -149,5 +149,7 @@ describe("href encoding", () => {
       }
     }
     expect(failures).toEqual([]);
-  });
+    // About 2 million hrefs through the URL parser: 1 s on a quiet machine, several times that
+    // beside the coverage run.
+  }, 60_000);
 });
