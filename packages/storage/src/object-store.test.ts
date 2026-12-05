@@ -1108,6 +1108,52 @@ describe("a write that the store refuses at commit", () => {
     expect(memory.keys()).toEqual([]);
   });
 
+  it("answers unavailable when the properties and the delete that would undo the file both fail", async () => {
+    const memory = createMemoryDriver();
+    const properties: PropertyStore = {
+      ...createMemoryPropertyStore(),
+      removeTree: () => Promise.reject(new Error("properties lost")),
+    };
+    const driver: ObjectStoreDriver = {
+      ...memory,
+      delete: () => Promise.reject(new Error("delete lost")),
+    };
+    const storage = createObjectStoreStorage({ driver, prefix: "", properties });
+    expect(await storage.write(["f"], text("x"), { size: 1 })).toEqual(failed("unavailable"));
+  });
+
+  it("gives the body up when the store cannot be read before the write", async () => {
+    const memory = createMemoryDriver();
+    const driver: ObjectStoreDriver = {
+      ...memory,
+      head: () => Promise.reject(new Error("store lost")),
+      list: () => Promise.reject(new Error("store lost")),
+    };
+    const storage = createObjectStoreStorage({
+      driver,
+      prefix: "",
+      properties: createMemoryPropertyStore(),
+    });
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      cancel: () => {
+        cancelled = true;
+        return Promise.reject(new Error("cancel lost"));
+      },
+    });
+    expect(await storage.write(["f"], body, { size: 1 })).toEqual(failed("unavailable"));
+    expect(cancelled).toBe(true);
+  });
+
+  it("drops every property it kept when it is released, and leaves the objects", async () => {
+    const { storage, properties, driver } = make();
+    await storage.write(["f"], text("x"), { size: 1 });
+    await properties.patch(["f"], [property("p")], []);
+    expect(await storage.release?.()).toEqual({ ok: true, value: null });
+    expect(await properties.get([["f"]])).toEqual({ ok: true, value: { f: [] } });
+    expect(driver.keys()).toEqual(["dav/f"]);
+  });
+
   it("answers precondition-failed when the file changed after the adapter looked, and keeps the rival", async () => {
     const memory = createMemoryDriver();
     const properties = createMemoryPropertyStore();

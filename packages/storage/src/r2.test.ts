@@ -90,6 +90,80 @@ describe("R2 driver on a bucket in memory", () => {
     expect(memory.openUploads()).toBe(0);
   });
 
+  it("reports the failure, not the abort's, when a part fails and the abort fails too", async () => {
+    const memory = createMemoryR2();
+    const create = memory.bucket.createMultipartUpload.bind(memory.bucket);
+    vi.spyOn(memory.bucket, "createMultipartUpload").mockImplementation(async (key, options) => {
+      const upload = await create(key, options);
+      vi.spyOn(upload, "uploadPart").mockRejectedValue(new Error("part lost"));
+      vi.spyOn(upload, "abort").mockRejectedValue(new Error("abort lost"));
+      return upload;
+    });
+    const driver = createR2Driver({ bucket: memory.bucket, partSize: 4 });
+    expect(await driver.put("k", streamOf(bytes(9)), { created: 1 })).toEqual({
+      ok: false,
+      failure: "unavailable",
+    });
+  });
+
+  it("refuses a conditional put whose body cannot be given up cleanly", async () => {
+    const { memory, driver } = watched();
+    held(memory);
+    const body = new ReadableStream<Uint8Array>({
+      pull: (controller) => controller.enqueue(bytes(9)),
+      cancel: () => Promise.reject(new Error("cancel lost")),
+    });
+    expect(await driver.put("k", body, { created: 1, ifNoneMatch: true })).toEqual({
+      ok: false,
+      failure: "exists",
+    });
+  });
+
+  it("refuses at completion even when the upload cannot be aborted", async () => {
+    const memory = createMemoryR2();
+    const driver = createR2Driver({ bucket: memory.bucket, partSize: 4 });
+    const create = memory.bucket.createMultipartUpload.bind(memory.bucket);
+    vi.spyOn(memory.bucket, "createMultipartUpload").mockImplementation(async (key, o) => {
+      const upload = await create(key, o);
+      const uploadPart = upload.uploadPart.bind(upload);
+      vi.spyOn(upload, "uploadPart").mockImplementation(async (number, value) => {
+        const part = await uploadPart(number, value);
+        if (number === 3) await memory.bucket.put("k", "rival");
+        return part;
+      });
+      vi.spyOn(upload, "abort").mockRejectedValue(new Error("abort lost"));
+      return upload;
+    });
+    expect(await driver.put("k", streamOf(bytes(9)), { created: 1, ifNoneMatch: true })).toEqual({
+      ok: false,
+      failure: "exists",
+    });
+    expect(memory.objects.get("k")?.bytes).toEqual(new TextEncoder().encode("rival"));
+  });
+
+  it("reports a copy whose source cannot be read to the end", async () => {
+    const memory = createMemoryR2();
+    memory.objects.set("a", {
+      bytes: bytes(4),
+      etag: "e",
+      uploaded: new Date(),
+      httpMetadata: undefined,
+      customMetadata: undefined,
+    });
+    const get = memory.bucket.get.bind(memory.bucket);
+    vi.spyOn(memory.bucket, "get").mockImplementation(async (key) => {
+      const object = await get(key);
+      if (!object || !("body" in object)) return object;
+      return Object.assign(Object.create(object), {
+        body: new ReadableStream<Uint8Array>({
+          start: (controller) => controller.error(new Error("source lost")),
+        }),
+      });
+    });
+    const driver = createR2Driver({ bucket: memory.bucket });
+    expect(await driver.copy("a", "b")).toEqual({ ok: false, failure: "unavailable" });
+  });
+
   it("writes a create-only body of unknown length onto a new key", async () => {
     const memory = createMemoryR2();
     const driver = createR2Driver({ bucket: memory.bucket });
