@@ -89,3 +89,48 @@ describe("scopeStorage", () => {
     expect((await storage.stat(["music"])).ok).toBe(true);
   });
 });
+
+// formal/fstar/auth-scope/Scope.fst and Keys.fst, run over every path of three names or fewer from
+// an alphabet that holds names which prefix each other and sort next to "/".
+describe("relationOf against the text of the paths", () => {
+  const alphabet = ["a", "ab", "a b", "a-b", "a.b", "a0", "A"];
+  const paths: string[][] = [[]];
+  for (let index = 0; index < paths.length; index += 1) {
+    const path = paths[index] ?? [];
+    if (path.length < 3) for (const name of alphabet) paths.push([...path, name]);
+  }
+  // The oracle reads a path as its text: the root's key ends the path's key or is followed by "/".
+  const key = (path: string[]) => path.join("/");
+  const textInside = (path: string[], root: string[]) =>
+    root.length === 0 || key(path) === key(root) || key(path).startsWith(`${key(root)}/`);
+  const scopes: string[][][] = [
+    [["a"]],
+    [["a", "ab"]],
+    [["a b", "a-b"], ["A"]],
+    [["ab"], ["a", "a0", "a.b"]],
+  ];
+
+  it.each(scopes)("scope %j agrees with the text oracle on every path", (...scope) => {
+    for (const path of paths) {
+      const inside = scope.some((root) => textInside(path, root));
+      const above = scope.some((root) => textInside(root, path));
+      expect(relationOf(path, scope), key(path)).toBe(
+        inside ? "inside" : above ? "above" : "outside",
+      );
+    }
+  });
+
+  it.each(scopes)(
+    "scope %j: children of outside folders are outside, of inside folders inside",
+    (...scope) => {
+      for (const path of paths.filter((p) => p.length < 3)) {
+        const relation = relationOf(path, scope);
+        for (const name of alphabet) {
+          const child = relationOf([...path, name], scope);
+          if (relation === "outside") expect(child).toBe("outside");
+          if (relation === "inside") expect(child).toBe("inside");
+        }
+      }
+    },
+  );
+});

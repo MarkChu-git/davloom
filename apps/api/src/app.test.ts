@@ -574,6 +574,24 @@ describe("the management API", () => {
     expect((await w.api(`/api/keys/${id}`, "DELETE")).status).toBe(404);
   });
 
+  // The API documents 1 to 3650 days; Better Auth's own cap is 365 unless the plugin raises it.
+  it.each([
+    [1, 201],
+    [365, 201],
+    [366, 201],
+    [3650, 201],
+    [3651, 400],
+  ])("creates a key that expires in %i days with status %i", async (expiresInDays, status) => {
+    const w = world();
+    await w.setup();
+    const response = await w.api("/api/keys", "POST", {
+      name: "long",
+      access: "read-only",
+      expiresInDays,
+    });
+    expect(response.status).toBe(status);
+  });
+
   it("creates backends and mounts, renames, moves and removes them", async () => {
     const w = world();
     await w.setup();
