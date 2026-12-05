@@ -182,15 +182,15 @@ describe("registerOwner", () => {
   });
 });
 
-describe("registerOwner when the credential cannot be written", () => {
-  // Every insert into `account` aborts, as a transient D1 error would, after the user row is in.
-  const failCredentials = () =>
-    db.run(
-      sql`CREATE TRIGGER account_fault BEFORE INSERT ON account
-          BEGIN SELECT RAISE(ABORT, 'simulated D1 error'); END`,
-    );
-  const recover = () => db.run(sql`DROP TRIGGER account_fault`);
+// Every insert into `account` aborts, as a transient D1 error would, after the user row is in.
+const failCredentials = () =>
+  db.run(
+    sql`CREATE TRIGGER account_fault BEFORE INSERT ON account
+        BEGIN SELECT RAISE(ABORT, 'simulated D1 error'); END`,
+  );
+const recover = () => db.run(sql`DROP TRIGGER account_fault`);
 
+describe("registerOwner when the credential cannot be written", () => {
   it("leaves no user behind, so the retry creates the owner who signs in", async () => {
     failCredentials();
 

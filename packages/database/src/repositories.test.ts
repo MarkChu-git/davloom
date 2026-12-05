@@ -72,18 +72,18 @@ const insertUser = (id: string) =>
     .insert(schema.user)
     .values({ id, name: id, email: `${id}@davloom.test`, createdAt: T0, updatedAt: T0 });
 
-describe("users", () => {
-  const insertAccount = (userId: string) =>
-    db.insert(schema.account).values({
-      id: `a-${userId}`,
-      accountId: userId,
-      providerId: "credential",
-      userId,
-      password: "hash",
-      createdAt: T0,
-      updatedAt: T0,
-    });
+const insertAccount = (userId: string) =>
+  db.insert(schema.account).values({
+    id: `a-${userId}`,
+    accountId: userId,
+    providerId: "credential",
+    userId,
+    password: "hash",
+    createdAt: T0,
+    updatedAt: T0,
+  });
 
+describe("users", () => {
   it("counts the users who can sign in, not one left without an account", async () => {
     expect(await repositories.users.count()).toBe(0);
 
