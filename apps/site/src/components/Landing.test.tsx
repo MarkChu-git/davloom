@@ -60,6 +60,7 @@ describe("the pictures of the Dashboard", () => {
     const pictures = [...container.querySelectorAll("picture img")];
     expect(pictures.length).toBeGreaterThanOrEqual(3);
     expect(pictures[0]?.getAttribute("fetchpriority")).toBe("high");
+    expect(pictures[0]?.getAttribute("decoding")).toBe("sync");
     expect(pictures[0]?.getAttribute("loading")).toBeNull();
     for (const image of pictures.slice(1)) {
       expect(image.getAttribute("loading")).toBe("lazy");

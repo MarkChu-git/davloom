@@ -236,11 +236,21 @@ test("moves the light, and for a visitor who asks for less motion moves it more 
     await context.close();
     return { first, second };
   };
-  const moving = await shoot("no-preference");
+  // A frame can be replaced while the page is still settling, and a person would just look again.
+  const steady = async (mode: "reduce" | "no-preference") => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await shoot(mode);
+      } catch (error) {
+        if (attempt >= 3 || !/detached|closed/.test(String(error))) throw error;
+      }
+    }
+  };
+  const moving = await steady("no-preference");
   test.skip(moving === undefined, "this browser has no WebGL2");
   if (moving === undefined) return;
   expect(Buffer.compare(moving.first, moving.second)).not.toBe(0);
-  const calm = await shoot("reduce");
+  const calm = await steady("reduce");
   if (calm === undefined) return;
   expect(calm.first.length).toBeGreaterThan(1000);
   // A visitor who asked for less motion sees the light drift too, only more slowly: it never stops.
