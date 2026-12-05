@@ -55,8 +55,9 @@ const parseMetadata = (value: string | null): unknown => {
   if (value === null) return null;
   try {
     const parsed: unknown = JSON.parse(value);
-    // Better Auth has stored metadata stringified twice in older releases.
-    return typeof parsed === "string" ? JSON.parse(parsed) : parsed;
+    // Metadata is a JSON object. A JSON string, such as one stringified twice, cannot be read as
+    // one, so it comes back as the text it is and the key is refused.
+    return typeof parsed === "string" ? value : parsed;
   } catch {
     return value;
   }
