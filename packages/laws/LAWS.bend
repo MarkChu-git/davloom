@@ -976,6 +976,8 @@ def server_fault(f: S.Failure) -> Bool:
       False{}
     case S.FTooMany{}:
       False{}
+    case S.FPreconditionFailed{}:
+      False{}
 
 # Every failure answers an error status: never a success or a redirect, which a client would take
 # as done (RFC 9110 §15).
@@ -1036,6 +1038,9 @@ def spec_status(f: S.Failure) -> Nat:
     # PRD §5: refused in one request; nothing changed.
     case S.FTooMany{}:
       403n
+    # RFC 9110 §13.1.1: the If-Match precondition is false.
+    case S.FPreconditionFailed{}:
+      412n
 
 law failure_status_exact:
   for f: S.Failure
@@ -1732,6 +1737,8 @@ def spec_transfer_status(f: S.Failure) -> Nat:
       502n
     case S.FTooMany{}:
       403n
+    case S.FPreconditionFailed{}:
+      412n
 
 # COPY and MOVE refuse an existing destination, which Overwrite: F does not allow, with 412, and
 # the root or a copy into itself with 403; every other failure answers as it does for any method.

@@ -260,31 +260,40 @@ export const createS3Driver = ({
         }),
       ),
 
-    put: (key, body, { length, contentType, created, ifNoneMatch }) =>
-      call(async () => {
+    put: async (key, body, { length, contentType, created, ifNoneMatch, ifMatch }) => {
+      const result = await call(async () => {
         const params = {
           Bucket: bucket,
           Key: key,
           ContentType: contentType ?? undefined,
           Metadata: { [CREATED_METADATA]: String(created) },
           ...(ifNoneMatch ? { IfNoneMatch: "*" } : {}),
+          // S3 decides both conditions as it commits, also for the completion of a multipart upload.
+          ...(ifMatch === undefined ? {} : { IfMatch: `"${ifMatch}"` }),
         };
         if (length !== undefined || body === null) {
           // A known length streams the body in one request.
-          const stored = await client.send(
+          const sent = await client.send(
             new PutObjectCommand({
               ...params,
               Body: body ?? new Uint8Array(),
               ContentLength: length ?? 0,
             }),
           );
-          return { etag: unquote(stored.ETag) };
+          return { etag: unquote(sent.ETag) };
         }
         // An unknown length goes up in parts, which S3 assembles only when every part arrived.
         const upload = new Upload({ client, params: { ...params, Body: body }, partSize });
-        const stored = await upload.done();
-        return { etag: unquote("ETag" in stored ? stored.ETag : undefined) };
-      }),
+        const done = await upload.done();
+        return { etag: unquote("ETag" in done ? done.ETag : undefined) };
+      });
+      // A store answers an If-Match that fails with 412, or with 404 for a key that holds nothing.
+      return ifMatch !== undefined &&
+        !result.ok &&
+        (result.failure === "exists" || result.failure === "not-found")
+        ? fail("precondition-failed")
+        : result;
+    },
 
     list: (prefix, { recursive, cursor, limit }) =>
       call(async () => {

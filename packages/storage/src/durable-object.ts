@@ -466,6 +466,8 @@ export class StorageObject extends DurableObject {
         return fail<{ entry: Entry; created: boolean }>("exists");
       if (outcome.kind !== "proceed")
         return fail<{ entry: Entry; created: boolean }>(failureOf(outcome.kind));
+      if (options.ifMatch !== undefined && (!target.row || etagOf(target.row) !== options.ifMatch))
+        return fail<{ entry: Entry; created: boolean }>("precondition-failed");
       const time = Date.now();
       const contentType = options.contentType ?? null;
       if (target.row) {

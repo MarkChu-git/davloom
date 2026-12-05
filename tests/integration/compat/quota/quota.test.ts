@@ -263,9 +263,9 @@ const ROWS: readonly Row[] = [
       }),
     status: 201,
     budget: budget({
-      d1Queries: 5,
-      d1Calls: 5,
-      d1RowsRead: 17,
+      d1Queries: 4,
+      d1Calls: 4,
+      d1RowsRead: 16,
       objectCalls: 2,
       objectRowsRead: 9,
       objectRowsWritten: 4,
@@ -285,9 +285,9 @@ const ROWS: readonly Row[] = [
       }),
     status: 201,
     budget: budget({
-      d1Queries: 5,
-      d1Calls: 5,
-      d1RowsRead: 17,
+      d1Queries: 4,
+      d1Calls: 4,
+      d1RowsRead: 16,
       objectCalls: 2,
       objectRowsRead: 9,
       objectRowsWritten: 4,
@@ -299,9 +299,9 @@ const ROWS: readonly Row[] = [
     request: ({ davloom, base }) => davloom.dav(`${base}/a.txt`, { method: "DELETE" }),
     status: 204,
     budget: budget({
-      d1Queries: 3,
-      d1Calls: 3,
-      d1RowsRead: 9,
+      d1Queries: 2,
+      d1Calls: 2,
+      d1RowsRead: 8,
       objectCalls: 2,
       objectRowsRead: 15,
       objectRowsWritten: 4,
@@ -351,9 +351,10 @@ const ROWS: readonly Row[] = [
       }),
     status: 204,
     budget: budget({
-      d1Queries: 2,
-      d1Calls: 2,
-      d1RowsRead: 10,
+      d1RowsWritten: 4,
+      d1Queries: 4,
+      d1Calls: 4,
+      d1RowsRead: 31,
       objectCalls: 3,
       objectRowsRead: 20,
       objectRowsWritten: 9,
@@ -610,7 +611,7 @@ describe("costs that stay flat as a collection grows", () => {
     expect(status).toBe(201);
     expectWithinFree(usage);
     // A move renames one row, however large the collection.
-    expect(usage).toMatchObject({ d1Queries: 5, objectCalls: 2, objectRowsWritten: 4 });
+    expect(usage).toMatchObject({ d1Queries: 4, objectCalls: 2, objectRowsWritten: 4 });
   });
 
   // Before 2026-11-24 the usage counted every entry row of the backend on each Dashboard visit.

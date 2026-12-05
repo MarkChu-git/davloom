@@ -101,6 +101,14 @@ and document "locks are checked at request start". RFC 9110 s13.2 says precondit
 evaluated just before the action; RFC 4918 does not require lock checks to be atomic with the write.
 Severity: moderate for large uploads, tiny for small requests.
 
+**Fixed where a lock exists; narrowed where none does.** A request that a lock covers (and whose
+token it submits) holds `LockStore.guard` until it ends, upload included: a further lock over its
+paths, a shared one beside the one it holds included, answers 423 meanwhile. A request that no
+lock covers writes no guard (D1's Free plan counts every row written), so a first lock granted
+between its read of the locks and its write is not stopped. Tests:
+`packages/webdav/src/lock-races.test.ts` (F1 and "writes no lock rows"), `lockStoreContract` for
+the memory and SQL stores.
+
 ### F2. REAL BUG (race): `If-None-Match: *` and `If-Match` on PUT are check-then-write
 
 Properties `IfNoneMatchPutHolds`, `IfMatchPutHolds`. Configs `race_if_none_match.cfg` (about 10 steps),
@@ -134,6 +142,10 @@ has the same shape for its source (`:622`). Window: one D1 round trip. Fix: `rem
 only remove locks granted before the storage call (`fix_lost_lock.cfg` passes with a token
 snapshot; in SQL, a `created_at` column compared with a timestamp taken before the storage call).
 
+**Fixed.** DELETE and MOVE remove the tokens of the locks they saw (`LockStore.removeMany`), not
+the whole tree, so a lock granted meanwhile survives. Tests: F3 in
+`lock-races.test.ts`, with a store that guards nothing.
+
 ### F4. REAL BUG (minor): MOVE or COPY over an existing destination leaves the locks under the replaced destination
 
 Property `NoOrphanLock` (every unexpired lock is rooted at a resource that exists). Config
@@ -150,6 +162,9 @@ Property `NoOrphanLock` (every unexpired lock is rooted at a resource that exist
 RFC 4918 treats Overwrite: T as a DELETE of the destination first (s9.8.5, s9.9.3 as I recall them;
 the RFC text was not reachable offline), and a DELETE removes the locks of what it deletes. Fix: for
 `overwrite` that replaced something (`result.value.replaced`), also `removeTree(to)`.
+
+**Fixed.** A MOVE or COPY that replaced the destination removes the seen locks under it. Tests:
+F4 in `lock-races.test.ts`.
 
 ### F5. REAL BUG (design gap, needs a failed MOVE first): the resume path of a collection MOVE overwrites edits and resurrects deletions at the destination
 

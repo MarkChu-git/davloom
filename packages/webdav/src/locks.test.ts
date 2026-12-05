@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { covers, createMemoryLockStore, parseIfHeader, type Lock, type LockScope } from "./locks";
 import { BASE, ORIGIN, setup } from "./test/harness";
+import { lockStoreContract } from "./testing/lock-store-contract";
 
 const lockBody = (scope: "exclusive" | "shared" = "exclusive", owner = "<D:href>me</D:href>") =>
   `<?xml version="1.0"?><D:lockinfo xmlns:D="DAV:"><D:lockscope><D:${scope}/></D:lockscope>` +
@@ -154,6 +155,9 @@ describe("LOCK and UNLOCK", () => {
   });
 });
 
+const etagCondition = (value: string, not = false) => ({ not, kind: "etag", value });
+const tokenCondition = (value: string, not = false) => ({ not, kind: "token", value });
+
 describe("If header", () => {
   it.each([
     [
@@ -195,6 +199,42 @@ describe("If header", () => {
         },
       ],
     ],
+    // A list ends at the `)` that closes it, not at one inside an entity tag or a token.
+    ['(["a)b"])', [{ resource: null, conditions: [etagCondition('"a)b"')] }]],
+    ['(["a]b"])', [{ resource: null, conditions: [etagCondition('"a]b"')] }]],
+    ['([W/"a)b]"])', [{ resource: null, conditions: [etagCondition('W/"a)b]"')] }]],
+    [
+      '(["(("] ["))"])',
+      [{ resource: null, conditions: [etagCondition('"(("'), etagCondition('"))"')] }],
+    ],
+    [
+      '(Not ["a)b"] <urn:x>)',
+      [{ resource: null, conditions: [etagCondition('"a)b"', true), tokenCondition("urn:x")] }],
+    ],
+    [
+      '(["a)b"]) (<urn:c>)',
+      [
+        { resource: null, conditions: [etagCondition('"a)b"')] },
+        { resource: null, conditions: [tokenCondition("urn:c")] },
+      ],
+    ],
+    ["(<urn:x:(a)>)", [{ resource: null, conditions: [tokenCondition("urn:x:(a)")] }]],
+    [
+      "(<urn:x:]>) (<urn:y:)>)",
+      [
+        { resource: null, conditions: [tokenCondition("urn:x:]")] },
+        { resource: null, conditions: [tokenCondition("urn:y:)")] },
+      ],
+    ],
+    [
+      '<http://x/a(b)> (["a)b"])',
+      [{ resource: "http://x/a(b)", conditions: [etagCondition('"a)b"')] }],
+    ],
+    [
+      '(["a>b"] <urn:x>)',
+      [{ resource: null, conditions: [etagCondition('"a>b"'), tokenCondition("urn:x")] }],
+    ],
+    ['([ "a)b" ])', [{ resource: null, conditions: [etagCondition('"a)b"')] }]],
   ])("parses %s", (header, expected) => {
     expect(parseIfHeader(header)).toEqual(expected);
   });
@@ -212,6 +252,12 @@ describe("If header", () => {
     "<http://x/a> <http://x/b> (<urn:c>)",
     "(<a>) <http://x> (<b>)",
     "<http://x>",
+    '(["a)b])',
+    '(["a)b" x])',
+    '(["a"',
+    '(["a"] ["b)',
+    "(<urn:x:(a>",
+    '(["a"]]',
   ])("refuses %j", (header) => {
     expect(parseIfHeader(header)).toBeNull();
   });
@@ -324,19 +370,13 @@ describe("createMemoryLockStore", () => {
     expect(await store.refresh("none", 60, 1000, 0)).toBeNull();
   });
 
-  it("removes one lock by token, and a tree by path", async () => {
+  it("removes one lock by token", async () => {
     const store = createMemoryLockStore();
-    for (const [token, root] of [
-      ["d", ["d"]],
-      ["df", ["d", "f"]],
-      ["e", ["e"]],
-      ["dx", ["dx"]],
-    ] as const) {
-      await store.create(held(token, [...root], { depth: "0" }), 0);
-    }
+    await store.create(held("e", ["e"], { depth: "0" }), 0);
     expect(await store.remove("e")).toBe(true);
     expect(await store.remove("e")).toBe(false);
-    await store.removeTree(["d"]);
-    expect(await tokensCovering(store, [], 0)).toEqual(["dx"]);
+    expect(await tokensCovering(store, [], 0)).toEqual([]);
   });
 });
+
+lockStoreContract("memory", { make: () => createMemoryLockStore() });

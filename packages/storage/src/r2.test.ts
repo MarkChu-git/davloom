@@ -18,6 +18,20 @@ r2Suite("Bun", createMemoryR2().bucket, 60);
 const bytes = (length: number) => Uint8Array.from({ length }, (_, i) => (i * 13) % 256);
 const streamOf = (data: Uint8Array<ArrayBuffer>) => new Blob([data]).stream();
 
+const held = (memory: ReturnType<typeof createMemoryR2>, etag = "held") =>
+  memory.objects.set("k", {
+    bytes: bytes(1),
+    etag,
+    uploaded: new Date(),
+    httpMetadata: undefined,
+    customMetadata: undefined,
+  });
+const watched = () => {
+  const memory = createMemoryR2();
+  const create = vi.spyOn(memory.bucket, "createMultipartUpload");
+  return { memory, create, driver: createR2Driver({ bucket: memory.bucket, partSize: 4 }) };
+};
+
 describe("R2 driver on a bucket in memory", () => {
   it("parts of 8 MiB are the default, above R2's 5 MiB minimum", () => {
     expect(R2_PART_BYTES).toBe(8 * 1024 * 1024);
@@ -76,6 +90,80 @@ describe("R2 driver on a bucket in memory", () => {
     expect(memory.openUploads()).toBe(0);
   });
 
+  it("reports the failure, not the abort's, when a part fails and the abort fails too", async () => {
+    const memory = createMemoryR2();
+    const create = memory.bucket.createMultipartUpload.bind(memory.bucket);
+    vi.spyOn(memory.bucket, "createMultipartUpload").mockImplementation(async (key, options) => {
+      const upload = await create(key, options);
+      vi.spyOn(upload, "uploadPart").mockRejectedValue(new Error("part lost"));
+      vi.spyOn(upload, "abort").mockRejectedValue(new Error("abort lost"));
+      return upload;
+    });
+    const driver = createR2Driver({ bucket: memory.bucket, partSize: 4 });
+    expect(await driver.put("k", streamOf(bytes(9)), { created: 1 })).toEqual({
+      ok: false,
+      failure: "unavailable",
+    });
+  });
+
+  it("refuses a conditional put whose body cannot be given up cleanly", async () => {
+    const { memory, driver } = watched();
+    held(memory);
+    const body = new ReadableStream<Uint8Array>({
+      pull: (controller) => controller.enqueue(bytes(9)),
+      cancel: () => Promise.reject(new Error("cancel lost")),
+    });
+    expect(await driver.put("k", body, { created: 1, ifNoneMatch: true })).toEqual({
+      ok: false,
+      failure: "exists",
+    });
+  });
+
+  it("refuses at completion even when the upload cannot be aborted", async () => {
+    const memory = createMemoryR2();
+    const driver = createR2Driver({ bucket: memory.bucket, partSize: 4 });
+    const create = memory.bucket.createMultipartUpload.bind(memory.bucket);
+    vi.spyOn(memory.bucket, "createMultipartUpload").mockImplementation(async (key, o) => {
+      const upload = await create(key, o);
+      const uploadPart = upload.uploadPart.bind(upload);
+      vi.spyOn(upload, "uploadPart").mockImplementation(async (number, value) => {
+        const part = await uploadPart(number, value);
+        if (number === 3) await memory.bucket.put("k", "rival");
+        return part;
+      });
+      vi.spyOn(upload, "abort").mockRejectedValue(new Error("abort lost"));
+      return upload;
+    });
+    expect(await driver.put("k", streamOf(bytes(9)), { created: 1, ifNoneMatch: true })).toEqual({
+      ok: false,
+      failure: "exists",
+    });
+    expect(memory.objects.get("k")?.bytes).toEqual(new TextEncoder().encode("rival"));
+  });
+
+  it("reports a copy whose source cannot be read to the end", async () => {
+    const memory = createMemoryR2();
+    memory.objects.set("a", {
+      bytes: bytes(4),
+      etag: "e",
+      uploaded: new Date(),
+      httpMetadata: undefined,
+      customMetadata: undefined,
+    });
+    const get = memory.bucket.get.bind(memory.bucket);
+    vi.spyOn(memory.bucket, "get").mockImplementation(async (key) => {
+      const object = await get(key);
+      if (!object || !("body" in object)) return object;
+      return Object.assign(Object.create(object), {
+        body: new ReadableStream<Uint8Array>({
+          start: (controller) => controller.error(new Error("source lost")),
+        }),
+      });
+    });
+    const driver = createR2Driver({ bucket: memory.bucket });
+    expect(await driver.copy("a", "b")).toEqual({ ok: false, failure: "unavailable" });
+  });
+
   it("writes a create-only body of unknown length onto a new key", async () => {
     const memory = createMemoryR2();
     const driver = createR2Driver({ bucket: memory.bucket });
@@ -83,6 +171,102 @@ describe("R2 driver on a bucket in memory", () => {
       (await driver.put("new", streamOf(bytes(3)), { created: 1, ifNoneMatch: true })).ok,
     ).toBe(true);
     expect(memory.objects.get("new")?.bytes).toEqual(bytes(3));
+  });
+
+  // R2's binding cannot complete a multipart upload conditionally (the S3 API can), so a body of
+  // unknown length that needs more than one part is checked against the key before the first part,
+  // and again just before the upload completes. A body of at most one part is one conditional put,
+  // which the store decides atomically. The remaining window is the time between the second check
+  // and the completion, one round trip, for bodies of unknown length over one part.
+  describe("a conditional put of unknown length", () => {
+    const refusals = [
+      ["create-only", { ifNoneMatch: true }, "exists"],
+      ["If-Match", { ifMatch: "other" }, "precondition-failed"],
+    ] as const;
+
+    it.each(refusals)(
+      "%s: a body of at most one part is one put that the store decides, with no upload",
+      async (_, options, failure) => {
+        const { memory, create, driver } = watched();
+        held(memory);
+        expect(await driver.put("k", streamOf(bytes(4)), { created: 1, ...options })).toEqual({
+          ok: false,
+          failure,
+        });
+        expect(create).not.toHaveBeenCalled();
+        expect(memory.objects.get("k")?.bytes).toEqual(bytes(1));
+      },
+    );
+
+    it("If-Match: a body of at most one part replaces the object it expects, in one put", async () => {
+      const { memory, create, driver } = watched();
+      held(memory);
+      expect((await driver.put("k", streamOf(bytes(4)), { created: 1, ifMatch: "held" })).ok).toBe(
+        true,
+      );
+      expect(create).not.toHaveBeenCalled();
+      expect(memory.objects.get("k")?.bytes).toEqual(bytes(4));
+    });
+
+    it("an empty body is one put too", async () => {
+      const { memory, create, driver } = watched();
+      expect(
+        (await driver.put("k", streamOf(bytes(0)), { created: 1, ifNoneMatch: true })).ok,
+      ).toBe(true);
+      expect(create).not.toHaveBeenCalled();
+      expect(memory.objects.get("k")?.bytes).toEqual(bytes(0));
+    });
+
+    it.each(refusals)(
+      "%s: a key that does not qualify when a long upload starts is refused before any part goes up",
+      async (_, options, failure) => {
+        const { memory, create, driver } = watched();
+        held(memory);
+        expect(await driver.put("k", streamOf(bytes(9)), { created: 1, ...options })).toEqual({
+          ok: false,
+          failure,
+        });
+        expect(create).not.toHaveBeenCalled();
+        expect(memory.openUploads()).toBe(0);
+      },
+    );
+
+    it.each([
+      ["create-only", { ifNoneMatch: true }, "exists", false],
+      ["If-Match", { ifMatch: "held" }, "precondition-failed", true],
+    ] as const)(
+      "%s: a key that another client takes while the parts go up is checked again before the upload completes, and left alone",
+      async (_, options, failure, seeded) => {
+        const memory = createMemoryR2();
+        const driver = createR2Driver({ bucket: memory.bucket, partSize: 4 });
+        if (seeded) held(memory);
+        const create = memory.bucket.createMultipartUpload.bind(memory.bucket);
+        vi.spyOn(memory.bucket, "createMultipartUpload").mockImplementation(async (key, o) => {
+          const upload = await create(key, o);
+          const uploadPart = upload.uploadPart.bind(upload);
+          vi.spyOn(upload, "uploadPart").mockImplementation(async (number, value) => {
+            const part = await uploadPart(number, value);
+            // Another client's put lands while the parts go up.
+            if (number === 3) await memory.bucket.put("k", "rival");
+            return part;
+          });
+          return upload;
+        });
+        expect(await driver.put("k", streamOf(bytes(9)), { created: 1, ...options })).toEqual({
+          ok: false,
+          failure,
+        });
+        expect(memory.objects.get("k")?.bytes).toEqual(new TextEncoder().encode("rival"));
+        expect(memory.openUploads()).toBe(0);
+      },
+    );
+
+    it("an unconditional body of unknown length still goes up in parts", async () => {
+      const { memory, create, driver } = watched();
+      expect((await driver.put("k", streamOf(bytes(9)), { created: 1 })).ok).toBe(true);
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(memory.objects.get("k")?.bytes).toEqual(bytes(9));
+    });
   });
 
   it("keeps the content type and the creation time, and reads them back", async () => {

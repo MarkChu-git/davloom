@@ -26,6 +26,20 @@ const TYPES: Record<string, string> = {
   mov: "video/quicktime",
 };
 
+/**
+ * Whether a browser would run what a file holds if it showed the file on this origin: HTML, SVG and
+ * every XML type, which can all carry script. Such a file is served as a download.
+ */
+export const runsInBrowser = (contentType: string): boolean => {
+  const essence = (contentType.split(";")[0] ?? "").trim().toLowerCase();
+  return (
+    essence === "text/html" ||
+    essence === "text/xml" ||
+    essence === "application/xml" ||
+    essence.endsWith("+xml")
+  );
+};
+
 export const contentTypeFor = (name: string, stored: string | null): string => {
   if (stored) return stored;
   const dot = name.lastIndexOf(".");

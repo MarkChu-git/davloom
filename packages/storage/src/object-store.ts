@@ -110,6 +110,11 @@ export interface PutOptions {
   readonly created: number;
   /** Store only if no object has the key: fail with `exists` otherwise (S3's If-None-Match: *). */
   readonly ifNoneMatch?: boolean | undefined;
+  /**
+   * Store only if the object at the key has this ETag (S3's If-Match): fail with
+   * `precondition-failed` otherwise, a missing object included.
+   */
+  readonly ifMatch?: string | undefined;
 }
 
 /**
@@ -969,6 +974,11 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
           await cancel();
           return fail("exists");
         }
+        // The store decides this again when it commits; this refuses a stale ETag before the upload.
+        if (writeOptions.ifMatch !== undefined && target.file?.etag !== writeOptions.ifMatch) {
+          await cancel();
+          return fail("precondition-failed");
+        }
         const { size } = writeOptions;
         if (size !== undefined && size > maxFileSize) {
           await cancel();
@@ -976,18 +986,27 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
         }
         const counted = countBytes(body, size, maxFileSize);
         try {
-          // A new file takes no properties that an entry of its name left behind.
-          if (!outcome.replaces) must(await properties.removeTree(path));
           const key = fileKey(prefix, path);
           const put = await driver.put(key, counted.stream, {
             length: size,
             contentType: writeOptions.contentType,
             created: target.file?.created ?? target.file?.modified ?? now(),
             ifNoneMatch: writeOptions.ifAbsent,
+            ifMatch: writeOptions.ifMatch,
           });
           if (counted.state.tooLarge) return fail("too-large");
           if (counted.state.failed) return fail("size-mismatch");
           const { etag } = must(put);
+          // A new file takes no properties that an entry of its name left behind. They go once the
+          // store has accepted the file, so a write it refuses leaves the properties of whatever
+          // won the key; if they cannot go, the new file goes with them rather than stay with them.
+          if (!outcome.replaces) {
+            const dropped = await properties.removeTree(path).catch(() => fail("unavailable"));
+            if (!dropped.ok) {
+              await driver.delete([key]).catch(() => undefined);
+              return fail(dropped.failure);
+            }
+          }
           const stored = must(await driver.head(key));
           const entry = fileEntry(
             path,

@@ -23,6 +23,21 @@ export interface Lock {
   readonly expires: number;
 }
 
+/** How long a write guard holds, in milliseconds: a guard that a crashed request left expires. */
+export const GUARD_MS = 5 * 60 * 1000;
+
+/** A path a write is about to change, and whether the locks under it matter too. */
+export interface LockCheck {
+  readonly path: Path;
+  readonly descendants: boolean;
+}
+
+/** What a write holds over the paths it checked, from its check of the locks to its end. */
+export interface WriteGuard {
+  /** Drops the guard; the paths are open to new locks again. */
+  release(): Promise<void>;
+}
+
 /** Where locks live. Paths are paths of the WebDAV namespace, mounts included. */
 export interface LockStore {
   /**
@@ -34,15 +49,28 @@ export interface LockStore {
     options: { readonly descendants: boolean; readonly now: number },
   ): Promise<Lock[]>;
   /**
-   * Stores a lock unless an unexpired lock conflicts with it, atomically, so two requests never
-   * both get conflicting locks. Returns whether the lock was stored.
+   * Stores a lock unless an unexpired lock or write guard conflicts with it, atomically, so two
+   * requests never both get conflicting locks. Returns whether the lock was stored.
    */
   create(lock: Lock, now: number): Promise<boolean>;
   /** Extends an unexpired lock; null when no such lock exists. */
   refresh(token: string, timeout: number, expires: number, now: number): Promise<Lock | null>;
   remove(token: string): Promise<boolean>;
-  /** Removes every lock rooted at the path or under it. */
-  removeTree(path: Path): Promise<void>;
+  /** Removes the locks with these tokens. */
+  removeMany(tokens: readonly string[]): Promise<void>;
+  /**
+   * Guards what a write is about to change: in one step, fails when an unexpired lock covers one
+   * of the checks and its token is not in `submitted`, and otherwise keeps `create` from storing a
+   * lock that would cover them until the guard is released or runs out (GUARD_MS). The check of
+   * the locks and the write are two systems, so the write is atomic with the check only through
+   * this: a lock granted between them is refused, never written under. Guards never show as locks
+   * and never refuse one another. Null when a lock blocks.
+   */
+  guard(
+    checks: readonly LockCheck[],
+    submitted: ReadonlySet<string>,
+    now: number,
+  ): Promise<WriteGuard | null>;
 }
 
 /** Where `root` lies, seen from `path`. */
@@ -68,12 +96,15 @@ export const refuses = (held: Lock, wanted: Lock) =>
 
 export const createMemoryLockStore = (): LockStore => {
   const locks = new Map<string, Lock>();
+  const guards = new Map<string, Lock[]>();
   const live = (now: number) => [...locks.values()].filter((lock) => lock.expires > now);
+  const liveGuards = (now: number) =>
+    [...guards.values()].flat().filter((guard) => guard.expires > now);
   return {
     covering: (path, { descendants, now }) =>
       Promise.resolve(live(now).filter((lock) => covers(lock, path, descendants))),
     create: (lock, now) => {
-      const blocked = live(now).some((held) => refuses(held, lock));
+      const blocked = [...live(now), ...liveGuards(now)].some((held) => refuses(held, lock));
       if (!blocked) locks.set(lock.token, lock);
       return Promise.resolve(!blocked);
     },
@@ -85,9 +116,36 @@ export const createMemoryLockStore = (): LockStore => {
       return Promise.resolve(refreshed);
     },
     remove: (token) => Promise.resolve(locks.delete(token)),
-    removeTree: (path) => {
-      for (const [token, lock] of locks) if (isWithin(lock.root, path)) locks.delete(token);
+    removeMany: (tokens) => {
+      for (const token of tokens) locks.delete(token);
       return Promise.resolve();
+    },
+    guard: (checks, submitted, now) => {
+      const blocked = live(now).some(
+        (lock) =>
+          !submitted.has(lock.token) &&
+          checks.some(({ path, descendants }) => covers(lock, path, descendants)),
+      );
+      if (blocked) return Promise.resolve(null);
+      const id = `guard:${crypto.randomUUID()}`;
+      guards.set(
+        id,
+        checks.map(({ path, descendants }) => ({
+          token: id,
+          root: path,
+          depth: descendants ? "infinity" : "0",
+          scope: "exclusive",
+          owner: "",
+          timeout: GUARD_MS / 1000,
+          expires: now + GUARD_MS,
+        })),
+      );
+      return Promise.resolve({
+        release: () => {
+          guards.delete(id);
+          return Promise.resolve();
+        },
+      });
     },
   };
 };
@@ -104,49 +162,90 @@ export interface IfList {
   readonly conditions: readonly IfCondition[];
 }
 
+const isSpace = (char: string | undefined) => char === " " || char === "\t";
+
+/**
+ * Reads one condition at `at` in a list: `<token>` or `[entity-tag]`, after an optional `Not`.
+ * An entity tag is read as a quoted string, so a `)` or `]` inside it is part of the tag; a value
+ * in `[...]` that does not start a quoted string (an unquoted one, which no tag is) reads up to the
+ * next `]`, and never equals a tag. Returns the condition and where it ends, or null.
+ */
+const readCondition = (
+  text: string,
+  at: number,
+): { condition: IfCondition; end: number } | null => {
+  let index = at;
+  let not = false;
+  if (/^not(?![A-Za-z0-9_])/i.test(text.slice(index, index + 4))) {
+    not = true;
+    index += 3;
+    while (isSpace(text[index])) index += 1;
+  }
+  if (text[index] === "<") {
+    const close = text.indexOf(">", index);
+    if (close === -1) return null;
+    return {
+      condition: { not, kind: "token", value: text.slice(index + 1, close) },
+      end: close + 1,
+    };
+  }
+  if (text[index] !== "[") return null;
+  index += 1;
+  while (isSpace(text[index])) index += 1;
+  let close: number;
+  if (text[index] === '"' || (text[index] === "W" && text[index + 1] === "/")) {
+    const open = text.indexOf('"', index);
+    const stop = open === -1 ? -1 : text.indexOf('"', open + 1);
+    if (stop === -1) return null;
+    close = stop + 1;
+    while (isSpace(text[close])) close += 1;
+    if (text[close] !== "]") return null;
+  } else {
+    close = text.indexOf("]", index);
+    if (close === -1) return null;
+  }
+  return {
+    condition: { not, kind: "etag", value: text.slice(index, close).trim() },
+    end: close + 1,
+  };
+};
+
 /** Parses an If header (RFC 4918 §10.4); null when malformed. */
 export const parseIfHeader = (header: string): IfList[] | null => {
+  const text = header.trim();
   const lists: IfList[] = [];
-  let rest = header.trim();
+  let index = 0;
   let resource: string | null = null;
   let tagged: boolean | undefined;
-  while (rest.length > 0) {
-    if (rest.startsWith("<")) {
-      const end = rest.indexOf(">");
+  const skip = () => {
+    while (isSpace(text[index])) index += 1;
+  };
+  while (index < text.length) {
+    if (text[index] === "<") {
+      const end = text.indexOf(">", index);
       if (end === -1 || tagged === false) return null;
       tagged = true;
-      resource = rest.slice(1, end);
-      rest = rest.slice(end + 1).trimStart();
-      if (!rest.startsWith("(")) return null;
+      resource = text.slice(index + 1, end);
+      index = end + 1;
+      skip();
+      if (text[index] !== "(") return null;
       continue;
     }
-    if (!rest.startsWith("(")) return null;
-    if (tagged === undefined) tagged = false;
-    const end = rest.indexOf(")");
-    if (end === -1) return null;
-    let body = rest.slice(1, end).trim();
-    rest = rest.slice(end + 1).trimStart();
+    if (text[index] !== "(") return null;
+    tagged ??= false;
+    index += 1;
     const conditions: IfCondition[] = [];
-    while (body.length > 0) {
-      let not = false;
-      if (/^not\b/i.test(body)) {
-        not = true;
-        body = body.slice(3).trimStart();
-      }
-      if (body.startsWith("<")) {
-        const close = body.indexOf(">");
-        if (close === -1) return null;
-        conditions.push({ not, kind: "token", value: body.slice(1, close) });
-        body = body.slice(close + 1).trimStart();
-      } else if (body.startsWith("[")) {
-        const close = body.indexOf("]");
-        if (close === -1) return null;
-        conditions.push({ not, kind: "etag", value: body.slice(1, close).trim() });
-        body = body.slice(close + 1).trimStart();
-      } else {
-        return null;
-      }
+    for (;;) {
+      skip();
+      if (index >= text.length) return null;
+      if (text[index] === ")") break;
+      const read = readCondition(text, index);
+      if (read === null) return null;
+      conditions.push(read.condition);
+      index = read.end;
     }
+    index += 1;
+    skip();
     if (conditions.length === 0) return null;
     lists.push({ resource: tagged ? resource : null, conditions });
   }

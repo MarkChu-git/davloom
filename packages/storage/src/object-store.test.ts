@@ -1056,3 +1056,137 @@ describe("the size limit", () => {
     expect((await storage.write(["ok"], text("1234"), {})).ok).toBe(true);
   });
 });
+
+/** A driver that runs `rival` once, just before the first put reaches the store. */
+const rivalled = (driver: MemoryDriver, rival: () => void): ObjectStoreDriver => {
+  let done = false;
+  return {
+    ...driver,
+    put: (key, body, options) => {
+      if (!done) {
+        done = true;
+        rival();
+      }
+      return driver.put(key, body, options);
+    },
+  };
+};
+
+describe("a write that the store refuses at commit", () => {
+  it("keeps the dead properties of the file that won a create-only race", async () => {
+    const memory = createMemoryDriver();
+    const properties = createMemoryPropertyStore();
+    const storage = createObjectStoreStorage({
+      driver: rivalled(memory, () => memory.seed("dav/f", "rival")),
+      prefix: "dav/",
+      properties,
+    });
+    await properties.patch(["f"], [property("p")], []);
+    expect(await storage.write(["f"], text("mine"), { size: 4, ifAbsent: true })).toEqual(
+      failed("exists"),
+    );
+    expect(await properties.get([["f"]])).toEqual({ ok: true, value: { f: [property("p")] } });
+    expect(memory.objects.get("dav/f")?.bytes).toEqual(new TextEncoder().encode("rival"));
+  });
+
+  it("drops the properties an entry of the name left behind once the new file is stored", async () => {
+    const { storage, properties } = make();
+    await properties.patch(["f"], [property("p")], []);
+    expect((await storage.write(["f"], text("x"), { size: 1 })).ok).toBe(true);
+    expect(await properties.get([["f"]])).toEqual({ ok: true, value: { f: [] } });
+  });
+
+  it("removes the new file again when the stale properties cannot be dropped", async () => {
+    const memory = createMemoryDriver();
+    const working = createMemoryPropertyStore();
+    const properties: PropertyStore = {
+      ...working,
+      removeTree: () => Promise.resolve(fail("unavailable")),
+    };
+    const storage = createObjectStoreStorage({ driver: memory, prefix: "", properties });
+    expect(await storage.write(["f"], text("x"), { size: 1 })).toEqual(failed("unavailable"));
+    expect(memory.keys()).toEqual([]);
+  });
+
+  it("answers unavailable when the properties and the delete that would undo the file both fail", async () => {
+    const memory = createMemoryDriver();
+    const properties: PropertyStore = {
+      ...createMemoryPropertyStore(),
+      removeTree: () => Promise.reject(new Error("properties lost")),
+    };
+    const driver: ObjectStoreDriver = {
+      ...memory,
+      delete: () => Promise.reject(new Error("delete lost")),
+    };
+    const storage = createObjectStoreStorage({ driver, prefix: "", properties });
+    expect(await storage.write(["f"], text("x"), { size: 1 })).toEqual(failed("unavailable"));
+  });
+
+  it("gives the body up when the store cannot be read before the write", async () => {
+    const memory = createMemoryDriver();
+    const driver: ObjectStoreDriver = {
+      ...memory,
+      head: () => Promise.reject(new Error("store lost")),
+      list: () => Promise.reject(new Error("store lost")),
+    };
+    const storage = createObjectStoreStorage({
+      driver,
+      prefix: "",
+      properties: createMemoryPropertyStore(),
+    });
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      cancel: () => {
+        cancelled = true;
+        return Promise.reject(new Error("cancel lost"));
+      },
+    });
+    expect(await storage.write(["f"], body, { size: 1 })).toEqual(failed("unavailable"));
+    expect(cancelled).toBe(true);
+  });
+
+  it("drops every property it kept when it is released, and leaves the objects", async () => {
+    const { storage, properties, driver } = make();
+    await storage.write(["f"], text("x"), { size: 1 });
+    await properties.patch(["f"], [property("p")], []);
+    expect(await storage.release?.()).toEqual({ ok: true, value: null });
+    expect(await properties.get([["f"]])).toEqual({ ok: true, value: { f: [] } });
+    expect(driver.keys()).toEqual(["dav/f"]);
+  });
+
+  it("answers precondition-failed when the file changed after the adapter looked, and keeps the rival", async () => {
+    const memory = createMemoryDriver();
+    const properties = createMemoryPropertyStore();
+    const storage = createObjectStoreStorage({
+      driver: rivalled(memory, () => memory.seed("f", "rival")),
+      prefix: "",
+      properties,
+    });
+    memory.seed("f", "v0");
+    const stat = await storage.stat(["f"]);
+    if (!stat.ok) throw new Error("no file");
+    await properties.patch(["f"], [property("p")], []);
+    expect(await storage.write(["f"], text("mine"), { size: 4, ifMatch: stat.value.etag })).toEqual(
+      failed("precondition-failed"),
+    );
+    expect(memory.objects.get("f")?.bytes).toEqual(new TextEncoder().encode("rival"));
+    expect(await properties.get([["f"]])).toEqual({ ok: true, value: { f: [property("p")] } });
+  });
+
+  it("passes the expected ETag to the store with the put", async () => {
+    const memory = createMemoryDriver();
+    const put = vi.spyOn(memory, "put");
+    const storage = createObjectStoreStorage({
+      driver: memory,
+      prefix: "",
+      properties: createMemoryPropertyStore(),
+    });
+    memory.seed("f", "v0");
+    const stat = await storage.stat(["f"]);
+    if (!stat.ok) throw new Error("no file");
+    expect((await storage.write(["f"], text("v1"), { size: 2, ifMatch: stat.value.etag })).ok).toBe(
+      true,
+    );
+    expect(put.mock.calls[0]?.[2]).toMatchObject({ ifMatch: stat.value.etag });
+  });
+});

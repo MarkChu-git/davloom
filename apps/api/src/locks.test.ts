@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { createBunSqliteDatabase, migrateBunSqliteDatabase } from "@davloom/database/bun-sqlite";
 import { createRepositories } from "@davloom/database/repositories";
 import type { Lock } from "@davloom/webdav";
+import { lockStoreContract } from "@davloom/webdav/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createSqlLockStore } from "./locks";
 
@@ -73,12 +74,12 @@ describe("the SQL lock store", () => {
     expect(await store.refresh("gone", 120, NOW + 120_000, NOW)).toBeNull();
   });
 
-  it("removes one lock, or every lock of a tree", async () => {
+  it("removes one lock, or the locks of the tokens it is given", async () => {
     await store.create(lock("a", ["a"]), NOW);
     await store.create(lock("ab", ["x", "b"], { depth: "0" }), NOW);
     expect(await store.remove("a")).toBe(true);
     expect(await store.remove("a")).toBe(false);
-    await store.removeTree(["x"]);
+    await store.removeMany(["ab"]);
     expect(await tokens([], true)).toEqual([]);
   });
 
@@ -86,4 +87,12 @@ describe("the SQL lock store", () => {
     await store.create(lock("old", ["a"], { expires: NOW - 1 }), NOW - 10);
     expect(await tokens(["a"], false)).toEqual([]);
   });
+});
+
+lockStoreContract("sql", {
+  make: () => {
+    const db = createBunSqliteDatabase(new Database(":memory:"));
+    migrateBunSqliteDatabase(db);
+    return createSqlLockStore(createRepositories(db).locks);
+  },
 });

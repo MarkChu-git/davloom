@@ -85,7 +85,8 @@ const body = async (r: Response) => (await r.text()).slice(0, 60);
   );
 }
 
-// (3) DELETE-then-LOCK race: removeTree after storage.remove drops a lock granted in between.
+// (3) DELETE-then-LOCK race: a lock granted after storage.remove must survive the DELETE. The
+// write guard now refuses that LOCK (423) while the DELETE runs.
 {
   const { dav, storage } = mk();
   await dav("PUT", "/g", { body: "x" });

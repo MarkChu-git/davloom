@@ -58,6 +58,14 @@ const sorted = (values: readonly string[]) =>
 const foundRoots = async (roots: readonly string[], under: string | null, now = NOW) =>
   sorted((await repositories.locks.find(roots, under, now)).map((found) => found.root));
 
+const guardOf = (root: string, descendants: boolean, n = 0) => ({
+  token: `guard:g:${n}`,
+  root,
+  descendants,
+  ancestors:
+    root === "" ? [""] : [...root.split("/").map((_, i, a) => a.slice(0, i + 1).join("/")), ""],
+});
+
 const errorOf = async (run: () => Promise<unknown>): Promise<unknown> => {
   try {
     await run();
@@ -392,24 +400,94 @@ describe("locks", () => {
   });
 
   it.each([
-    ["a", ["", "a.b", "a0", "ab", "b", "b/a"]],
-    ["a/b", ["", "a", "a.b", "a/z", "a0", "ab", "b", "b/a"]],
-    ["missing", ["", "a", "a.b", "a/b", "a/b/c", "a/z", "a0", "ab", "b", "b/a"]],
-    ["", []],
-  ])("removing the tree at %j leaves %j", async (root, left) => {
-    await createLocks(["", "a", "a.b", "a/b", "a/b/c", "a/z", "a0", "ab", "b", "b/a"]);
-
-    await repositories.locks.removeTree(root);
+    [
+      ["t1", "t3"],
+      ["", "a/b", "a/z", "b"],
+    ],
+    [["missing"], ["", "a", "a/b", "a/b/c", "a/z", "b"]],
+    [[], ["", "a", "a/b", "a/b/c", "a/z", "b"]],
+  ])("removing the tokens %j leaves %j", async (tokens, left) => {
+    await createLocks(["", "a", "a/b", "a/b/c", "a/z", "b"]);
+    await repositories.locks.removeMany(tokens);
 
     expect(await foundRoots([], "")).toEqual(sorted(left));
   });
 
-  it("removes a tree under a name with LIKE wildcards only", async () => {
-    await createLocks(["50%", "50%/x", "500/x", "5/x"]);
+  it("removes more tokens than a statement binds", async () => {
+    const roots = Array.from({ length: 250 }, (_, index) => `r${index}`);
+    await createLocks(roots);
 
-    await repositories.locks.removeTree("50%");
+    await repositories.locks.removeMany(roots.slice(0, 240).map((_, index) => `t${index}`));
 
-    expect(await foundRoots([], "")).toEqual(["5/x", "500/x"]);
+    expect(await foundRoots([], "")).toEqual(sorted(roots.slice(240)));
+  });
+
+  describe("write guards", () => {
+    const guard = (guards: ReturnType<typeof guardOf>[], submitted: string[] = []) =>
+      repositories.locks.guard(guards, submitted, NOW, NOW + 300_000, 300);
+
+    it.each([
+      ["a lock on the path", "f", false, lock("L", "f"), false],
+      ["a deep lock above", "d/f", false, lock("L", "d"), false],
+      ["a shallow lock above", "d/f", false, { ...lock("L", "d"), depth: "0" }, true],
+      ["a lock below, descendants not asked", "d", false, lock("L", "d/f"), true],
+      ["a lock below, descendants asked", "d", true, lock("L", "d/f"), false],
+      ["a lock apart", "d", true, lock("L", "e"), true],
+      ["a lock below the root", "", true, lock("L", "x/y"), false],
+      ["an expired lock", "f", false, lock("L", "f", NOW), true],
+    ])("finds %s: %s", async (_, root, descendants, existing, holds) => {
+      await repositories.locks.create(existing);
+      expect(await guard([guardOf(root, descendants)])).toBe(holds);
+    });
+
+    it("lets through the locks it is told are submitted", async () => {
+      await repositories.locks.create(lock("L", "f"));
+      expect(await guard([guardOf("f", false)], ["x", "L"])).toBe(true);
+    });
+
+    it("stores all of its guards or none", async () => {
+      await repositories.locks.create({ ...lock("L", "b"), depth: "0" });
+      expect(await guard([guardOf("a", false, 0), guardOf("b", false, 1)])).toBe(false);
+      expect(await db.select().from(schema.davLocks)).toHaveLength(1);
+      expect(await guard([guardOf("a", false, 0), guardOf("c", false, 1)])).toBe(true);
+      expect(await db.select().from(schema.davLocks)).toHaveLength(3);
+    });
+
+    it("keeps createIfFree from storing a conflicting lock, and never shows as a lock", async () => {
+      await guard([guardOf("d", true)]);
+      expect(await repositories.locks.find([""], "", NOW)).toEqual([]);
+      expect(await repositories.locks.createIfFree(lock("N", "d/f"), ["", "d"], NOW)).toBe(false);
+      expect(await repositories.locks.createIfFree(lock("N", "e"), [""], NOW)).toBe(true);
+      await repositories.locks.removeMany(["guard:g:0"]);
+      expect(await repositories.locks.createIfFree(lock("M", "d/f"), ["", "d"], NOW)).toBe(true);
+    });
+
+    it("guards a path deeper than the keys a guard binds, and four of them at once", async () => {
+      const deep = Array.from({ length: 60 }, (_, index) => `n${index}`).join("/");
+      await repositories.locks.create(lock("L", "n0"));
+      expect(await guard([guardOf(deep, false)])).toBe(false);
+      expect(
+        await guard([
+          guardOf("a/b/c/d/e/f/g/h/i/j/k", true, 0),
+          guardOf("a/b/c/d/e/f/g/h/i/j", false, 1),
+          guardOf("x/b/c/d/e/f/g/h/i/j/k", true, 2),
+          guardOf("x/b/c/d/e/f/g/h/i/j", false, 3),
+        ]),
+      ).toBe(true);
+    });
+
+    it("never refuses another guard", async () => {
+      expect(await guard([guardOf("d", true, 0)])).toBe(true);
+      expect(
+        await repositories.locks.guard(
+          [{ ...guardOf("d/f", false), token: "guard:h:0" }],
+          [],
+          NOW,
+          NOW + 300_000,
+          300,
+        ),
+      ).toBe(true);
+    });
   });
 
   it("purges the locks that expired by now", async () => {

@@ -53,6 +53,7 @@ const FINITE: Record<string, string[]> = {
     "S.FHiddenObjects{}",
     "S.FCrossBackend{}",
     "S.FTooMany{}",
+    "S.FPreconditionFailed{}",
   ],
   "F.Query": ["F.QAllProp{}", "F.QPropName{}", "F.QPropDav{}", "F.QPropOther{}"],
   "O.Code": [

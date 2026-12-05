@@ -93,8 +93,8 @@ const BOUND_KEYS = 80;
  * reads only the matching rows. A deeper path, of up to 450 names, sends its keys as one JSON
  * parameter instead: D1 counts every row `json_each` yields as read, so only those paths pay that.
  */
-const rootIn = (keys: readonly string[]) =>
-  keys.length <= BOUND_KEYS
+const rootIn = (keys: readonly string[], bound = BOUND_KEYS) =>
+  keys.length <= bound
     ? inArray(schema.davLocks.root, [...keys])
     : sql`${schema.davLocks.root} IN (SELECT value FROM json_each(${JSON.stringify(keys)}))`;
 
@@ -104,6 +104,23 @@ const rootIn = (keys: readonly string[]) =>
  */
 const strictlyUnder = (key: string) =>
   and(sql`${schema.davLocks.root} >= ${`${key}/`}`, sql`${schema.davLocks.root} < ${`${key}0`}`);
+
+/** A write guard is a lock row whose token starts with this: `find` never returns one. */
+const notGuard = sql`${schema.davLocks.token} NOT LIKE 'guard:%'`;
+
+/** The keys one guard row binds at most, so that a guard over four paths stays under D1's 100. */
+const GUARD_BOUND_KEYS = 8;
+
+export interface GuardRecord {
+  /** The row's token, `guard:<id>:<n>`. */
+  readonly token: string;
+  /** The key of the path the guard protects. */
+  readonly root: string;
+  /** Whether the locks under the path matter too. */
+  readonly descendants: boolean;
+  /** The keys of the path and of every ancestor of it, "" included. */
+  readonly ancestors: readonly string[];
+}
 
 export const createRepositories = (db: Database) => ({
   users: {
@@ -250,7 +267,51 @@ export const createRepositories = (db: Database) => ({
       return await db
         .select()
         .from(schema.davLocks)
-        .where(and(match, sql`${schema.davLocks.expiresAt} > ${now}`));
+        .where(and(match, notGuard, sql`${schema.davLocks.expiresAt} > ${now}`));
+    },
+    /**
+     * Stores one guard row for each of `guards`, all or none, in one statement that finds no
+     * unexpired lock, outside `submitted`, covering any of them: the check of the locks and the
+     * guard are one step. Returns whether the guards were stored. A guard is a lock row, so
+     * `createIfFree` refuses a lock that conflicts with it, and guards never refuse one another.
+     */
+    guard: async (
+      guards: readonly GuardRecord[],
+      submitted: readonly string[],
+      now: number,
+      expiresAt: number,
+      timeout: number,
+    ): Promise<boolean> => {
+      const t = schema.davLocks;
+      const covering = or(
+        ...guards.map(({ root, ancestors, descendants }) =>
+          or(
+            eq(t.root, root),
+            and(eq(t.depth, "infinity"), rootIn(ancestors, GUARD_BOUND_KEYS)),
+            descendants ? (root === "" ? sql`1` : strictlyUnder(root)) : sql`0`,
+          ),
+        ),
+      );
+      const blocking = and(
+        sql`${t.expiresAt} > ${now}`,
+        notGuard,
+        sql`${t.token} NOT IN (SELECT value FROM json_each(${JSON.stringify(submitted)}))`,
+        covering,
+      );
+      const rows = sql.join(
+        guards.map(
+          ({ token, root, descendants }) =>
+            sql`SELECT ${token} AS token, ${root} AS root, ${descendants ? "infinity" : "0"} AS depth, 'exclusive' AS scope, '' AS owner, ${timeout} AS timeout, ${expiresAt} AS expires_at`,
+        ),
+        sql` UNION ALL `,
+      );
+      const inserted = await db.all<{ token: string }>(
+        sql`INSERT INTO dav_locks (token, root, depth, scope, owner, timeout, expires_at)
+            SELECT * FROM (${rows})
+            WHERE NOT EXISTS (SELECT 1 FROM dav_locks WHERE ${blocking})
+            RETURNING token`,
+      );
+      return inserted.length > 0;
     },
     create: async (lock: LockRecord) => {
       await db.insert(schema.davLocks).values(lock);
@@ -296,10 +357,14 @@ export const createRepositories = (db: Database) => ({
           .where(eq(schema.davLocks.token, token))
           .returning({ token: schema.davLocks.token })
       ).length > 0,
-    removeTree: async (root: string) => {
+    /** Deletes the rows with these tokens, however many, whether locks or guards. */
+    removeMany: async (tokens: readonly string[]) => {
+      if (tokens.length === 0) return;
       await db
         .delete(schema.davLocks)
-        .where(root === "" ? sql`1 = 1` : or(eq(schema.davLocks.root, root), strictlyUnder(root)));
+        .where(
+          sql`${schema.davLocks.token} IN (SELECT value FROM json_each(${JSON.stringify(tokens)}))`,
+        );
     },
     /** Deletes expired locks; run now and then so the table stays small. */
     purge: async (now: number) => {

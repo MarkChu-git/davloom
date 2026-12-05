@@ -17,7 +17,8 @@ export type FailureName =
   | "name-refused-replaced"
   | "hidden-objects"
   | "cross-backend"
-  | "too-many";
+  | "too-many"
+  | "precondition-failed";
 
 const FAILURES: Record<FailureName, BendFailure> = {
   "not-found": { $: "FNotFound" },
@@ -36,6 +37,7 @@ const FAILURES: Record<FailureName, BendFailure> = {
   "hidden-objects": { $: "FHiddenObjects" },
   "cross-backend": { $: "FCrossBackend" },
   "too-many": { $: "FTooMany" },
+  "precondition-failed": { $: "FPreconditionFailed" },
 };
 
 export const FAILURE_NAMES: readonly FailureName[] = [
@@ -55,6 +57,7 @@ export const FAILURE_NAMES: readonly FailureName[] = [
   "hidden-objects",
   "cross-backend",
   "too-many",
+  "precondition-failed",
 ];
 
 /** The HTTP status that answers a failure (laws failure_status_exact and failure_class_exact). */

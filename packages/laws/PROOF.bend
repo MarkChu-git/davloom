@@ -6701,6 +6701,8 @@ def L.failure_is_error(f):
       {==}
     case S.FTooMany{}:
       {==}
+    case S.FPreconditionFailed{}:
+      {==}
 
 def L.failure_class_exact(f):
   match f:
@@ -6736,6 +6738,8 @@ def L.failure_class_exact(f):
       {==}
     case S.FTooMany{}:
       {==}
+    case S.FPreconditionFailed{}:
+      {==}
 
 def L.failure_status_exact(f):
   match f:
@@ -6770,6 +6774,8 @@ def L.failure_status_exact(f):
     case S.FCrossBackend{}:
       {==}
     case S.FTooMany{}:
+      {==}
+    case S.FPreconditionFailed{}:
       {==}
 
 def L.propfind_reads_dead_exact(readable, q):
@@ -8942,6 +8948,8 @@ def L.transfer_status_exact(f):
     case S.FCrossBackend{}:
       {==}
     case S.FTooMany{}:
+      {==}
+    case S.FPreconditionFailed{}:
       {==}
 
 def L.range_valid_exact(tagged, wildcard, single, weak, tag_equal, date_equal):

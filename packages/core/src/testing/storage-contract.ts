@@ -21,6 +21,13 @@ const bytesOf = async (stream: ReadableStream<Uint8Array>) =>
 
 const failureOf = <T>(result: StorageResult<T>) => (result.ok ? "ok" : result.failure);
 
+/** The ETag of the entry at `at`. */
+const etagOf = async (storage: StorageBackend, at: Path) => {
+  const stat = await storage.stat(at);
+  if (!stat.ok) throw new Error("no such entry");
+  return stat.value.etag;
+};
+
 /** Every path in a backend with its kind and, for files, its content. */
 export const snapshot = async (
   storage: StorageBackend,
@@ -131,6 +138,24 @@ export const storageContract = (adapter: string, { make, runs = 60 }: ContractOp
         expect(outcomes.every((o) => o === "ok" || o === "exists")).toBe(true);
         const winner = texts[outcomes.indexOf("ok")];
         expect(await snapshot(storage)).toEqual({ f: winner });
+      });
+
+      it("writes that expect the same ETag: exactly one wins, and the file holds its text", async () => {
+        const storage = await make();
+        const first = await storage.write(["f"], streamOf("v0"), { size: 2 });
+        if (!first.ok) throw new Error("the first write failed");
+        const results = await Promise.all(
+          texts.map((text) =>
+            storage.write(["f"], streamOf(text), {
+              size: text.length,
+              ifMatch: first.value.entry.etag,
+            }),
+          ),
+        );
+        const outcomes = results.map(failureOf);
+        expect(outcomes.filter((o) => o === "ok")).toHaveLength(1);
+        expect(outcomes.every((o) => o === "ok" || o === "precondition-failed")).toBe(true);
+        expect(await snapshot(storage)).toEqual({ f: texts[outcomes.indexOf("ok")] });
       });
 
       it("writes of one file: each succeeds, and the file holds one whole text", async () => {
@@ -398,6 +423,69 @@ export const storageContract = (adapter: string, { make, runs = 60 }: ContractOp
       );
       expect((await storage.write(["g"], null, { size: 0, ifAbsent: true })).ok).toBe(true);
       expect(await snapshot(storage)).toEqual({ f: "kept", g: "" });
+    });
+
+    describe("a write that expects an ETag", () => {
+      it("replaces the file when its ETag is the expected one, with a new ETag", async () => {
+        const storage = await make();
+        await run(storage, { op: "write", path: ["f"], text: "old" });
+        const expected = await etagOf(storage, ["f"]);
+        const written = await storage.write(["f"], streamOf("new"), { size: 3, ifMatch: expected });
+        expect(written.ok && written.value.created).toBe(false);
+        expect(written.ok && written.value.entry.etag).not.toBe(expected);
+        expect(await snapshot(storage)).toEqual({ f: "new" });
+      });
+
+      it("refuses a stale ETag and keeps the file, its ETag and its properties", async () => {
+        const storage = await make();
+        await run(storage, { op: "write", path: ["f"], text: "v1" });
+        const stale = await etagOf(storage, ["f"]);
+        await run(storage, { op: "write", path: ["f"], text: "v2" });
+        await run(storage, { op: "prop", path: ["f"], value: "x" });
+        const current = await etagOf(storage, ["f"]);
+        expect(
+          failureOf(await storage.write(["f"], streamOf("v3"), { size: 2, ifMatch: stale })),
+        ).toBe("precondition-failed");
+        expect(
+          failureOf(await storage.write(["f"], streamOf("v3"), { size: 2, ifMatch: "" })),
+        ).toBe("precondition-failed");
+        expect(await snapshot(storage)).toEqual({ f: "v2" });
+        expect(await etagOf(storage, ["f"])).toBe(current);
+        const properties = await storage.properties([["f"]]);
+        expect(properties.ok && properties.value["f"]?.length).toBe(1);
+      });
+
+      it("refuses a path with no file and creates nothing", async () => {
+        const storage = await make();
+        expect(
+          failureOf(await storage.write(["f"], streamOf("x"), { size: 1, ifMatch: "anything" })),
+        ).toBe("precondition-failed");
+        expect(await snapshot(storage)).toEqual({});
+      });
+
+      it.each([
+        ["a collection", ["d"], "is-collection"],
+        ["a missing parent", ["m", "f"], "no-parent"],
+      ])("answers as a write does for %s", async (_, at, failure) => {
+        const storage = await make();
+        await storage.createCollection(["d"]);
+        expect(
+          failureOf(await storage.write(at, streamOf("x"), { size: 1, ifMatch: "anything" })),
+        ).toBe(failure);
+      });
+
+      it("accepts a body of unknown length when the ETag is the expected one", async () => {
+        const storage = await make();
+        await run(storage, { op: "write", path: ["f"], text: "old" });
+        const expected = await etagOf(storage, ["f"]);
+        expect(failureOf(await storage.write(["f"], streamOf("new"), { ifMatch: expected }))).toBe(
+          "ok",
+        );
+        expect(
+          failureOf(await storage.write(["f"], streamOf("again"), { ifMatch: expected })),
+        ).toBe("precondition-failed");
+        expect(await snapshot(storage)).toEqual({ f: "new" });
+      });
     });
 
     it("writes an empty file from a null body", async () => {

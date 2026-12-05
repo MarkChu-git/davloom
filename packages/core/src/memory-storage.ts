@@ -195,6 +195,8 @@ export const createMemoryStorage = (options: MemoryStorageOptions = {}): Storage
       const again = decideWrite(nodeOf(path), nodeOf(parentOf(path)));
       if (again.kind !== "proceed") return fail(failureOf(again.kind));
       const previous = items.get(pathKey(path));
+      if (writeOptions.ifMatch !== undefined && previous?.etag !== writeOptions.ifMatch)
+        return fail("precondition-failed");
       if (used() - (previous?.content.length ?? 0) + content.length > capacity) {
         return fail("insufficient-storage");
       }
