@@ -65,6 +65,7 @@ export const test = base.extend<{
   problems: [
     async ({ page, expected }, use) => {
       const found: string[] = [];
+      const pending: Promise<void>[] = [];
       page.on("console", (message) => {
         // The hero's WebGL canvas, in a headless browser with no GPU, makes the driver or the
         // browser say so: the light is then left out, which is what the page does.
@@ -72,7 +73,26 @@ export const test = base.extend<{
         // Firefox logs a font it was still loading when the visitor moved on (NS_BINDING_ABORTED).
         if (/downloadable font: download failed .* status=2152398850/.test(message.text())) return;
         if (message.type() === "error" || message.type() === "warning") {
-          found.push(`console.${message.type()}: ${message.text()}`);
+          // A logged object reads "JSHandle@object"; what it is says what went wrong.
+          const line = Promise.all(
+            message
+              .args()
+              .map((argument) =>
+                argument
+                  .evaluate((value) =>
+                    value instanceof Error ? `${value.name}: ${value.message}` : String(value),
+                  )
+                  .catch(() => "?"),
+              ),
+          ).then((parts) => `console.${message.type()}: ${message.text()} ${parts.join(" | ")}`);
+          pending.push(
+            line.then((text) => {
+              // Firefox logs a part of the page (a chunk of code) that it was still loading when the
+              // visitor moved on. A part that cannot be had still shows as a failed request or as an
+              // answer of 400 or more.
+              if (!/error loading dynamically imported module/.test(text)) found.push(text);
+            }),
+          );
         }
       });
       page.on("pageerror", (error) => found.push(`pageerror: ${error.message}`));
@@ -92,6 +112,7 @@ export const test = base.extend<{
         if (response.status() >= 400) found.push(`HTTP ${response.status()}: ${response.url()}`);
       });
       await use(undefined);
+      await Promise.all(pending);
       expect(
         found.filter((line) => !expected.ignore.some((pattern) => pattern.test(line))),
       ).toEqual([]);

@@ -111,8 +111,12 @@ for (const locale of LOCALES) {
         await image.scrollIntoViewIfNeeded();
         await expect(image).toBeVisible();
         await expect
-          .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
-          .toBeGreaterThan(500);
+          .poll(() =>
+            image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth),
+          )
+          // The picture's width as the page asks for it: it is a screenshot, not the 1px of an
+          // image that did not load, and a phone gets the 1280px file shown at its own width.
+          .toBeGreaterThan(200);
       }
     });
 
