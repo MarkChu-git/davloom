@@ -49,6 +49,7 @@ import {
   escapeText,
   findChild,
   isElement,
+  parseClark,
   parseXml,
   serializeElement,
   XML_LIMITS,
@@ -446,8 +447,6 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
     return null;
   };
 
-  /** Applies If-Match, If-None-Match and the date conditions with the proven order. */
-
   // --- Methods -------------------------------------------------------------------------------
 
   const answerOptions = () =>
@@ -682,7 +681,7 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
           if (LIVE[local]?.(item, context) !== null) found.push(`<D:${local}/>`);
         }
         for (const property of deadProps) {
-          const { ns, local } = splitClark(property.name);
+          const { ns, local } = parseClark(property.name);
           found.push(emptyElement(ns, local));
         }
       } else if (query.kind === "allprop") {
@@ -958,9 +957,4 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
         return empty(405, { allow: methods });
     }
   }
-};
-
-const splitClark = (name: string) => {
-  const close = name.indexOf("}");
-  return { ns: name.slice(1, close), local: name.slice(close + 1) };
 };
