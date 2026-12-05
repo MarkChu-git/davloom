@@ -9,7 +9,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import {
   ArrowRight,
   Cloud,
@@ -38,6 +38,7 @@ import { REPOSITORY_URL } from "../content/nav";
 import { shell } from "../content/shell";
 import { Container } from "./Container";
 import { GithubMark } from "./GithubMark";
+import { lazyOptional } from "./lazyOptional";
 import { Screenshot } from "./Screenshot";
 
 const DEPLOY_URL = `https://deploy.workers.cloudflare.com/?url=${REPOSITORY_URL}`;
@@ -394,14 +395,7 @@ const Footer = () => {
 
 // The light is WebGL, so it loads after the page is interactive and never delays its first paint.
 // Cool white on the dark page, silver on the light one, where white light could not show.
-// A chunk that cannot be fetched, because a deploy replaced it or the network failed, leaves the
-// light out; it must not take the page down with it.
-const HeroLight = lazy(() =>
-  import("../effects/HeroLight").then(
-    (module) => ({ default: module.HeroLight }),
-    () => ({ default: () => null }),
-  ),
-);
+const HeroLight = lazyOptional(() => import("../effects/HeroLight").then((m) => m.HeroLight));
 
 /** Whether the page has been idle once, so decoration that costs script time can start. */
 const useIdle = (): boolean => {
