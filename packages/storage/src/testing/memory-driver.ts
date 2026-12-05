@@ -174,7 +174,8 @@ export const createMemoryDriver = (options: MemoryDriverOptions = {}): MemoryDri
       if (failure) return Promise.resolve(fail(failure));
       const stored = objects.get(from);
       if (!stored) return Promise.resolve(ok(false));
-      store(to, stored.bytes, stored.created, stored.contentType);
+      // A copy has the source's content, so it has its etag, as S3 and R2 give it.
+      objects.set(to, { ...stored, modified: now() });
       return Promise.resolve(ok(true));
     },
   };

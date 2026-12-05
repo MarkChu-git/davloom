@@ -504,14 +504,14 @@ export const createKey = (
     const records = yield* Records;
     // A key names its Mounts by name, so each must exist: a key made for a name no Mount has yet
     // would reach whichever Mount takes that name later.
-    const namesMissing = () =>
+    const namesMissing = (roots: NonNullable<Scope>) =>
       promise(() => records.mounts.list()).pipe(
         Effect.map((mounts) => {
           const names = new Set(mounts.map((mount) => mount.name));
-          return scope?.some((root) => !names.has(root[0] ?? "")) ?? false;
+          return roots.some((root) => !names.has(root[0] ?? ""));
         }),
       );
-    if (scope !== null && (yield* namesMissing())) {
+    if (scope !== null && (yield* namesMissing(scope))) {
       return yield* Effect.fail(new InvalidInput({ field: "paths" }));
     }
     const access: Access = input.access === "read-write" ? "read-write" : "read-only";
@@ -526,7 +526,7 @@ export const createKey = (
     // The check above and the key are two writes, and a Mount may have been removed or renamed in
     // between, after its own check found no key for it. Looked at again once the key exists, one of
     // the two requests sees the other (see revokeKeysLimitedTo for the Mount's side).
-    if (scope !== null && (yield* namesMissing())) {
+    if (scope !== null && (yield* namesMissing(scope))) {
       yield* promise(() => records.apiKeys.remove(created.id));
       return yield* Effect.fail(new InvalidInput({ field: "paths" }));
     }
@@ -746,7 +746,8 @@ const ensureNoKeyLimitedTo = (id: string) =>
   Effect.gen(function* () {
     const records = yield* Records;
     const mount = (yield* promise(() => records.mounts.list())).find((m) => m.id === id);
-    if (!mount) return null;
+    // No such Mount: the change answers for it, and no key names the empty name.
+    if (!mount) return "";
     const keys = yield* promise(() => records.apiKeys.list());
     const limited = keys.some((key) => {
       const scope = keyScope(key.metadata);
@@ -761,9 +762,8 @@ const ensureNoKeyLimitedTo = (id: string) =>
  * was being removed or renamed passed both checks, since each ran before the other's write; read
  * once the change is done, such a key shows, and would reach whichever Mount takes the name later.
  */
-const revokeKeysLimitedTo = (name: string | null) =>
+const revokeKeysLimitedTo = (name: string) =>
   Effect.gen(function* () {
-    if (name === null) return;
     const records = yield* Records;
     const keys = yield* promise(() => records.apiKeys.list());
     for (const key of keys) {

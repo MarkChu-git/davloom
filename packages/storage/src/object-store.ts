@@ -704,14 +704,26 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
         const pending = sourceObjects.filter(
           (object) => journal.copied.get(object.key.slice(sourceMarker.length)) !== object.etag,
         );
-        const held = new Set((await listAll(targetMarker)).map((object) => object.key));
-        if (pending.some((object) => held.has(targetOf(object.key)))) return fail("exists");
+        const held = new Map(
+          (await listAll(targetMarker)).map((object) => [object.key, object.etag]),
+        );
+        // An object the destination holds with the source's own etag is already there, as a resume
+        // that stopped after copying it left it; one it holds with another is the client's.
+        if (
+          pending.some((object) => {
+            const there = held.get(targetOf(object.key));
+            return there !== undefined && there !== object.etag;
+          })
+        ) {
+          return fail("exists");
+        }
+        const missing = pending.filter((object) => !held.has(targetOf(object.key)));
         // What this request adds, it takes away again if the store refuses a name part-way, so
         // that answer is true.
         const added: string[] = [];
         try {
           await inParallel(
-            pending.map((object) => object.key),
+            missing.map((object) => object.key),
             PARALLEL_COPIES,
             async (key) => {
               if (must(await driver.copy(key, targetOf(key)))) added.push(targetOf(key));
@@ -722,6 +734,14 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
           // The keys it held got the same source's objects again; the source is whole.
           await removeKeys(added);
           return fail(copyRefusal(false));
+        }
+        if (pending.length > 0) {
+          // Recorded before the source goes, so a retry of a resume that stops from here on does
+          // not take what this one brought over for the client's.
+          const copied = new Map(journal.copied);
+          for (const object of pending)
+            copied.set(object.key.slice(sourceMarker.length), object.etag);
+          must(await properties.patch(record, [journalOf(to, [...copied])], []));
         }
         await keepCollection(parentOf(from), sourceParent);
         must(await properties.moveTree(from, to));

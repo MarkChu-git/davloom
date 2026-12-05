@@ -342,6 +342,10 @@ const readText = async (storage: StorageBackend, path: string[]) => {
 
 const retry = (storage: StorageBackend) => storage.move(["src"], ["dst"], { overwrite: true });
 
+const stopsRemoving = (driver: MemoryDriver) => {
+  driver.failWhen((call) => (call === "delete" ? "unavailable" : null));
+};
+
 describe("a resume after the destination changed", () => {
   // `stopped()` leaves dst whole (1,002 files), src with f0999, f1000 and f1001 and the move record.
   it("keeps an edit of a file the stopped move had copied", async () => {
@@ -401,6 +405,29 @@ describe("a resume after the destination changed", () => {
     const before = await snapshot(storage);
     expect(await retry(storage)).toEqual(failed("exists"));
     expect(await snapshot(storage)).toEqual(before);
+  });
+
+  it("finishes on a retry when a resume that brought over a new file stopped while removing", async () => {
+    const { driver, storage } = await stopped();
+    await storage.write(["src", "late"], text("late"), {});
+    stopsRemoving(driver);
+    expect(await retry(storage)).toEqual(failed("unavailable"));
+    driver.failWhen(null);
+    expect(await retry(storage)).toEqual({ ok: true, value: { replaced: true } });
+    expect(await readText(storage, ["dst", "late"])).toBe("late");
+    expect(Object.keys(await snapshot(storage)).some((key) => key.startsWith("src"))).toBe(false);
+  });
+
+  it("finishes on a retry when the source file edited after the stop was brought over", async () => {
+    const { driver, storage } = await stopped();
+    // The client deleted its copy and edited the source's: the resume brings the edit over.
+    await storage.remove(["dst", "f1001"]);
+    await storage.write(["src", "f1001"], text("edited in the source"), {});
+    stopsRemoving(driver);
+    expect(await retry(storage)).toEqual(failed("unavailable"));
+    driver.failWhen(null);
+    expect(await retry(storage)).toEqual({ ok: true, value: { replaced: true } });
+    expect(await readText(storage, ["dst", "f1001"])).toBe("edited in the source");
   });
 
   it("replaces a destination that was deleted and made again, as a move that never stopped", async () => {

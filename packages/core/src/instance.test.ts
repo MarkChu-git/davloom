@@ -1660,6 +1660,11 @@ describe("a key and a Mount changed at the same time", () => {
     expect(world.keys).toEqual([]);
   });
 
+  it("renames a Mount to the name it has", async () => {
+    const world = racingWorld();
+    expect(Exit.isSuccess(await world.run(renameMount("m-1", "photos")))).toBe(true);
+  });
+
   it("keeps a key made for a Mount that is not changed", async () => {
     const world = racingWorld();
     expect(Exit.isSuccess(await world.run(keyForPhotos()))).toBe(true);

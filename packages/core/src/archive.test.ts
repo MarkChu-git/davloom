@@ -35,6 +35,8 @@ interface World {
   readonly raced?: boolean;
   /** Without a Storage Opener, as a deployment that opens no storage. */
   readonly noOpener?: boolean;
+  /** How the opener's storage answers an adopt: it cannot be opened, has none, or fails. */
+  readonly adopt?: "unopened" | "missing" | "rejects";
 }
 
 const world = (options: World = {}) => {
@@ -43,13 +45,19 @@ const world = (options: World = {}) => {
   const writes: ArchiveTables[] = [];
   const adopted: string[] = [];
   const opener = Layer.succeed(StorageOpener, {
-    open: (backend) => ({
-      ...createMemoryStorage(),
-      adopt: () => {
-        adopted.push(backend.id);
-        return Promise.resolve(succeeded(null));
-      },
-    }),
+    open: (backend) => {
+      if (options.adopt === "unopened") return null;
+      if (options.adopt === "missing") return createMemoryStorage();
+      return {
+        ...createMemoryStorage(),
+        adopt: () => {
+          adopted.push(backend.id);
+          return options.adopt === "rejects"
+            ? Promise.reject(new Error("unreachable"))
+            : Promise.resolve(succeeded(null));
+        },
+      };
+    },
   });
   const layer = Layer.mergeAll(
     options.noOpener ? Layer.empty : opener,
@@ -475,6 +483,16 @@ describe("importInstance", () => {
     expect(Exit.isSuccess(await w.run(importInstance({ key, file })))).toBe(true);
     expect(w.adopted).toEqual(["b1"]);
   });
+
+  it.each(["unopened", "missing", "rejects"] as const)(
+    "imports when the storage of a Durable Objects backend is %s",
+    async (adopt) => {
+      const w = world({ adopt });
+      const { key, file } = await sealed({ ...owned(), storage_backends: [backend("b1", "A")] });
+      expect(Exit.isSuccess(await w.run(importInstance({ key, file })))).toBe(true);
+      expect(w.read().storage_backends).toHaveLength(1);
+    },
+  );
 
   it("imports without a Storage Opener", async () => {
     const w = world({ noOpener: true });

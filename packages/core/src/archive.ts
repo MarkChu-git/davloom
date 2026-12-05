@@ -392,10 +392,8 @@ export const importInstance = (input: { key: string; file: unknown; setupToken?:
           secretKey: null,
           createdAt: new Date(),
         });
-        const adopted = yield* Effect.promise(
-          () => storage?.adopt?.().catch(() => null) ?? Promise.resolve(null),
-        );
-        if (adopted?.ok === false) console.error("Import could not open a backend's storage");
+        const adopt = storage?.adopt?.bind(storage);
+        if (adopt) yield* Effect.promise(() => adopt().catch(() => null));
       }
     }
     return Object.fromEntries(ARCHIVE_TABLES.map((table) => [table, tables[table].length]));
