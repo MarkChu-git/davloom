@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { openSite, setUpSite } from "../testing";
 
 // The chunk of the search cannot be fetched, as after a deploy that replaced it.
-vi.mock("../components/SearchPalette", () => {
+vi.mock("./SearchPalette", () => {
   throw new Error("Failed to fetch dynamically imported module");
 });
 

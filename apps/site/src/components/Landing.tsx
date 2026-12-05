@@ -192,6 +192,7 @@ const Hero = () => {
           alt={t("landing.filesAlt")}
           width={1280}
           height={720}
+          first
         />
       </VStack>
     </Container>
