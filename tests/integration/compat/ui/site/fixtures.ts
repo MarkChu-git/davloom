@@ -118,6 +118,14 @@ export const test = base.extend<{
       });
       page.on("requestfailed", (request) => {
         const reason = request.failure()?.errorText ?? "";
+        // Firefox fails a page's own request with NS_ERROR_FAILURE when the next navigation starts
+        // before the answer is in; a person simply loads the page again.
+        if (
+          browserName === "firefox" &&
+          reason === "NS_ERROR_FAILURE" &&
+          request.isNavigationRequest()
+        )
+          return;
         // A request the browser drops because the visitor moved on is no failure of the site.
         if (
           !reason.includes("ERR_ABORTED") &&
