@@ -59,6 +59,9 @@ test.describe("opening it", () => {
       await page.goto(path);
       await page.keyboard.press(`${modifier}+k`);
       await expect(page.getByRole("dialog")).toBeVisible();
+      // A visitor presses Escape once the dialog has the focus; before that, a software-drawn
+      // browser hands the key to the page behind it.
+      await expect(input(page)).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toBeHidden();
     }
@@ -135,6 +138,8 @@ test.describe("finding", () => {
     test(`finds each page of the documentation by its title in ${locale}, and goes to it`, async ({
       page,
     }) => {
+      // It visits every page of the documentation, which a software-drawn browser needs longer for.
+      test.slow();
       const pages = await sidebarPages(page, locale);
       expect(pages.length).toBeGreaterThanOrEqual(11);
       for (const target of pages) {

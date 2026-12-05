@@ -75,6 +75,11 @@ export const test = base.extend<{
         if (/GL Driver Message|Failed to create WebGL context/.test(message.text())) return;
         // Firefox logs a font it was still loading when the visitor moved on (NS_BINDING_ABORTED).
         if (/downloadable font: download failed .* status=2152398850/.test(message.text())) return;
+        // A hint the browser logs when a page was kept open longer than it needed the part it had asked for early.
+        if (
+          /was preloaded using link preload but not used within a few seconds/.test(message.text())
+        )
+          return;
         if (message.type() === "error" || message.type() === "warning") {
           // A logged object reads "JSHandle@object"; what it is says what went wrong.
           const line = Promise.all(
@@ -93,12 +98,20 @@ export const test = base.extend<{
               // Firefox logs a part of the page (a chunk of code) that it was still loading when the
               // visitor moved on. A part that cannot be had still shows as a failed request or as an
               // answer of 400 or more.
-              if (!/error loading dynamically imported module/.test(text)) found.push(text);
+              if (
+                !/error loading dynamically imported module|Importing a module script failed/.test(
+                  text,
+                )
+              )
+                found.push(text);
             }),
           );
         }
       });
-      page.on("pageerror", (error) => found.push(`pageerror: ${error.message}`));
+      page.on("pageerror", (error) => {
+        // WebKit throws the load event itself when a part of the page is dropped for the same reason.
+        if (error.message !== "[object Event]") found.push(`pageerror: ${error.message}`);
+      });
       page.on("requestfailed", (request) => {
         const reason = request.failure()?.errorText ?? "";
         // A request the browser drops because the visitor moved on is no failure of the site.
