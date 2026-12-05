@@ -522,7 +522,7 @@ describe("CredentialsPage, create", () => {
   });
 
   it("still shows the secret when the form was closed while the request was pending", async () => {
-    let answer: (response: Response) => void = () => undefined;
+    let answer!: (response: Response) => void;
     await renderPage(<Page />, {
       api: keysApi([], {
         "POST /api/keys": () => new Promise<Response>((resolve) => (answer = resolve)),

@@ -161,7 +161,7 @@ describe("the authenticator step", () => {
   });
 
   it("still shows the backup codes when Cancel closed the step while the code was checked", async () => {
-    let answer: (response: Response) => void = () => undefined;
+    let answer!: (response: Response) => void;
     const { dialog } = await scanStep(() => new Promise<Response>((resolve) => (answer = resolve)));
     await userEvent.type(within(dialog).getByLabelText("Authenticator code"), "123456{Enter}");
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
