@@ -143,7 +143,9 @@ test.describe("finding", () => {
         const hit = results(page).filter({ hasText: target.name }).first();
         await expect(hit, `a result for ${target.name}`).toBeVisible();
         await hit.click();
-        await expect(page).toHaveURL(new RegExp(`${target.href.replace(/[/.]/g, "\\$&")}(#.*)?$`));
+        await expect(page).toHaveURL(
+          new RegExp(`${target.href.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")}(#.*)?$`),
+        );
         await expect(dialog(page, locale)).toBeHidden();
       }
     });

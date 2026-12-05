@@ -7,7 +7,11 @@ import { COPY, GITHUB, LOCALES, STORAGE, bar, isDark, pageAt, prefix, type Local
 
 const DEPLOY = `https://deploy.workers.cloudflare.com/?url=${GITHUB}`;
 /** A message with its tags taken out, as a person reads it. */
-const plain = (text: string) => text.replace(/<\/?\w+>/g, "");
+const plain = (text: string) =>
+  text
+    .split(/(<\/?\w+>)/)
+    .filter((piece) => !/^<\/?\w+>$/.test(piece))
+    .join("");
 
 for (const locale of LOCALES) {
   test.describe(`in ${locale}`, () => {
