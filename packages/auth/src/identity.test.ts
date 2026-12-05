@@ -4,7 +4,7 @@ import { Database } from "bun:sqlite";
 import { createBunSqliteDatabase, migrateBunSqliteDatabase } from "@davloom/database/bun-sqlite";
 import * as schema from "@davloom/database/schema";
 import { APIError } from "better-auth/api";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCK_MS, MAX_ATTEMPTS } from "./attempts";
 import {
@@ -179,6 +179,50 @@ describe("registerOwner", () => {
 
     expect(await register()).toMatchObject({ ok: false, refusal: "check-failed" });
     expect(await db.select().from(schema.user)).toHaveLength(0);
+  });
+});
+
+describe("registerOwner when the credential cannot be written", () => {
+  // Every insert into `account` aborts, as a transient D1 error would, after the user row is in.
+  const failCredentials = () =>
+    db.run(
+      sql`CREATE TRIGGER account_fault BEFORE INSERT ON account
+          BEGIN SELECT RAISE(ABORT, 'simulated D1 error'); END`,
+    );
+  const recover = () => db.run(sql`DROP TRIGGER account_fault`);
+
+  it("leaves no user behind, so the retry creates the owner who signs in", async () => {
+    failCredentials();
+
+    await expect(register()).rejects.toThrow(/simulated D1 error/);
+    expect(await db.select().from(schema.user)).toHaveLength(0);
+
+    recover();
+    expect((await register()).ok).toBe(true);
+    expect(await db.select().from(schema.user)).toHaveLength(1);
+    expect((await signIn("ada", OWNER.password)).status).toBe(200);
+  });
+
+  it("does not count a user without a credential as an owner, such as one left by a crash", async () => {
+    const now = new Date();
+    await db.insert(schema.user).values({
+      id: "half",
+      name: "Half",
+      email: "half@davloom.test",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    expect((await register()).ok).toBe(true);
+    expect(await db.select().from(schema.user)).toHaveLength(1);
+    expect((await signIn("ada", OWNER.password)).status).toBe(200);
+  });
+
+  it("still answers closed once an owner has a credential", async () => {
+    await register();
+
+    expect(await register({ username: "Grace" })).toEqual({ ok: false, refusal: "closed" });
+    expect(await db.select().from(schema.user)).toHaveLength(1);
   });
 });
 

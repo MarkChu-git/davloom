@@ -73,9 +73,9 @@ answers `closed` (HTTP 409 `registration_closed`). (5) The owner retries: 409 ag
 Import needs zero users, so it is closed too. No route repairs this; only hand-edited SQL does.
 `repro/half-owner.ts` shows it on the real code (a trigger aborts the first `account` insert as the stand-in for a D1 error):
 `1st answer {"ok":false,"refusal":"closed"}`, `user rows: 1, account rows: 0`, retry `closed`, sign-in `401`.
-Fix (not applied): create user and account in one atomic batch as `Archive.write` does, or in the catch of
-`Identity.registerOwner` delete a user that has no credential account before answering, and report the real error
-instead of `closed`.
+Fixed: `Identity.registerOwner` removes a user that has no account row before it checks for an owner and after a failed
+sign-up, and `users.count` counts only users with an account, so the retry succeeds and the real error is reported instead of
+`closed`. The test is `registerOwner when the credential cannot be written` in `packages/auth/src/identity.test.ts`.
 
 ### F2. REAL BUG (race between two admin requests): a key can end up reaching a Mount it was not made for
 
