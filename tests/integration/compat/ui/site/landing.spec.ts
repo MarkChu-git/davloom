@@ -146,6 +146,7 @@ for (const locale of LOCALES) {
       page,
     }) => {
       await page.goto(home);
+      test.skip(!(await canDrawLight(page)), "this browser has no WebGL2");
       const canvas = page.locator("canvas").first();
       await expect(canvas).toHaveCount(1);
       const [box, title] = await Promise.all([
@@ -163,6 +164,10 @@ for (const locale of LOCALES) {
     });
   });
 }
+
+/** Whether the browser can draw the hero's light: without WebGL2 the page leaves it out. */
+const canDrawLight = (page: Page) =>
+  page.evaluate(() => document.createElement("canvas").getContext("webgl2") !== null);
 
 const files = (page: Page, locale: Locale) =>
   page
@@ -215,6 +220,10 @@ test("moves the light, and for a visitor who asks for less motion moves it more 
     const page = await context.newPage();
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    if (!(await canDrawLight(page))) {
+      await context.close();
+      return undefined;
+    }
     const canvas = page.locator("canvas").first();
     await expect(canvas).toBeVisible();
     const first = await canvas.screenshot();
@@ -224,8 +233,11 @@ test("moves the light, and for a visitor who asks for less motion moves it more 
     return { first, second };
   };
   const moving = await shoot("no-preference");
+  test.skip(moving === undefined, "this browser has no WebGL2");
+  if (moving === undefined) return;
   expect(Buffer.compare(moving.first, moving.second)).not.toBe(0);
   const calm = await shoot("reduce");
+  if (calm === undefined) return;
   expect(calm.first.length).toBeGreaterThan(1000);
   // A visitor who asked for less motion sees the light drift too, only more slowly: it never stops.
   expect(Buffer.compare(calm.first, calm.second)).not.toBe(0);

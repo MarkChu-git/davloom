@@ -61,8 +61,11 @@ export const test = base.extend<{
     async ({ page, expected }, use) => {
       const found: string[] = [];
       page.on("console", (message) => {
-        // The hero's WebGL canvas, in a headless browser with no GPU, makes the driver say so.
-        if (message.text().includes("GL Driver Message")) return;
+        // The hero's WebGL canvas, in a headless browser with no GPU, makes the driver or the
+        // browser say so: the light is then left out, which is what the page does.
+        if (/GL Driver Message|Failed to create WebGL context/.test(message.text())) return;
+        // Firefox logs a font it was still loading when the visitor moved on (NS_BINDING_ABORTED).
+        if (/downloadable font: download failed .* status=2152398850/.test(message.text())) return;
         if (message.type() === "error" || message.type() === "warning") {
           found.push(`console.${message.type()}: ${message.text()}`);
         }
