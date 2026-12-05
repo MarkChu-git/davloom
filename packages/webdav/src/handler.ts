@@ -524,12 +524,17 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
     if (blocked) return blocked;
     if (entry?.kind === "collection") return empty(405, { allow: methods });
     const limited = limitStream(request.body, maxFileSize);
+    // If-None-Match: * was true when the entry was read; the store decides it again when it commits,
+    // so a file another client created in between is not replaced.
+    const createOnly = request.headers.get("if-none-match")?.trim() === "*";
     const written = await storage.write(path, limited.body, {
       size,
       contentType: request.headers.get("content-type"),
+      ...(createOnly ? { ifAbsent: true } : {}),
     });
     if (limited.exceeded()) return empty(413);
-    if (!written.ok) return failed(written.failure);
+    if (!written.ok)
+      return createOnly && written.failure === "exists" ? empty(412) : failed(written.failure);
     return empty(written.value.created ? 201 : 204, {
       etag: quoteTag(written.value.entry.etag),
       "last-modified": httpDate(written.value.entry.modified),

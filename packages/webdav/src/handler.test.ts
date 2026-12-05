@@ -225,6 +225,21 @@ describe("conditional requests", () => {
     expect((await put("/n", "x", { "if-none-match": "*" })).status).toBe(412);
   });
 
+  it("If-None-Match: * on PUT does not replace a file that another client created meanwhile", async () => {
+    const { storage: inner } = setup();
+    // The other client's file appears after the entry was read and before this body is stored.
+    const racing: typeof inner = {
+      ...inner,
+      write: async (path, body, writeOptions) => {
+        await inner.write(path, new Blob(["theirs"]).stream(), { size: 6 });
+        return await inner.write(path, body, writeOptions);
+      },
+    };
+    const { put, dav } = setup({ storage: racing });
+    expect((await put("/n", "mine", { "if-none-match": "*" })).status).toBe(412);
+    expect(await (await dav("GET", "/n")).text()).toBe("theirs");
+  });
+
   it("If-Match on a missing file fails", async () => {
     const { put } = setup();
     expect((await put("/n", "x", { "if-match": "*" })).status).toBe(412);
