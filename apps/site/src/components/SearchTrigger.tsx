@@ -47,7 +47,14 @@ const styles = stylex.create({
 });
 
 /** The search field of the top bar: it opens the palette, and says which keys do too. */
-export const SearchTrigger = ({ onOpen }: { onOpen: () => void }) => {
+export const SearchTrigger = ({
+  onOpen,
+  onIntent,
+}: {
+  onOpen: () => void;
+  /** Called when a pointer or the keyboard reaches the button, so the palette can load first. */
+  onIntent?: () => void;
+}) => {
   const t = useT();
   return (
     <span {...stylex.props(styles.host)}>
@@ -55,6 +62,8 @@ export const SearchTrigger = ({ onOpen }: { onOpen: () => void }) => {
         type="button"
         aria-label={t("search.trigger")}
         onClick={onOpen}
+        onPointerEnter={onIntent}
+        onFocus={onIntent}
         {...stylex.props(styles.trigger)}
       >
         <Search size={16} aria-hidden />

@@ -6,14 +6,13 @@ import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { LoomMark } from "@davloom/ui";
 import { useRouterState } from "@tanstack/react-router";
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { REPOSITORY_URL } from "../content/nav";
 import { useT } from "../i18n/context";
 import { withLocale } from "../i18n/locale";
 import { GithubMark } from "./GithubMark";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { NavMenu, type MenuLink } from "./NavMenu";
-import { SearchPalette } from "./SearchPalette";
 import { SearchTrigger } from "./SearchTrigger";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -31,6 +30,14 @@ const styles = stylex.create({
   // shell is told it is never on a phone, and this hides the sidebar there; the menu has it.
   sideNav: { display: { default: null, "@media (max-width: 760px)": "none" } },
 });
+
+// The palette holds the text of every page for its index, so it loads when it is first wanted:
+// a visitor who never searches does not download it, and a page that needs none of the
+// documentation's text (the landing page) does not carry it.
+const loadSearchPalette = () => import("./SearchPalette");
+const SearchPalette = lazy(() =>
+  loadSearchPalette().then((module) => ({ default: module.SearchPalette })),
+);
 
 /** Opens the search on ⌘K or Ctrl+K, and on "/" outside a field, as the documentation sites do. */
 const useSearchShortcut = (open: () => void) => {
@@ -76,10 +83,16 @@ export const SiteShell = ({
   const t = useT();
   const { locale } = t;
   const [isSearching, setIsSearching] = useState(false);
+  // Once the palette has been wanted it stays mounted, so closing it can animate.
+  const [hasSearched, setHasSearched] = useState(false);
+  const openSearch = useCallback(() => {
+    setHasSearched(true);
+    setIsSearching(true);
+  }, []);
   // The menu stays open for the page it was opened on, so a link inside it closes it by moving on.
   const [menuPath, setMenuPath] = useState<string | undefined>(undefined);
   const path = useRouterState({ select: (state) => state.location.pathname });
-  useSearchShortcut(useCallback(() => setIsSearching(true), []));
+  useSearchShortcut(openSearch);
   // Marks the page once its frame has handlers, so a test (or a script) that acts on the
   // prerendered HTML waits for this instead of clicking a button that does nothing yet.
   useEffect(() => {
@@ -125,7 +138,7 @@ export const SiteShell = ({
             }
             endContent={
               <>
-                <SearchTrigger onOpen={() => setIsSearching(true)} />
+                <SearchTrigger onOpen={openSearch} onIntent={() => void loadSearchPalette()} />
                 <LanguageSwitch />
                 <ThemeToggle />
                 <Button
@@ -160,7 +173,11 @@ export const SiteShell = ({
       >
         {children}
       </AppShell>
-      <SearchPalette isOpen={isSearching} onOpenChange={setIsSearching} />
+      {hasSearched ? (
+        <Suspense fallback={null}>
+          <SearchPalette isOpen={isSearching} onOpenChange={setIsSearching} />
+        </Suspense>
+      ) : null}
     </>
   );
 };

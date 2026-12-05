@@ -11,6 +11,37 @@ import { openSite, setUpSite } from "../testing";
 
 setUpSite();
 
+describe("the search", () => {
+  it("is not on the page until it is wanted, then opens with the shortcut, the button and closes", async () => {
+    await openSite("/");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const user = userEvent.setup();
+    await user.keyboard("/");
+    expect(await screen.findByRole("dialog")).toBeDefined();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByRole("dialog")).toBeDefined();
+  });
+
+  it.each([
+    ["Ctrl+/", "{Control>}/{/Control}"],
+    ["Alt+/", "{Alt>}/{/Alt}"],
+    ["Meta+/", "{Meta>}/{/Meta}"],
+  ])("leaves %s to the browser", async (_name, keys) => {
+    await openSite("/");
+    await userEvent.setup().keyboard(keys);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens with Ctrl+K from anywhere, even from a field", async () => {
+    await openSite("/");
+    const user = userEvent.setup();
+    await user.keyboard("{Control>}k{/Control}");
+    expect(await screen.findByRole("dialog")).toBeDefined();
+  });
+});
+
 describe("the landing page", () => {
   it("names the product, offers both ways to start and links the documentation", async () => {
     await openSite("/");
@@ -136,6 +167,26 @@ describe("the API reference", () => {
   it("says that a public route needs no session", async () => {
     await openSite("/reference/get-health");
     expect(screen.getByText("Needs no session.")).toBeDefined();
+  });
+
+  it("shows the answers and the fields of an operation in Chinese on a Chinese page", async () => {
+    await openSite("/zh/reference/get-health");
+    // The answer's sentence is also the summary under the title, so it is there twice.
+    expect(screen.getAllByText("服务器是否在正常响应")).toHaveLength(2);
+    expect(screen.queryByText("Whether the server answers")).toBeNull();
+    expect(screen.getByText("拒绝，附带错误码")).toBeDefined();
+  });
+
+  it("keeps the English of the answers on an English page", async () => {
+    await openSite("/reference/get-health");
+    expect(screen.getAllByText("Whether the server answers")).toHaveLength(2);
+    expect(screen.getByText("A refusal, with its code")).toBeDefined();
+  });
+
+  it("writes the comments of the sign-in example in the language of the page", async () => {
+    await openSite("/zh/reference");
+    expect(screen.getByText(/登录；cookie 文件会保存会话 cookie/)).toBeDefined();
+    expect(screen.queryByText(/Sign in; the cookie jar/)).toBeNull();
   });
 
   it("does not know an operation that is not listed", async () => {
