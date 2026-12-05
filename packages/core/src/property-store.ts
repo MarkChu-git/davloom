@@ -54,10 +54,13 @@ export const createMemoryPropertyStore = (): PropertyStore => {
   };
   return {
     get: (paths) => {
-      const result: Record<string, readonly DeadProperty[]> = {};
-      for (const path of paths) {
-        result[pathKey(path)] = [...(store.get(pathKey(path))?.values() ?? [])].toSorted(byName);
-      }
+      // Object.fromEntries defines every key as its own, also `__proto__`, which an assignment would not.
+      const result: Record<string, readonly DeadProperty[]> = Object.fromEntries(
+        paths.map((path) => [
+          pathKey(path),
+          [...(store.get(pathKey(path))?.values() ?? [])].toSorted(byName),
+        ]),
+      );
       return Promise.resolve(ok(result));
     },
     patch: (path, set, remove) => {

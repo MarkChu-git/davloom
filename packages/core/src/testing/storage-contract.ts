@@ -1,5 +1,5 @@
 import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { createMemoryStorage } from "../memory-storage";
 import { pathKey, type Path, type StorageBackend, type StorageResult } from "../storage";
 
@@ -457,6 +457,23 @@ export const storageContract = (adapter: string, { make, runs = 60 }: ContractOp
       const after = await storage.properties([["c", "f"]]);
       expect(after.ok && after.value["c/f"]).toEqual([]);
     });
+
+    // The answer is a plain object keyed by path, so a name that `Object.prototype` knows must
+    // still be an own key: PROPFIND reads it with `Object.hasOwn` and shows the properties only then.
+    it.each(["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf"])(
+      "keeps the dead properties of an entry named %s as its own key",
+      async (name) => {
+        const storage = await make();
+        await run(storage, { op: "write", path: [name], text: "x" });
+        await run(storage, { op: "prop", path: [name], value: "x" });
+        const found = await storage.properties([[name]]);
+        assert(found.ok);
+        expect(Object.hasOwn(found.value, name)).toBe(true);
+        expect(Object.getOwnPropertyDescriptor(found.value, name)?.value).toEqual([
+          { name: "{urn:t}p", xml: '<p xmlns="urn:t">x</p>' },
+        ]);
+      },
+    );
 
     it("a shallow copy of a collection copies the collection alone", async () => {
       const storage = await make();

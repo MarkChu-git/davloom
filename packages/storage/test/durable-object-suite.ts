@@ -55,6 +55,45 @@ export const durableObjectSuite = (
       expect(result.ok && (await read(result.value.body))).toEqual(data.slice(start, stop));
     });
 
+    // The pull loop of `read` against every pair of points where a chunk begins or ends, for files
+    // that end inside a chunk, at its end and just after it (formal/fstar/storage/Chunks.fst).
+    it.each([CHUNK_BYTES - 1, CHUNK_BYTES, CHUNK_BYTES + 1, 2 * CHUNK_BYTES])(
+      "reads every range between the chunk boundaries of a file of %i bytes",
+      { timeout: 60_000 },
+      async (length) => {
+        const storage = fresh();
+        const data = bytes(length);
+        await storage.write(["f"], streamOf(data), { size: length });
+        const points = [
+          ...new Set(
+            [
+              0,
+              1,
+              CHUNK_BYTES - 1,
+              CHUNK_BYTES,
+              CHUNK_BYTES + 1,
+              2 * CHUNK_BYTES - 1,
+              length - 1,
+              length,
+            ].filter((point) => point >= 0 && point <= length),
+          ),
+        ];
+        for (const start of points) {
+          for (const stop of points) {
+            if (stop <= start) continue;
+            const result = await storage.read(["f"], { start, stop });
+            const got = result.ok ? await read(result.value.body) : new Uint8Array();
+            // A loop, since toEqual on a megabyte is slow.
+            let differs = got.length !== stop - start;
+            for (let index = 0; !differs && index < got.length; index += 1) {
+              differs = got[index] !== data[start + index];
+            }
+            expect(differs, `${start}-${stop}`).toBe(false);
+          }
+        }
+      },
+    );
+
     it("moving a collection keeps the content of everything under it", async () => {
       const storage = fresh();
       await storage.createCollection(["d"]);

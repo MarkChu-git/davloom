@@ -579,6 +579,24 @@ describe("PROPPATCH", () => {
     expect(gone).toContain("404 Not Found");
   });
 
+  it.each(["__proto__", "constructor", "toString", "hasOwnProperty"])(
+    "reads back a dead property of a file named %s",
+    async (name) => {
+      const { put, dav } = setup();
+      await put(`/${name}`, "x");
+      await dav("PROPPATCH", `/${name}`, {
+        body: update("<D:set><D:prop><Z:color>blue</Z:color></D:prop></D:set>"),
+      });
+      const read = await (
+        await dav("PROPFIND", `/${name}`, {
+          headers: { depth: "0" },
+          body: propfindBody('<D:prop><Z:color xmlns:Z="urn:z"/></D:prop>'),
+        })
+      ).text();
+      expect(read).toContain('<color xmlns="urn:z">blue</color>');
+    },
+  );
+
   it("refuses to set a live property and fails the rest with 424", async () => {
     const { put, dav } = setup();
     await put("/f", "x");
