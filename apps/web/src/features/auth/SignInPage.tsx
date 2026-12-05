@@ -154,7 +154,9 @@ export const SignInPage = ({ redirect }: { redirect?: string }) => {
   // answer comes.
 
   const signedIn = async () => {
-    await client.invalidateQueries({ queryKey: keys.me });
+    // Reset, not invalidate: nothing observes `me` here, so invalidating would only mark it stale
+    // and the Dashboard would still see the 401 of the ended session and bounce back to sign-in.
+    await client.resetQueries({ queryKey: keys.me });
     await navigate({ href: target, replace: true });
   };
 

@@ -96,6 +96,20 @@ describe("StepUpDialog", () => {
     expect(calls.some((call) => call.url.endsWith("/api/verify"))).toBe(false);
   });
 
+  it("settles a waiting request as cancelled when the dialog unmounts, so the next one asks again", async () => {
+    const first = await show(world());
+    const refused = apiCall(() => api.keys.post({})).catch((error: unknown) => error);
+    await screen.findByRole("dialog", { name: "Verify it is you" });
+    first.unmount();
+    expect(await refused).toMatchObject({ status: 403, code: "verification_required" });
+
+    await show(world());
+    const again = apiCall(() => api.keys.post({})).catch((error: unknown) => error);
+    const dialog = await screen.findByRole("dialog", { name: "Verify it is you" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(await again).toMatchObject({ status: 403, code: "verification_required" });
+  });
+
   it("verifies with a passkey, then runs the refused request again", async () => {
     const credentials = stubPasskeys();
     let verified = false;

@@ -521,6 +521,22 @@ describe("CredentialsPage, create", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("still shows the secret when the form was closed while the request was pending", async () => {
+    let answer!: (response: Response) => void;
+    await renderPage(<Page />, {
+      api: keysApi([], {
+        "POST /api/keys": () => new Promise<Response>((resolve) => (answer = resolve)),
+      }),
+    });
+    const dialog = await openForm();
+    await fill(within(dialog).getByRole("textbox", { name: /^Name/ }), "Tablet{Enter}");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    answer(json({ id: "new", key: "dvk_x" }));
+    expect(await screen.findByRole("heading", { name: "Key “Tablet” is ready" })).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "API key" }).value).toBe("dvk_x");
+  });
+
   it("keeps the new key on screen through Escape, until Done", async () => {
     await renderPage(<Page />, {
       api: keysApi([], { "POST /api/keys": () => json({ id: "new", key: "dvk_x" }) }),

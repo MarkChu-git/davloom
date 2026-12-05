@@ -160,19 +160,23 @@ export const StepUpDialog = () => {
   const [formKey, setFormKey] = useState("verify-0");
   const resolve = useRef<(verified: boolean) => void>(undefined);
 
-  useEffect(
-    () =>
-      setStepUpHandler(
-        () =>
-          new Promise<boolean>((done) => {
-            resolve.current = done;
-            verifyCount += 1;
-            setFormKey(`verify-${verifyCount}`);
-            setIsOpen(true);
-          }),
-      ),
-    [],
-  );
+  useEffect(() => {
+    const remove = setStepUpHandler(
+      () =>
+        new Promise<boolean>((done) => {
+          resolve.current = done;
+          verifyCount += 1;
+          setFormKey(`verify-${verifyCount}`);
+          setIsOpen(true);
+        }),
+    );
+    return () => {
+      // Unmounting while the dialog waits (the session ended) must not leave the request hanging.
+      remove();
+      resolve.current?.(false);
+      resolve.current = undefined;
+    };
+  }, []);
 
   const close = (verified: boolean) => {
     setIsOpen(false);

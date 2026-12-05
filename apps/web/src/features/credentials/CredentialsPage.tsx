@@ -242,15 +242,19 @@ const CreateKeyForm = ({
     if (create.isPending) {
       return;
     }
-    create.mutate(
-      {
+    // `mutateAsync` rather than `mutate` with a callback: the callback is dropped once the form
+    // is closed, which would lose the one chance to show the secret. The error shows in the form.
+    create
+      .mutateAsync({
         name: trimmed,
         access: isReadOnly ? "read-only" : "read-write",
         expiresInDays: expiry === "never" ? null : Number(expiry),
         ...(scope.paths === null ? {} : { paths: scope.paths }),
-      },
-      { onSuccess: ({ key }) => onCreate(trimmed, key) },
-    );
+      })
+      .then(
+        ({ key }) => onCreate(trimmed, key),
+        () => undefined,
+      );
   };
 
   return (
