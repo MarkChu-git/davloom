@@ -117,6 +117,8 @@ test.describe("closing it", () => {
     await page.goto("/docs");
     await bar(page, "en").search.click();
     await expect(dialog(page, "en")).toBeVisible();
+    // Once the field has focus the palette has finished opening and listens for a click outside.
+    await expect(input(page)).toBeFocused();
     await page.mouse.click(4, 600);
     await expect(dialog(page, "en")).toBeHidden();
   });
