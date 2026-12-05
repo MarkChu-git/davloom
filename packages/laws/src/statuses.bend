@@ -20,6 +20,7 @@ type Failure is Data:
   FHiddenObjects{}
   FCrossBackend{}
   FTooMany{}
+  FPreconditionFailed{}
 
 def status(f: Failure) -> Nat:
   match f:
@@ -57,6 +58,9 @@ def status(f: Failure) -> Nat:
       502n
     case FTooMany{}:
       403n
+    # A write that expected a file with an ETag found another: If-Match is false (RFC 9110 §13.1.1).
+    case FPreconditionFailed{}:
+      412n
 
 # COPY and MOVE answer a refused overwrite with 412 and the root or a copy into itself with 403
 # (RFC 4918 §9.8.5, §9.9.4); every other failure keeps its status.
@@ -93,4 +97,6 @@ def transfer_status(f: Failure) -> Nat:
     case FCrossBackend{}:
       status(f)
     case FTooMany{}:
+      status(f)
+    case FPreconditionFailed{}:
       status(f)

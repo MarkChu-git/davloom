@@ -216,6 +216,46 @@ describe("S3 driver requests", () => {
     expect(seen[0]?.url.pathname).toBe("/b/");
   });
 
+  it("sends the expected ETag of a put as If-Match, quoted, and stores the new object", async () => {
+    answer = () => new Response(null, { headers: { etag: '"new"' } });
+    const put = await driver().put("k", null, { created: 1, ifMatch: "old" });
+    expect(put).toEqual({ ok: true, value: { etag: "new" } });
+    expect(seen[0]?.method).toBe("PUT");
+    expect(seen[0]?.headers.get("if-match")).toBe('"old"');
+    expect(seen[0]?.headers.has("if-none-match")).toBe(false);
+  });
+
+  it("sends neither condition for a put that has none", async () => {
+    answer = () => new Response(null, { headers: { etag: '"new"' } });
+    await driver().put("k", null, { created: 1 });
+    expect(seen[0]?.headers.has("if-match")).toBe(false);
+    expect(seen[0]?.headers.has("if-none-match")).toBe(false);
+  });
+
+  it.each([
+    ["412 PreconditionFailed", "PreconditionFailed", 412],
+    ["404 NoSuchKey, for a key that holds nothing", "NoSuchKey", 404],
+  ])("answers precondition-failed to an If-Match put that gets %s", async (_, code, status) => {
+    answer = () => s3Error(code, status);
+    expect(await driver().put("k", null, { created: 1, ifMatch: "old" })).toEqual({
+      ok: false,
+      failure: "precondition-failed",
+    });
+  });
+
+  it("keeps 412 as exists for a create-only put, and a 404 as not found without If-Match", async () => {
+    answer = () => s3Error("PreconditionFailed", 412);
+    expect(await driver().put("k", null, { created: 1, ifNoneMatch: true })).toEqual({
+      ok: false,
+      failure: "exists",
+    });
+    answer = () => s3Error("NoSuchKey", 404);
+    expect(await driver().put("k", null, { created: 1 })).toEqual({
+      ok: false,
+      failure: "not-found",
+    });
+  });
+
   it("lists recursively, and takes keys as they are from a store that ignores the encoding", async () => {
     answer = () =>
       listing(

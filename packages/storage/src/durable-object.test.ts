@@ -90,6 +90,29 @@ describe("the Durable Objects adapter on its SQLite rows", () => {
     expect(await late).toEqual({ ok: false, failure: "exists" });
   });
 
+  it("refuses an If-Match write when the file was replaced while the body arrived", async () => {
+    const object = new StorageObject(sqliteObjectState(engine()), env);
+    const first = await object.write(["f"], streamOf("v0"), {});
+    if (!first.ok) throw new Error("the first write failed");
+    let release: (() => void) | undefined;
+    const body = new ReadableStream<Uint8Array>({
+      start: (controller) =>
+        new Promise<void>((done) => {
+          release = () => {
+            controller.enqueue(new TextEncoder().encode("late"));
+            controller.close();
+            done();
+          };
+        }),
+    });
+    const late = object.write(["f"], body, { ifMatch: first.value.entry.etag });
+    await object.write(["f"], streamOf("other"), {});
+    release?.();
+    expect(await late).toEqual({ ok: false, failure: "precondition-failed" });
+    const read = object.read(["f"]);
+    expect(read.ok && (await new Response(read.value.body).text())).toBe("other");
+  });
+
   it("fails a read whose file is replaced between two chunks", async () => {
     const object = new StorageObject(sqliteObjectState(engine()), env);
     await object.write(["f"], new Blob([new Uint8Array(CHUNK_BYTES + 1)]).stream(), {});

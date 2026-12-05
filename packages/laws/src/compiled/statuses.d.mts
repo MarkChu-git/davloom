@@ -16,7 +16,8 @@ export type BendFailure =
   | Ctor<"FNameRefusedReplaced">
   | Ctor<"FHiddenObjects">
   | Ctor<"FCrossBackend">
-  | Ctor<"FTooMany">;
+  | Ctor<"FTooMany">
+  | Ctor<"FPreconditionFailed">;
 
 declare const module: {
   status(failure: BendFailure): number;

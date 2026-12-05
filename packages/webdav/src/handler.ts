@@ -542,10 +542,14 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
     // If-None-Match: * was true when the entry was read; the store decides it again when it commits,
     // so a file another client created in between is not replaced.
     const createOnly = request.headers.get("if-none-match")?.trim() === "*";
+    // Likewise If-Match: it held for the file read above, so the store replaces only that version.
+    // A request that meets it with a newer version, `*` included, is refused and may be retried.
+    const expected = request.headers.has("if-match") && entry ? entry.etag : undefined;
     const written = await storage.write(path, limited.body, {
       size,
       contentType: request.headers.get("content-type"),
       ...(createOnly ? { ifAbsent: true } : {}),
+      ...(expected === undefined ? {} : { ifMatch: expected }),
     });
     if (limited.exceeded()) return empty(413);
     if (!written.ok)

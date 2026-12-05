@@ -40,23 +40,30 @@ async function* partsOf(
   const reader = body.getReader();
   let part = new Uint8Array(size);
   let filled = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    let offset = 0;
-    while (offset < value.length) {
-      const take = Math.min(size - filled, value.length - offset);
-      part.set(value.subarray(offset, offset + take), filled);
-      filled += take;
-      offset += take;
-      if (filled === size) {
-        yield part;
-        part = new Uint8Array(size);
-        filled = 0;
+  let finished = false;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      let offset = 0;
+      while (offset < value.length) {
+        const take = Math.min(size - filled, value.length - offset);
+        part.set(value.subarray(offset, offset + take), filled);
+        filled += take;
+        offset += take;
+        if (filled === size) {
+          yield part;
+          part = new Uint8Array(size);
+          filled = 0;
+        }
       }
     }
+    if (filled > 0) yield part.slice(0, filled);
+    finished = true;
+  } finally {
+    // A reader that stops early, to refuse the write, gives the rest of the body up.
+    if (!finished) await reader.cancel().catch(() => undefined);
   }
-  if (filled > 0) yield part.slice(0, filled);
 }
 
 export interface R2DriverOptions {
@@ -83,14 +90,20 @@ export const createR2Driver = ({
       return ok(object ? { info: infoOf(object), body: object.body } : null);
     }),
 
-  put: (key, body, { length, contentType, created, ifNoneMatch }) =>
+  put: (key, body, { length, contentType, created, ifNoneMatch, ifMatch }) =>
     call(async () => {
+      // R2 answers null instead of storing when the condition does not hold, and decides it as
+      // part of the write that commits.
+      const conditions = new Headers();
+      if (ifNoneMatch) conditions.set("if-none-match", "*");
+      if (ifMatch !== undefined) conditions.set("if-match", `"${ifMatch}"`);
+      const conditional = ifNoneMatch === true || ifMatch !== undefined;
       const options: R2PutOptions = {
         httpMetadata: contentType ? { contentType } : undefined,
         customMetadata: { [CREATED_METADATA]: String(created) },
-        // R2 answers null instead of storing when an object already has the key.
-        ...(ifNoneMatch ? { onlyIf: new Headers({ "if-none-match": "*" }) } : {}),
+        ...(conditional ? { onlyIf: conditions } : {}),
       };
+      const refused = () => fail(ifMatch !== undefined ? "precondition-failed" : "exists");
       if (body === null || length !== undefined) {
         // A known length streams in one request; R2 needs the length up front.
         let value: ReadableStream<Uint8Array> | Uint8Array = new Uint8Array();
@@ -100,28 +113,58 @@ export const createR2Driver = ({
           value = fixed.readable;
         }
         const stored = await bucket.put(key, value, options);
-        return stored ? ok({ etag: unquote(stored.etag) }) : fail("exists");
+        return stored ? ok({ etag: unquote(stored.etag) }) : refused();
       }
-      // R2 has no conditional multipart upload, so a create-only body of unknown length is checked
-      // before the upload starts: two such writes racing for one new key can both succeed. The
-      // WebDAV engine sends create-only writes only with an empty body, which is atomic above.
-      if (ifNoneMatch && (await bucket.head(key))) {
-        await body.cancel();
-        return fail("exists");
-      }
-      // An unknown length goes up in parts, which R2 assembles only when every part arrived.
-      const upload = await bucket.createMultipartUpload(key, options);
+
+      // R2's binding has no conditional multipart completion (its S3 API has), so a condition on a
+      // body of unknown length is decided atomically only when the body fits one part, which goes
+      // up as one put. A longer body is checked against the key before its first part and again
+      // just before the upload completes; a key another client takes in between is left alone.
+      // What remains is the round trip between that last check and the completion, in which a
+      // write of another client to the same key can still be replaced.
+      const parts = partsOf(body, partSize);
       try {
-        const parts: R2UploadedPart[] = [];
-        for await (const part of partsOf(body, partSize)) {
-          parts.push(await upload.uploadPart(parts.length + 1, part));
+        // A condition needs to see whether a second part follows the first.
+        const ahead: Uint8Array[] = [];
+        let ended = false;
+        for (let wanted = conditional ? 2 : 1; wanted > 0 && !ended; wanted -= 1) {
+          const next = await parts.next();
+          if (next.done) ended = true;
+          else ahead.push(next.value);
         }
-        if (parts.length === 0) parts.push(await upload.uploadPart(1, new Uint8Array()));
-        const stored = await upload.complete(parts);
-        return ok({ etag: unquote(stored.etag) });
-      } catch (error) {
-        await upload.abort().catch(() => undefined);
-        throw error;
+        if (conditional && ended) {
+          const stored = await bucket.put(key, ahead[0] ?? new Uint8Array(), options);
+          return stored ? ok({ etag: unquote(stored.etag) }) : refused();
+        }
+        const holds = async () => {
+          const found = await bucket.head(key);
+          return (
+            (!ifNoneMatch || found === null) &&
+            (ifMatch === undefined || (found !== null && unquote(found.etag) === ifMatch))
+          );
+        };
+        if (conditional && !(await holds())) return refused();
+        const upload = await bucket.createMultipartUpload(key, options);
+        try {
+          const uploaded: R2UploadedPart[] = [];
+          const send = async (part: Uint8Array) => {
+            uploaded.push(await upload.uploadPart(uploaded.length + 1, part));
+          };
+          for (const part of ahead) await send(part);
+          for await (const part of parts) await send(part);
+          if (uploaded.length === 0) await send(new Uint8Array());
+          if (conditional && !(await holds())) {
+            await upload.abort().catch(() => undefined);
+            return refused();
+          }
+          const stored = await upload.complete(uploaded);
+          return ok({ etag: unquote(stored.etag) });
+        } catch (error) {
+          await upload.abort().catch(() => undefined);
+          throw error;
+        }
+      } finally {
+        await parts.return(undefined);
       }
     }),
 

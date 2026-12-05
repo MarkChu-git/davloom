@@ -2,7 +2,7 @@ import { compareKeys } from "../src/testing/memory-driver";
 
 // An R2 bucket held in memory, so the R2 driver runs with the unit tests on Bun as well as against
 // Miniflare's R2 in workerd (test:storage). It holds the calls the driver makes: head, get with a
-// range, put with `onlyIf: if-none-match *`, a listing with a delimiter in pages, delete and
+// range, put with `onlyIf: if-none-match *` or `if-match "<etag>"`, a listing with a delimiter in pages, delete and
 // multipart uploads. Miniflare's R2 stays the reference for the platform's behavior.
 
 interface Stored {
@@ -81,8 +81,10 @@ export const createMemoryR2 = (pageSize = 1000): MemoryR2 => {
     ) => {
       const bytes = await readAll(value);
       const onlyIf = options?.onlyIf;
-      if (onlyIf instanceof Headers && onlyIf.get("if-none-match") === "*" && objects.has(key)) {
-        return null;
+      if (onlyIf instanceof Headers) {
+        if (onlyIf.get("if-none-match") === "*" && objects.has(key)) return null;
+        const expected = onlyIf.get("if-match");
+        if (expected !== null && expected !== `"${objects.get(key)?.etag}"`) return null;
       }
       return store(key, bytes, options);
     },

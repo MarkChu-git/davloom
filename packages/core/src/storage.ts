@@ -58,6 +58,11 @@ export type StorageFailure =
    * stood there is gone.
    */
   | "name-refused-replaced"
+  /**
+   * A write that expected a file with a given ETag (`ifMatch`) found another file, or none, at
+   * commit time. Nothing changed.
+   */
+  | "precondition-failed"
   /** A copy or move between two backends, which the server does not perform. */
   | "cross-backend"
   /**
@@ -93,6 +98,12 @@ export interface WriteOptions {
   readonly contentType?: string | null | undefined;
   /** Create only: fail with `exists` when the path holds anything at commit time. */
   readonly ifAbsent?: boolean | undefined;
+  /**
+   * Replace only: fail with `precondition-failed` unless the path holds a file whose ETag is this
+   * one at commit time (compare-and-set), so two writes that expect the same ETag never both win.
+   * A path that holds a collection or lacks a parent fails as a write does without it.
+   */
+  readonly ifMatch?: string | undefined;
 }
 
 export interface Usage {

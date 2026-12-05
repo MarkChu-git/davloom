@@ -19,6 +19,7 @@ const EXPECTED: Record<FailureName, number> = {
   "hidden-objects": 409,
   "cross-backend": 502,
   "too-many": 403,
+  "precondition-failed": 412,
 };
 const SERVER: ReadonlySet<FailureName> = new Set([
   "insufficient-storage",
@@ -39,7 +40,7 @@ describe("failure statuses", () => {
   });
 
   it("names every failure once", () => {
-    expect(new Set(FAILURE_NAMES).size).toBe(16);
+    expect(new Set(FAILURE_NAMES).size).toBe(17);
     expect([...FAILURE_NAMES].toSorted()).toEqual(Object.keys(EXPECTED).toSorted());
   });
 });

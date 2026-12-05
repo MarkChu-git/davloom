@@ -211,8 +211,10 @@ function $status(_f_0) {
     return (409 );
   } else if (_f_0.$ === "FCrossBackend") {
     return (502 );
-  } else {
+  } else if (_f_0.$ === "FTooMany") {
     return (403 );
+  } else {
+    return (412 );
   }
 }
 
@@ -247,8 +249,10 @@ function $transfer_status(_f_0) {
     return $status({$: "FHiddenObjects"});
   } else if (_f_0.$ === "FCrossBackend") {
     return $status({$: "FCrossBackend"});
-  } else {
+  } else if (_f_0.$ === "FTooMany") {
     return $status({$: "FTooMany"});
+  } else {
+    return $status({$: "FPreconditionFailed"});
   }
 }
 export default {

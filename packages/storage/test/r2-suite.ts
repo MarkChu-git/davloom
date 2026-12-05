@@ -63,6 +63,51 @@ export const r2Suite = (runtime: string, bucket: R2Bucket, runs: number) => {
       });
     });
 
+    it("refuses a put that expects another ETag, with a known and an unknown length", async () => {
+      const driver = createR2Driver({ bucket: bucket });
+      const key = `${crypto.randomUUID()}/f`;
+      const first = await driver.put(key, streamOf(bytes(2)), { length: 2, created: 1 });
+      if (!first.ok) throw new Error("the first put failed");
+      const stale = { created: 1, ifMatch: "not-the-etag" };
+      const refused = { ok: false, failure: "precondition-failed" };
+      expect(await driver.put(key, streamOf(bytes(3)), { ...stale, length: 3 })).toEqual(refused);
+      expect(await driver.put(key, streamOf(bytes(3)), stale)).toEqual(refused);
+      expect(await driver.put(`${key}-missing`, null, stale)).toEqual(refused);
+      const head = await driver.head(key);
+      expect(head.ok && head.value?.etag).toBe(first.value.etag);
+      const replaced = await driver.put(key, streamOf(bytes(4)), {
+        created: 1,
+        ifMatch: first.value.etag,
+      });
+      expect(replaced.ok && replaced.value.etag).not.toBe(first.value.etag);
+    });
+
+    it("of writes that expect one ETag, with an unknown length, exactly one wins", async () => {
+      const storage = fresh();
+      const first = await storage.write(["f"], streamOf(bytes(1)), {});
+      if (!first.ok) throw new Error("the first write failed");
+      const results = await Promise.all(
+        [2, 3, 4, 5].map((length) =>
+          storage.write(["f"], streamOf(bytes(length)), { ifMatch: first.value.entry.etag }),
+        ),
+      );
+      expect(results.filter((result) => result.ok)).toHaveLength(1);
+      expect(results.every((result) => result.ok || result.failure === "precondition-failed")).toBe(
+        true,
+      );
+    });
+
+    it("of create-only writes of one key, with an unknown length, exactly one wins", async () => {
+      const storage = fresh();
+      const results = await Promise.all(
+        [2, 3, 4, 5].map((length) =>
+          storage.write(["f"], streamOf(bytes(length)), { ifAbsent: true }),
+        ),
+      );
+      expect(results.filter((result) => result.ok)).toHaveLength(1);
+      expect(results.every((result) => result.ok || result.failure === "exists")).toBe(true);
+    });
+
     it("copies an object with its metadata, and reports a missing source", async () => {
       const driver = createR2Driver({ bucket: bucket });
       const prefix = `${crypto.randomUUID()}/`;

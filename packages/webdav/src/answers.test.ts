@@ -173,6 +173,80 @@ const racing = (inner: StorageBackend): StorageBackend => ({
       : inner.write(path, body, options),
 });
 
+/** A backend that runs `before` just before its second write reaches the real one: the first sets the scene. */
+const beforeSecondWrite = (
+  inner: StorageBackend,
+  before: () => Promise<unknown>,
+): StorageBackend => {
+  let writes = 0;
+  return {
+    ...inner,
+    write: async (path, body, options) => {
+      writes += 1;
+      if (writes === 2) await before();
+      return inner.write(path, body, options);
+    },
+  };
+};
+
+const text = (value: string) => new Blob([value]).stream();
+
+describe("PUT preconditions decided where the write commits", () => {
+  it.each([
+    ["the tag", (etag: string) => etag],
+    ["a list that holds the tag", (etag: string) => `"other", ${etag}`],
+    ["*", () => "*"],
+  ])(
+    "If-Match: %s is refused with 412 when another client replaced the file meanwhile",
+    async (_, header) => {
+      const inner = createMemoryStorage();
+      const w = setup({
+        storage: beforeSecondWrite(inner, () => inner.write(["f"], text("rival"), {})),
+      });
+      const etag = (await w.put("/f", "v0")).headers.get("etag") ?? "";
+      const refused = await w.put("/f", "mine", { "if-match": header(etag) });
+      expect(refused.status).toBe(412);
+      expect(await (await w.dav("GET", "/f")).text()).toBe("rival");
+    },
+  );
+
+  it("If-Match is refused with 412 when another client removed the file meanwhile, and nothing is created", async () => {
+    const inner = createMemoryStorage();
+    const w = setup({ storage: beforeSecondWrite(inner, () => inner.remove(["f"])) });
+    const etag = (await w.put("/f", "v0")).headers.get("etag") ?? "";
+    expect((await w.put("/f", "mine", { "if-match": etag })).status).toBe(412);
+    expect((await w.dav("GET", "/f")).status).toBe(404);
+  });
+
+  it("of PUTs that all carry the same If-Match, exactly one is applied", async () => {
+    const w = setup();
+    const etag = (await w.put("/f", "v0")).headers.get("etag") ?? "";
+    const answers = await Promise.all(
+      ["a", "b", "c"].map((body) => w.put("/f", body, { "if-match": etag })),
+    );
+    expect(answers.map((a) => a.status).toSorted((a, b) => a - b)).toEqual([204, 412, 412]);
+    expect(["a", "b", "c"]).toContain(await (await w.dav("GET", "/f")).text());
+  });
+
+  it("hands the backend the tag it checked, and only for a request with an If-Match", async () => {
+    const inner = createMemoryStorage();
+    const seen: (string | undefined)[] = [];
+    const w = setup({
+      storage: {
+        ...inner,
+        write: (path, body, options) => {
+          seen.push(options.ifMatch);
+          return inner.write(path, body, options);
+        },
+      },
+    });
+    await w.put("/f", "v0");
+    const etag = (await w.put("/f", "v1")).headers.get("etag") ?? "";
+    await w.put("/f", "v2", { "if-match": etag });
+    expect(seen).toEqual([undefined, undefined, etag.slice(1, -1)]);
+  });
+});
+
 describe("LOCK", () => {
   it.each([
     ["a lock scope that is neither exclusive nor shared", lockinfo("bogus")],

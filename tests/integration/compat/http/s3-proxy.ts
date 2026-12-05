@@ -125,6 +125,25 @@ export const errorDocument = (code: string | undefined, message: string) =>
 const s3Error = (status: number, code: string, message: string) =>
   xml(status, errorDocument(code, message));
 
+/**
+ * The answer of S3 to a put or a completion whose If-None-Match or If-Match does not hold for the
+ * object at the key now: 412, or 404 for an If-Match on a key that holds nothing; null when both
+ * hold.
+ */
+const conditionFailure = (headers: Headers, current: StoredObject | undefined) => {
+  const failed = () =>
+    s3Error(
+      412,
+      "PreconditionFailed",
+      "At least one of the pre-conditions you specified did not hold",
+    );
+  if (headers.get("if-none-match") === "*" && current) return failed();
+  const expected = headers.get("if-match");
+  if (expected === null) return null;
+  if (!current) return s3Error(404, "NoSuchKey", "The specified key does not exist.");
+  return expected === `"${current.etag}"` ? null : failed();
+};
+
 /** S3 orders keys by their UTF-8 bytes, which differs from the order of UTF-16 strings. */
 const compareKeys = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 
@@ -333,6 +352,9 @@ export const createMemoryS3 = (pageSize = 1000) => {
         return new Response(null, { status: 204 });
       }
       if (method === "POST") {
+        // As S3 checks the conditions of a completion when the object is committed.
+        const refused = conditionFailure(request.headers, objects.get(key));
+        if (refused) return refused;
         const numbers = [...upload.parts.keys()].toSorted((a, b) => a - b);
         const body = new Uint8Array(
           await new Blob(numbers.map((n) => upload.parts.get(n) ?? new Uint8Array())).arrayBuffer(),
@@ -380,13 +402,8 @@ export const createMemoryS3 = (pageSize = 1000) => {
       }
       const body = new Uint8Array(await request.arrayBuffer());
       // Checked once the body is in, as S3 checks when it stores: of puts at once, one wins.
-      if (request.headers.get("if-none-match") === "*" && objects.has(key)) {
-        return s3Error(
-          412,
-          "PreconditionFailed",
-          "At least one of the pre-conditions you specified did not hold",
-        );
-      }
+      const refused = conditionFailure(request.headers, objects.get(key));
+      if (refused) return refused;
       const object = stored(body, request.headers.get("content-type"), metadataOf(request.headers));
       objects.set(key, object);
       return new Response(null, { headers: { etag: `"${object.etag}"` } });

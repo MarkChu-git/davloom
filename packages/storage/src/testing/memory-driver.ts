@@ -138,8 +138,14 @@ export const createMemoryDriver = (options: MemoryDriverOptions = {}): MemoryDri
         ok({ info: infoOf(key, stored), body: new Blob([bytes.slice()]).stream() }),
       );
     },
-    put: async (key, body, { length, contentType, created, ifNoneMatch }) => {
-      const failure = refused("put", key) ?? (ifNoneMatch && objects.has(key) ? "exists" : null);
+    put: async (key, body, { length, contentType, created, ifNoneMatch, ifMatch }) => {
+      const conditionFails = (): StorageFailure | null =>
+        ifNoneMatch && objects.has(key)
+          ? "exists"
+          : ifMatch !== undefined && objects.get(key)?.etag !== ifMatch
+            ? "precondition-failed"
+            : null;
+      const failure = refused("put", key) ?? conditionFails();
       if (failure) {
         await body?.cancel();
         return fail(failure);
@@ -153,7 +159,8 @@ export const createMemoryDriver = (options: MemoryDriverOptions = {}): MemoryDri
       if (length !== undefined && bytes.length !== length) return fail("unavailable");
       // Checked again with the store in one step, as S3 checks a conditional put: another put may
       // have stored the key while this body was read.
-      if (ifNoneMatch && objects.has(key)) return fail("exists");
+      const late = conditionFails();
+      if (late) return fail(late);
       store(key, bytes, created, contentType ?? null);
       return ok({ etag: objects.get(key)?.etag ?? "" });
     },
