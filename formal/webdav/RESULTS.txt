@@ -1,0 +1,36 @@
+LockStore.cfg                            | pass      | No error has been found.                   |       202118 |  14 |    7s
+m1a_no_below_clause.cfg                  | violated  | Invariant NoConflictingLocks               |           48 |   4 |    1s
+m1b_nonatomic_create.cfg                 | violated  | Invariant NoConflictingLocks               |         5904 |   5 |    2s
+m1c_refresh_no_expiry_guard.cfg          | violated  | Action property NoResurrection             |         3147 |   6 |    2s
+m1d_covering_ignores_depth.cfg           | violated  | Invariant CoveringMatchesLaw               |           13 |   3 |    1s
+m1e_shared_vs_exclusive_allowed.cfg      | violated  | Invariant NoConflictingLocks               |           52 |   4 |    2s
+m1f_token_reuse.cfg                      | violated  | Invariant TokensUnique                     |           44 |   4 |    1s
+ObjectStoreMove.cfg                      | pass      | No error has been found.                   |           74 |  14 |    1s
+ObjectStoreMove_edit.cfg                 | FINDING   | Invariant EditsSurviveRetry                |          207 |  13 |    1s
+ObjectStoreMove_delete.cfg               | FINDING   | Invariant DeletesSurviveRetry              |          214 |  13 |    2s
+m3a_copy_lost.cfg                        | violated  | Invariant NeverInNeither                   |           18 |   8 |    1s
+m3b_journal_kept.cfg                     | violated  | Invariant CompletedMoveIsClean             |           61 |  11 |    1s
+m3c_no_journal_guard.cfg                 | violated  | Invariant DeletesSurviveRetry              |           61 |  10 |    1s
+fix3_resume_skips_held.cfg               | pass-fix  | No error has been found.                   |          210 |  13 |    1s
+fix3_resume_skips_held_deletes.cfg       | still-FINDING | Invariant DeletesSurviveRetry              |          208 |  14 |    1s
+RequestRaces.cfg                         | pass      | No error has been found.                   |     16823837 |  25 |  205s
+ok_no_orphan_after_delete.cfg            | pass      | No error has been found.                   |      2122389 |  20 |   25s
+race_write_lock.cfg                      | FINDING   | Invariant NoWriteWithoutToken              |        17261 |   8 |    2s
+race_lost_lock.cfg                       | FINDING   | Invariant GrantedLockKept                  |        22207 |   9 |    3s
+race_if_match.cfg                        | FINDING   | Invariant IfMatchPutHolds                  |         1046 |   8 |    1s
+race_if_none_match.cfg                   | FINDING   | Invariant IfNoneMatchPutHolds              |        37963 |  12 |    3s
+orphan_move_overwrite.cfg                | FINDING   | Invariant NoOrphanLock                     |       178871 |  12 |    5s
+orphan_cleanup_failure.cfg               | FINDING   | Invariant NoOrphanLock                     |         4297 |   8 |    2s
+info_refused_lock.cfg                    | FINDING   | Invariant RefusedLockChangesNothing        |       736970 |  13 |   10s
+fix_lost_lock.cfg                        | pass-fix  | No error has been found.                   |      4908368 |  20 |   57s
+fix_if_none_match.cfg                    | pass-fix  | No error has been found.                   |        81264 |  19 |    4s
+fix_orphan_move_overwrite.cfg            | pass-fix  | No error has been found.                   |      1116563 |  20 |   17s
+m2a_put_skips_parent_lock.cfg            | violated  | Invariant NoWriteWithoutToken              |       213123 |  12 |    6s
+m2b_delete_skips_member_locks.cfg        | violated  | Invariant NoWriteWithoutToken              |         2258 |   7 |    2s
+m2c_move_skips_destination.cfg           | violated  | Invariant NoWriteWithoutToken              |         2264 |   8 |    2s
+m2d_check_ignores_locks.cfg              | violated  | Invariant NoWriteWithoutToken              |         3032 |   8 |    3s
+m2e_lock_ignores_conflicts.cfg           | violated  | Invariant NoConflictingLocks               |         1104 |   8 |    2s
+m2f_put_ignores_preconditions.cfg        | violated  | Invariant IfNoneMatchPutHolds              |           44 |   5 |    1s
+m2g_cleanup_noop.cfg                     | violated  | Invariant NoOrphanLock                     |         7980 |   9 |    2s
+m2h_put_without_parent_check.cfg         | violated  | Invariant TreeShape                        |          626 |   9 |    2s
+m2i_lock_skips_conflict_check.cfg        | violated  | Invariant RefusedLockChangesNothing        |       284924 |  13 |    6s
