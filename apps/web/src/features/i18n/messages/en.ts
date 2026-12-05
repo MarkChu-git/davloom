@@ -563,6 +563,8 @@ export const en = {
   "profile.save": "Save profile",
   "profile.cannotRead": "Cannot read the profile",
   // Activity (the audit trail).
+  "activity.twoFactor.setupStarted": "Started setting up two-step verification",
+  "activity.twoFactor.secretViewed": "Viewed the two-step verification secret",
   "activity.twoFactor.enabled": "Turned on two-step verification",
   "activity.twoFactor.disabled": "Turned off two-step verification",
   "activity.twoFactor.backupCodes": "Made new backup codes",

@@ -19,11 +19,18 @@ const failed = (failure: StorageFailure) => ({ ok: false, failure });
 const failingProperties = () => {
   const inner = createMemoryPropertyStore();
   let rule: ((call: string) => boolean) | null = null;
+  let interleaved: { when: (call: string) => boolean; run: () => Promise<unknown> } | null = null;
   const calls: string[] = [];
   const wrap =
     <A extends unknown[], R>(call: string, run: (...args: A) => Promise<R>) =>
     async (...args: A): Promise<R | { ok: false; failure: "unavailable" }> => {
       calls.push(call);
+      // A competing request runs here, once, as the call starts.
+      const competing = interleaved?.when(call) ? interleaved : null;
+      if (competing) {
+        interleaved = null;
+        await competing.run();
+      }
       if (rule?.(call)) return { ok: false, failure: "unavailable" };
       return await run(...args);
     };
@@ -39,6 +46,10 @@ const failingProperties = () => {
     calls,
     failWhen: (next: ((call: string) => boolean) | null) => {
       rule = next;
+    },
+    /** Runs `run` once, just before the next call that `when` holds for. */
+    interleave: (when: (call: string) => boolean, run: () => Promise<unknown>) => {
+      interleaved = { when, run };
     },
   };
 };
@@ -284,9 +295,9 @@ describe("the record of a move", () => {
     await storage.createCollection(["src"]);
     seedFiles(driver, 2);
     // Everything moved, but dropping the record failed: the source is gone and the record stays.
-    // The move drops the destination's properties, then records under it, then its own record.
+    // The move drops the destination's properties, then the records under and into it, then its own.
     let removals = 0;
-    properties.failWhen((call) => call === "removeTree" && (removals += 1) === 3);
+    properties.failWhen((call) => call === "removeTree" && (removals += 1) === 4);
     expect(await storage.move(["src"], ["dst"], { overwrite: true })).toEqual(
       failed("unavailable"),
     );
@@ -321,6 +332,234 @@ describe("the record of a move", () => {
     // copy holds the three files left in the source, so dst ends with three, not 1,002.
     await storage.move(["copy"], ["dst"], { overwrite: true });
     expect(fileCount(await snapshot(storage), "dst")).toBe(3);
+  });
+});
+
+const readText = async (storage: StorageBackend, path: string[]) => {
+  const read = await storage.read(path);
+  return read.ok ? await new Response(read.value.body).text() : read.failure;
+};
+
+const retry = (storage: StorageBackend) => storage.move(["src"], ["dst"], { overwrite: true });
+
+const stopsRemoving = (driver: MemoryDriver) => {
+  driver.failWhen((call) => (call === "delete" ? "unavailable" : null));
+};
+
+// A store may give a copy another etag than its source: R2 and S3 do for a multipart upload.
+const crashAfterCopy = async () => {
+  const made = await stopped();
+  made.driver.copiesGetNewEtag(true);
+  await made.storage.write(["src", "late"], text("late"), {});
+  // The resume records the copy it is about to make, copies, and stops before it records the copy.
+  let patches = 0;
+  made.properties.failWhen((call) => call === "patch" && (patches += 1) === 2);
+  expect(await retry(made.storage)).toEqual(failed("unavailable"));
+  made.properties.failWhen(null);
+  expect(await readText(made.storage, ["dst", "late"])).toBe("late");
+  return made;
+};
+
+describe("a resume after the destination changed", () => {
+  // `stopped()` leaves dst whole (1,002 files), src with f0999, f1000 and f1001 and the move record.
+  it("keeps an edit of a file the stopped move had copied", async () => {
+    const { storage } = await stopped();
+    await storage.write(["dst", "f0001"], text("edited"), {});
+    expect(await retry(storage)).toEqual({ ok: true, value: { replaced: true } });
+    expect(await readText(storage, ["dst", "f0001"])).toBe("edited");
+    expect(await readText(storage, ["dst", "f1001"])).toBe("v1001");
+    expect(Object.keys(await snapshot(storage)).some((key) => key.startsWith("src"))).toBe(false);
+  });
+
+  it("keeps the edit of a file the source still holds", async () => {
+    const { storage } = await stopped();
+    await storage.write(["dst", "f1001"], text("edited"), {});
+    await retry(storage);
+    expect(await readText(storage, ["dst", "f1001"])).toBe("edited");
+  });
+
+  it("does not bring back a file that was deleted from the destination", async () => {
+    const { storage } = await stopped();
+    await storage.remove(["dst", "f1001"]);
+    await storage.remove(["dst", "f0002"]);
+    expect(await retry(storage)).toEqual({ ok: true, value: { replaced: true } });
+    expect(await readText(storage, ["dst", "f1001"])).toBe("not-found");
+    expect(await readText(storage, ["dst", "f0002"])).toBe("not-found");
+    expect(Object.keys(await snapshot(storage)).some((key) => key.startsWith("src"))).toBe(false);
+  });
+
+  it("keeps an edit made while the resume removes the source", async () => {
+    const { driver, storage } = await stopped();
+    let edited = false;
+    // Another tool writes the destination at the step where the resume deletes the source's keys.
+    driver.failWhen((call) => {
+      if (call === "delete" && !edited) {
+        edited = true;
+        driver.seed("dav/dst/f1001", "edited");
+      }
+      return null;
+    });
+    await retry(storage);
+    expect(edited).toBe(true);
+    expect(await readText(storage, ["dst", "f1001"])).toBe("edited");
+  });
+
+  it("refuses, and loses nothing, when the source file changed and the destination holds it", async () => {
+    const { storage } = await stopped();
+    await storage.write(["src", "f1001"], text("changed in the source"), {});
+    const before = await snapshot(storage);
+    expect(await retry(storage)).toEqual(failed("exists"));
+    expect(await snapshot(storage)).toEqual(before);
+  });
+
+  it("refuses, and loses nothing, when a file added to the source meets one at the destination", async () => {
+    const { storage } = await stopped();
+    await storage.write(["src", "late"], text("from the source"), {});
+    await storage.write(["dst", "late"], text("from a client"), {});
+    const before = await snapshot(storage);
+    expect(await retry(storage)).toEqual(failed("exists"));
+    expect(await snapshot(storage)).toEqual(before);
+  });
+
+  it("finishes on a retry when a resume that brought over a new file stopped while removing", async () => {
+    const { driver, storage } = await stopped();
+    await storage.write(["src", "late"], text("late"), {});
+    stopsRemoving(driver);
+    expect(await retry(storage)).toEqual(failed("unavailable"));
+    driver.failWhen(null);
+    expect(await retry(storage)).toEqual({ ok: true, value: { replaced: true } });
+    expect(await readText(storage, ["dst", "late"])).toBe("late");
+    expect(Object.keys(await snapshot(storage)).some((key) => key.startsWith("src"))).toBe(false);
+  });
+
+  it("finishes on a retry when the source file edited after the stop was brought over", async () => {
+    const { driver, storage } = await stopped();
+    // The client deleted its copy and edited the source's: the resume brings the edit over.
+    await storage.remove(["dst", "f1001"]);
+    await storage.write(["src", "f1001"], text("edited in the source"), {});
+    stopsRemoving(driver);
+    expect(await retry(storage)).toEqual(failed("unavailable"));
+    driver.failWhen(null);
+    expect(await retry(storage)).toEqual({ ok: true, value: { replaced: true } });
+    expect(await readText(storage, ["dst", "f1001"])).toBe("edited in the source");
+  });
+
+  it("finishes on a retry when the stopped resume's copy has another etag than its source", async () => {
+    const { storage } = await crashAfterCopy();
+    expect(await retry(storage)).toEqual({ ok: true, value: { replaced: true } });
+    expect(await readText(storage, ["dst", "late"])).toBe("late");
+    expect(Object.keys(await snapshot(storage)).some((key) => key.startsWith("src"))).toBe(false);
+  });
+
+  it("refuses, and loses nothing, when that source file changed after the stopped resume", async () => {
+    const { storage } = await crashAfterCopy();
+    await storage.write(["src", "late"], text("changed"), {});
+    const before = await snapshot(storage);
+    expect(await retry(storage)).toEqual(failed("exists"));
+    expect(await snapshot(storage)).toEqual(before);
+  });
+
+  it.each([
+    ["of the same size", "lat3"],
+    ["of another size", "something else"],
+  ])(
+    "refuses, and keeps the source file, when a client wrote a file %s where a resume stopped before copying",
+    async (_, written) => {
+      const { driver, storage } = await stopped();
+      driver.copiesGetNewEtag(true);
+      await storage.write(["src", "late"], text("late"), {});
+      // The resume records that it is about to copy `late`, and stops before it does.
+      driver.failWhen((call, key) =>
+        call === "copy" && key === "dav/src/late" ? "unavailable" : null,
+      );
+      expect(await retry(storage)).toEqual(failed("unavailable"));
+      driver.failWhen(null);
+      await storage.write(["dst", "late"], text(written), {});
+      expect(await retry(storage)).toEqual(failed("exists"));
+      expect(await readText(storage, ["src", "late"])).toBe("late");
+      expect(await readText(storage, ["dst", "late"])).toBe(written);
+    },
+  );
+
+  it("forgets what a resume attempted when the store refuses a name and it takes its copies back", async () => {
+    const { driver, properties, storage } = await stopped();
+    await storage.write(["src", "late"], text("late"), {});
+    driver.refuseKeys((key) => key === "dav/dst/late");
+    expect(await retry(storage)).toEqual(failed("name-refused"));
+    driver.refuseKeys(null);
+    const recorded = await properties.store.get([["..", "davloom-moves", "src"]]);
+    const xml = recorded.ok ? (recorded.value["../davloom-moves/src"]?.[0]?.xml ?? "") : "";
+    expect(xml).toContain('"attempted":[]');
+    // A client's file written there now is not taken for the resume's.
+    driver.copiesGetNewEtag(true);
+    await storage.write(["dst", "late"], text("lat3"), {});
+    expect(await retry(storage)).toEqual(failed("exists"));
+    expect(await readText(storage, ["src", "late"])).toBe("late");
+  });
+
+  it("refuses a file at the destination that no resume was about to copy, whatever its etag", async () => {
+    const { driver, storage } = await stopped();
+    driver.copiesGetNewEtag(true);
+    await storage.write(["src", "late"], text("from the source"), {});
+    await storage.write(["dst", "late"], text("from a client"), {});
+    expect(await retry(storage)).toEqual(failed("exists"));
+    expect(await readText(storage, ["dst", "late"])).toBe("from a client");
+  });
+
+  it("replaces a destination that was deleted and made again, as a move that never stopped", async () => {
+    const { storage } = await stopped();
+    await storage.remove(["dst"]);
+    await storage.createCollection(["dst"]);
+    await storage.write(["dst", "foreign"], text("foreign"), {});
+    expect(await retry(storage)).toEqual({ ok: true, value: { replaced: true } });
+    const tree = await snapshot(storage);
+    expect(tree["dst/foreign"]).toBeUndefined();
+    expect(Object.keys(tree).filter((key) => key.startsWith("dst/f"))).toEqual([
+      "dst/f0999",
+      "dst/f1000",
+      "dst/f1001",
+    ]);
+    expect(Object.keys(tree).some((key) => key.startsWith("src"))).toBe(false);
+  });
+
+  it("replaces a destination that a copy made again", async () => {
+    const { storage } = await stopped();
+    await storage.createCollection(["keep"]);
+    await storage.write(["keep", "foreign"], text("foreign"), {});
+    await storage.remove(["dst"]);
+    await storage.copy(["keep"], ["dst"], { overwrite: false, shallow: false });
+    await retry(storage);
+    const tree = await snapshot(storage);
+    expect(tree["dst/foreign"]).toBeUndefined();
+    expect(tree["dst/f1001"]).toBe("v1001");
+  });
+
+  it("does not resume into a destination recreated between the move's first look and its record", async () => {
+    const { properties, storage } = await stopped();
+    // The competing requests run as the retry reads its record, after it saw the old destination.
+    properties.interleave(
+      (call) => call === "get",
+      async () => {
+        await storage.remove(["dst"]);
+        await storage.createCollection(["dst"]);
+        await storage.write(["dst", "foreign"], text("foreign"), {});
+      },
+    );
+    await retry(storage);
+    const tree = await snapshot(storage);
+    expect(tree["dst/foreign"]).toBeUndefined();
+    expect(tree["dst/f1001"]).toBe("v1001");
+    expect(Object.keys(tree).some((key) => key.startsWith("src"))).toBe(false);
+  });
+
+  it("does not resume when the source was removed and made again before the retry", async () => {
+    const { storage } = await stopped();
+    await storage.remove(["src"]);
+    await storage.createCollection(["src"]);
+    await storage.write(["src", "new"], text("n"), {});
+    await retry(storage);
+    const tree = await snapshot(storage);
+    expect(Object.keys(tree).filter((key) => key.startsWith("dst/"))).toEqual(["dst/", "dst/new"]);
   });
 });
 

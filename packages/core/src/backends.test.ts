@@ -366,23 +366,50 @@ describe("removeBackend", () => {
     expect(released).toBe(1);
   });
 
-  it("keeps an S3 backend whole when a Mount takes it before the delete", async () => {
-    let released = 0;
+  it.each(["durable-object", "s3"])(
+    "keeps a %s backend whole when a Mount takes it before the delete",
+    async (kind) => {
+      let released = 0;
+      const storage: StorageBackend = {
+        ...createMemoryStorage(),
+        release: () => {
+          released += 1;
+          return Promise.resolve(ok(null));
+        },
+      };
+      const { run, backends } = world({
+        backends: [record("b", kind)],
+        storages: { b: storage },
+        mountedMeanwhile: true,
+      });
+      expect(tagOf(await run(removeBackend("b")))).toBe("BackendInUse");
+      expect(backends).toHaveLength(1);
+      expect(released).toBe(0);
+    },
+  );
+
+  it("releases a Durable Objects backend only once its record is gone", async () => {
+    const order: string[] = [];
     const storage: StorageBackend = {
       ...createMemoryStorage(),
       release: () => {
-        released += 1;
+        order.push(backends.length === 0 ? "after" : "before");
         return Promise.resolve(ok(null));
       },
     };
-    const { run, backends } = world({
-      backends: [record("s", "s3")],
-      storages: { s: storage },
-      mountedMeanwhile: true,
-    });
-    expect(tagOf(await run(removeBackend("s")))).toBe("BackendInUse");
-    expect(backends).toHaveLength(1);
-    expect(released).toBe(0);
+    const { run, backends } = world({ backends: [record("do")], storages: { do: storage } });
+    expect(valueOf(await run(removeBackend("do")))).toEqual({ id: "do", filesKept: false });
+    expect(order).toEqual(["after"]);
+  });
+
+  it("removes a Durable Objects backend even when closing its storage fails afterwards", async () => {
+    const storage: StorageBackend = {
+      ...createMemoryStorage(),
+      release: () => Promise.resolve(fail("unavailable")),
+    };
+    const { run, backends } = world({ backends: [record("do")], storages: { do: storage } });
+    expect(valueOf(await run(removeBackend("do")))).toEqual({ id: "do", filesKept: false });
+    expect(backends).toEqual([]);
   });
 
   it("removes an S3 backend even when releasing its properties fails afterwards", async () => {
@@ -415,7 +442,10 @@ describe("removeBackend", () => {
       "that still holds files",
       {
         storages: {
-          do: { ...createMemoryStorage(), release: () => Promise.resolve(fail("exists")) },
+          do: {
+            ...createMemoryStorage(),
+            usage: () => Promise.resolve(ok({ files: 1, collections: 0, bytes: 3 })),
+          },
         },
       },
       "BackendNotEmpty",
@@ -424,7 +454,7 @@ describe("removeBackend", () => {
       "that does not answer",
       {
         storages: {
-          do: { ...createMemoryStorage(), release: () => Promise.resolve(fail("unavailable")) },
+          do: { ...createMemoryStorage(), usage: () => Promise.resolve(fail("unavailable")) },
         },
       },
       "BackendUnavailable",

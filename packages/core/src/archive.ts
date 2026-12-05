@@ -1,8 +1,14 @@
 import { exportHasOwner, planImport, type ImportEntry } from "@davloom/laws";
-import { Context, Data, Effect, Redacted } from "effect";
+import { Context, Data, Effect, Option, Redacted } from "effect";
 import { checkS3Config } from "./backend-config";
 import { CredentialCipher, toBase64 } from "./credentials";
-import { InstanceConfig, Records, RegistrationClosed, requireSetupToken } from "./instance";
+import {
+  InstanceConfig,
+  Records,
+  RegistrationClosed,
+  requireSetupToken,
+  StorageOpener,
+} from "./instance";
 import { redactedError } from "./redact";
 import { parseScope } from "./scope";
 
@@ -372,6 +378,23 @@ export const importInstance = (input: { key: string; file: unknown; setupToken?:
         return yield* Effect.fail(new RegistrationClosed());
       }
       return yield* invalid("The database refused the records, so nothing was imported.");
+    }
+    // A Durable Object closed by the removal of a backend with the same id opens again, empty.
+    const opener = yield* Effect.serviceOption(StorageOpener);
+    if (Option.isSome(opener)) {
+      for (const row of backends) {
+        if (text(row, "kind") !== "durable-object") continue;
+        const storage = opener.value.open({
+          id: text(row, "id"),
+          name: text(row, "name"),
+          kind: "durable-object",
+          config: {},
+          secretKey: null,
+          createdAt: new Date(),
+        });
+        const adopt = storage?.adopt?.bind(storage);
+        if (adopt) yield* Effect.promise(() => adopt().catch(() => null));
+      }
     }
     return Object.fromEntries(ARCHIVE_TABLES.map((table) => [table, tables[table].length]));
   });

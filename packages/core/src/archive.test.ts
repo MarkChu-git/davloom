@@ -14,7 +14,9 @@ import {
   type ArchiveTables,
 } from "./archive";
 import { CredentialCipher, CredentialsError, makeCredentialCipher } from "./credentials";
-import { InstanceConfig, Records, RegistrationClosed } from "./instance";
+import { InstanceConfig, Records, RegistrationClosed, StorageOpener } from "./instance";
+import { createMemoryStorage } from "./memory-storage";
+import { ok as succeeded } from "./storage";
 
 // The export and import services against a fake Archive that keeps its rows in memory. The
 // database package runs the same services against Bun SQLite.
@@ -31,13 +33,34 @@ interface World {
   readonly refuseWrite?: boolean | Error;
   /** A registration wins the race while the import writes, so the database refuses its rows. */
   readonly raced?: boolean;
+  /** Without a Storage Opener, as a deployment that opens no storage. */
+  readonly noOpener?: boolean;
+  /** How the opener's storage answers an adopt: it cannot be opened, has none, or fails. */
+  readonly adopt?: "unopened" | "missing" | "rejects";
 }
 
 const world = (options: World = {}) => {
   let stored = options.tables ?? empty();
   let users = options.users ?? 0;
   const writes: ArchiveTables[] = [];
+  const adopted: string[] = [];
+  const opener = Layer.succeed(StorageOpener, {
+    open: (backend) => {
+      if (options.adopt === "unopened") return null;
+      if (options.adopt === "missing") return createMemoryStorage();
+      return {
+        ...createMemoryStorage(),
+        adopt: () => {
+          adopted.push(backend.id);
+          return options.adopt === "rejects"
+            ? Promise.reject(new Error("unreachable"))
+            : Promise.resolve(succeeded(null));
+        },
+      };
+    },
+  });
   const layer = Layer.mergeAll(
+    options.noOpener ? Layer.empty : opener,
     Layer.succeed(Archive, {
       read: () => Promise.resolve(stored),
       check: () => options.problem ?? null,
@@ -82,7 +105,7 @@ const world = (options: World = {}) => {
   const run = <A, E>(
     effect: Effect.Effect<A, E, Archive | InstanceConfig | Records | CredentialCipher>,
   ) => Effect.runPromiseExit(Effect.provide(effect, layer));
-  return { run, writes, read: () => stored };
+  return { run, writes, adopted, read: () => stored };
 };
 
 const errorOf = (exit: Exit.Exit<unknown, unknown>) =>
@@ -449,6 +472,32 @@ describe("importInstance", () => {
     const { key, file } = await sealed({ ...owned(), storage_backends: [backend("b1", "A")] });
     expect(Exit.isSuccess(await w.run(importInstance({ key, file })))).toBe(true);
     expect(w.read().storage_backends.map((r) => [r["name"], r["kind"]])).toEqual(expected);
+  });
+
+  it("opens the storage of each Durable Objects backend it imports, in case the id was removed", async () => {
+    const w = world();
+    const { key, file } = await sealed({
+      ...owned(),
+      storage_backends: [backend("b1", "A"), backend("b2", "B", "s3")],
+    });
+    expect(Exit.isSuccess(await w.run(importInstance({ key, file })))).toBe(true);
+    expect(w.adopted).toEqual(["b1"]);
+  });
+
+  it.each(["unopened", "missing", "rejects"] as const)(
+    "imports when the storage of a Durable Objects backend is %s",
+    async (adopt) => {
+      const w = world({ adopt });
+      const { key, file } = await sealed({ ...owned(), storage_backends: [backend("b1", "A")] });
+      expect(Exit.isSuccess(await w.run(importInstance({ key, file })))).toBe(true);
+      expect(w.read().storage_backends).toHaveLength(1);
+    },
+  );
+
+  it("imports without a Storage Opener", async () => {
+    const w = world({ noOpener: true });
+    const { key, file } = await sealed({ ...owned(), storage_backends: [backend("b1", "A")] });
+    expect(Exit.isSuccess(await w.run(importInstance({ key, file })))).toBe(true);
   });
 
   it("names the added backend after the names the export uses", async () => {

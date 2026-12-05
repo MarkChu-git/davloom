@@ -264,6 +264,8 @@ const AUTH_CHANGES: Readonly<Record<string, AuditEntry>> = {
   "/sign-out": { action: "sign-out" },
   "/change-password": { action: "password", target: "changed" },
   "/change-email": { action: "email", target: "changed" },
+  "/two-factor/enable": { action: "two-factor", target: "setup started" },
+  "/two-factor/get-totp-uri": { action: "two-factor", target: "secret viewed" },
   "/two-factor/disable": { action: "two-factor", target: "disabled" },
   "/two-factor/generate-backup-codes": { action: "two-factor", target: "backup codes" },
   "/passkey/verify-registration": { action: "passkey", target: "added" },
@@ -282,6 +284,8 @@ export const authAuditEntry = async (
   path: string,
   request: Request,
   response: Response,
+  /** What the request's JSON body held, for the paths whose event depends on it. */
+  requested?: unknown,
 ): Promise<AuditEntry | null> => {
   const signIn = (target: string): AuditEntry | null =>
     // A rate-limited or failing server says nothing about the credentials.
@@ -310,6 +314,11 @@ export const authAuditEntry = async (
       return isSecondStep(request) ? signIn("backup code") : null;
     case "/passkey/verify-authentication":
       return signIn("passkey");
+    case "/update-user":
+      // A display name alone is no credential; the username is how the owner signs in.
+      return response.ok && updateUserEffect(requested) === "credential"
+        ? { action: "settings", target: "username" }
+        : null;
     default:
       return response.ok && Object.hasOwn(AUTH_CHANGES, path) ? (AUTH_CHANGES[path] ?? null) : null;
   }
@@ -527,20 +536,20 @@ export const createApp = ({
     const path = new URL(request.url).pathname.slice("/api/auth".length);
     let effect = authEffect(path);
     if (effect === undefined) return UNCLASSIFIED();
+    let requested: unknown;
     if (path === "/update-user") {
-      effect = updateUserEffect(
-        await request
-          .clone()
-          .json()
-          .catch(() => null),
-      );
+      requested = await request
+        .clone()
+        .json()
+        .catch(() => null);
+      effect = updateUserEffect(requested);
     }
     if (effect !== "public") {
       const refused = await refuseUnverified(request, effect);
       if (refused) return refused;
     }
     const response = await current.instance.authHandler(request);
-    const entry = await authAuditEntry(path, request, response);
+    const entry = await authAuditEntry(path, request, response, requested);
     if (entry !== null) {
       await Effect.runPromise(Effect.provide(audit(request, entry), current.instance.layer));
     }

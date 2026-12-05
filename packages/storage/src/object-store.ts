@@ -157,30 +157,107 @@ export interface ObjectStoreOptions {
   readonly maxEntries?: number;
 }
 
-// A move of a collection records its destination before it moves the source's properties and
-// removes the source, and drops the record once the source is gone. A move that stopped part-way
-// leaves the record beside a source that is partly gone and a destination that holds everything.
-// A client's retry of that move, with Overwrite: T as clients send by default, must not replace the
-// destination, which holds what was already removed from the source: it finds the record and
-// resumes instead (resumeMove, PRD §5 recovery of multi-object operations). The record lives in the
-// Property Store under a path that begins with `..`, which no entry's path does, so no client can
-// read or set it and no copy or move of the tree carries it along.
+// A move of a collection records its destination, and the objects it copied, before it moves the
+// source's properties and removes the source, and drops the record once the source is gone. A move
+// that stopped part-way leaves the record beside a source that is partly gone and a destination
+// that holds everything. A client's retry of that move, with Overwrite: T as clients send by
+// default, must not replace the destination, which holds what was already removed from the source:
+// it finds the record and resumes instead (resumeMove, PRD §5 recovery of multi-object operations).
+//
+// Between the stop and the retry the destination is the client's: it may edit a file, delete one,
+// or delete the whole collection and make another. A resume therefore copies nothing that the stopped
+// move copied, since the destination's version is the newer, and it resumes only into the very
+// collection the move wrote: the destination carries a second record naming the source, which every
+// removal or creation of a collection there drops. Only what the source holds that the record does
+// not name, or names with another etag, is copied, and a copy never replaces an object the
+// destination holds: the resume refuses instead, with nothing changed.
+//
+// Both records live in the Property Store under a path that begins with `..`, which no entry's path
+// does, so no client can read or set them and no copy or move of the tree carries them along.
 
 const JOURNAL = "{urn:davloom:internal}move-to";
+const LANDING = "{urn:davloom:internal}move-from";
 
 /** Where the record of a move of the collection at `from` lives. */
 const journalPath = (from: Path): Path => ["..", "davloom-moves", ...from];
 
+/** Where the record of a stopped move to the collection at `to` lives. */
+const landingPath = (to: Path): Path => ["..", "davloom-moves-in", ...to];
+
 const escapeXml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-/** The record of a move of a collection to `to`. */
-const journalOf = (to: Path): DeadProperty => ({
+const unescapeXml = (text: string) =>
+  text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+
+/** Objects by their key below the source's marker, with the source's etag. */
+type Etags = ReadonlyMap<string, string>;
+type EtagPairs = readonly (readonly [string, string])[];
+
+/**
+ * The record of a move of a collection to `to`: the objects it copied, and the ones a resume was
+ * about to copy, recorded before it did so. A store may give a copy another etag than its source
+ * (a multipart upload's differs from a copy of it), so an object at the destination that a resume
+ * attempted is its own, whatever its etag, if the source is as it was.
+ */
+const journalOf = (to: Path, copied: EtagPairs, attempted: EtagPairs = []): DeadProperty => ({
   name: JOURNAL,
-  xml: `<move-to xmlns="urn:davloom:internal">${escapeXml(pathKey(to))}</move-to>`,
+  xml: `<move-to xmlns="urn:davloom:internal">${escapeXml(JSON.stringify({ to: pathKey(to), copied, attempted }))}</move-to>`,
 });
 
+/** The record at the destination of a move from `from`. */
+const landingOf = (from: Path): DeadProperty => ({
+  name: LANDING,
+  xml: `<move-from xmlns="urn:davloom:internal">${escapeXml(pathKey(from))}</move-from>`,
+});
+
+const readPairs = (value: unknown): Etags | null => {
+  if (!Array.isArray(value)) return null;
+  const pairs: [string, string][] = [];
+  for (const pair of value as unknown[]) {
+    if (!Array.isArray(pair) || typeof pair[0] !== "string" || typeof pair[1] !== "string") {
+      return null;
+    }
+    pairs.push([pair[0], pair[1]]);
+  }
+  return new Map(pairs);
+};
+
+/** What a stopped move recorded, or null for no record or one that is not this format. */
+const readJournal = (
+  xml: string | undefined,
+): { to: string; copied: Etags; attempted: Etags } | null => {
+  const text = /^<move-to xmlns="urn:davloom:internal">([^<]*)<\/move-to>$/.exec(xml ?? "")?.[1];
+  if (text === undefined) return null;
+  try {
+    const parsed: unknown = JSON.parse(unescapeXml(text));
+    if (typeof parsed !== "object" || parsed === null) return null;
+    const { to, copied, attempted } = parsed as {
+      to?: unknown;
+      copied?: unknown;
+      attempted?: unknown;
+    };
+    const done = readPairs(copied);
+    const tried = attempted === undefined ? new Map<string, string>() : readPairs(attempted);
+    if (typeof to !== "string" || done === null || tried === null) return null;
+    return { to, copied: done, attempted: tried };
+  } catch {
+    return null;
+  }
+};
+
 // --- Keys --------------------------------------------------------------------------------------
+
+/** The next chunk with bytes in it, or null at the end. */
+const nextChunk = async (reader: {
+  read(): Promise<{ done: boolean; value?: Uint8Array | undefined }>;
+}) => {
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done || chunk.value === undefined) return null;
+    if (chunk.value.length > 0) return chunk.value;
+  }
+};
 
 /** The key of the file at `path`. */
 export const fileKey = (prefix: string, path: Path): string => `${prefix}${path.join("/")}`;
@@ -579,14 +656,50 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
     return found.flat();
   };
 
-  /** The keys of the entry at `path` and everything under it; fails when any is hidden. */
-  const keysOf = async (path: Path, found: Probe): Promise<string[]> => {
-    if (found.node === "file") return [fileKey(prefix, path)];
+  /** The keys and etags of the entry at `path` and everything under it; fails when any is hidden. */
+  const objectsOf = async (
+    path: Path,
+    found: Probe,
+  ): Promise<readonly { readonly key: string; readonly etag: string; readonly size: number }[]> => {
+    if (found.node === "file") {
+      return [
+        { key: fileKey(prefix, path), etag: found.file?.etag ?? "", size: found.file?.size ?? 0 },
+      ];
+    }
     if (found.node !== "collection") return [];
     if (found.file) throw new Stop("hidden-objects");
     const objects = await listAll(markerKey(prefix, path));
     if (readTree(prefix, path, objects).hidden) throw new Stop("hidden-objects");
-    return objects.map((object) => object.key);
+    return objects;
+  };
+
+  /** The keys of the entry at `path` and everything under it; fails when any is hidden. */
+  const keysOf = async (path: Path, found: Probe): Promise<string[]> =>
+    (await objectsOf(path, found)).map((object) => object.key);
+
+  /** Whether the objects at two keys hold the same bytes. */
+  const sameBytes = async (first: string, second: string): Promise<boolean> => {
+    const [x, y] = [must(await driver.get(first)), must(await driver.get(second))];
+    const readers = [x?.body.getReader(), y?.body.getReader()];
+    try {
+      const [rx, ry] = readers;
+      if (!x || !y || !rx || !ry || x.info.size !== y.info.size) return false;
+      let bx = await nextChunk(rx);
+      let by = await nextChunk(ry);
+      while (bx !== null && by !== null) {
+        const length = Math.min(bx.length, by.length);
+        for (let index = 0; index < length; index += 1) if (bx[index] !== by[index]) return false;
+        bx = bx.length === length ? await nextChunk(rx) : bx.subarray(length);
+        by = by.length === length ? await nextChunk(ry) : by.subarray(length);
+      }
+      return bx === null && by === null;
+    } finally {
+      await Promise.all(
+        readers.map(async (reader) => {
+          await reader?.cancel().catch(() => undefined);
+        }),
+      );
+    }
   };
 
   const removeKeys = async (keys: readonly string[]) => {
@@ -628,37 +741,101 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
     if (outcome.kind !== "proceed") return fail(failureOf(outcome.kind));
 
     // Everything that can fail on hidden objects or on the limit fails before anything changes.
-    const sourceKeys = source.node === "collection" && shallow ? [] : await keysOf(from, source);
+    const sourceObjects =
+      source.node === "collection" && shallow ? [] : await objectsOf(from, source);
+    const sourceKeys = sourceObjects.map((object) => object.key);
 
     if (move && source.node === "collection") {
       const record = journalPath(from);
-      const recorded = must(await properties.get([record]))[pathKey(record)] ?? [];
-      const journal = recorded.find((property) => property.name === JOURNAL);
-      if (resumeMove(journal?.xml === journalOf(to).xml, destination.node)) {
+      const landing = landingPath(to);
+      const recorded = must(await properties.get([record, landing]));
+      const journal = readJournal(
+        recorded[pathKey(record)]?.find((property) => property.name === JOURNAL)?.xml,
+      );
+      const landed = recorded[pathKey(landing)]?.find((property) => property.name === LANDING);
+      // The stopped move to this destination, from this source, and no collection made at the
+      // destination since: both records stand.
+      const matches = journal?.to === pathKey(to) && landed?.xml === landingOf(from).xml;
+      if (journal && resumeMove(matches, destination.node)) {
         if (!fits(sourceKeys.length)) return fail("too-many");
-        // Whatever is left of the source goes over the destination, which keeps the rest, and so
-        // do the properties of what is left.
         const sourceMarker = markerKey(prefix, from);
         const targetMarker = markerKey(prefix, to);
-        // The destination already holds what the stopped move copied. What this request adds to
-        // it, it takes away again if the store refuses a name part-way, so that answer is true.
-        const held = new Set((await listAll(targetMarker)).map((object) => object.key));
+        const targetOf = (key: string) => `${targetMarker}${key.slice(sourceMarker.length)}`;
+        // The destination holds what the stopped move copied, as its clients have left it. Only
+        // what the source has since added or changed is copied, and only over nothing.
+        const pending = sourceObjects.filter(
+          (object) => journal.copied.get(object.key.slice(sourceMarker.length)) !== object.etag,
+        );
+        const held = new Map((await listAll(targetMarker)).map((object) => [object.key, object]));
+        // An object the destination holds is already there when it has the source's own etag. An
+        // earlier resume may also have copied it, and a store may give a copy another etag; but an
+        // attempt only says "maybe": the destination may since have been written by a client, so
+        // only identical bytes make it ours. Any other object there is the client's, and the
+        // source object is kept.
+        for (const object of pending) {
+          const there = held.get(targetOf(object.key));
+          if (there === undefined || there.etag === object.etag) continue;
+          const tried = journal.attempted.get(object.key.slice(sourceMarker.length));
+          if (
+            tried !== object.etag ||
+            there.size !== object.size ||
+            !(await sameBytes(object.key, there.key))
+          ) {
+            return fail("exists");
+          }
+        }
+        const missing = pending.filter((object) => !held.has(targetOf(object.key)));
+        // What a resume attempted stays only while its object is at the destination: one it did
+        // not get to copy, or took away again, is not there to be taken for the client's.
+        const before = new Map(
+          [...journal.attempted].filter(([name]) => held.has(`${targetMarker}${name}`)),
+        );
+        const attempted = new Map(before);
+        for (const object of missing)
+          attempted.set(object.key.slice(sourceMarker.length), object.etag);
+        if (missing.length > 0 || before.size !== journal.attempted.size) {
+          // Before the first copy, so a stop between a copy and the record of it is recoverable.
+          must(
+            await properties.patch(
+              record,
+              [journalOf(to, [...journal.copied], [...attempted])],
+              [],
+            ),
+          );
+        }
+        // What this request adds, it takes away again if the store refuses a name part-way, so
+        // that answer is true.
         const added: string[] = [];
         try {
-          await inParallel(sourceKeys, PARALLEL_COPIES, async (key) => {
-            const target = `${targetMarker}${key.slice(sourceMarker.length)}`;
-            if (must(await driver.copy(key, target)) && !held.has(target)) added.push(target);
-          });
+          await inParallel(
+            missing.map((object) => object.key),
+            PARALLEL_COPIES,
+            async (key) => {
+              if (must(await driver.copy(key, targetOf(key)))) added.push(targetOf(key));
+            },
+          );
         } catch (error) {
           if (!(error instanceof Stop) || error.failure !== "name-refused") throw error;
           // The keys it held got the same source's objects again; the source is whole.
           await removeKeys(added);
+          must(
+            await properties.patch(record, [journalOf(to, [...journal.copied], [...before])], []),
+          );
           return fail(copyRefusal(false));
+        }
+        if (pending.length > 0) {
+          // Recorded before the source goes, so a retry of a resume that stops from here on does
+          // not take what this one brought over for the client's.
+          const copied = new Map(journal.copied);
+          for (const object of pending)
+            copied.set(object.key.slice(sourceMarker.length), object.etag);
+          must(await properties.patch(record, [journalOf(to, [...copied], [...attempted])], []));
         }
         await keepCollection(parentOf(from), sourceParent);
         must(await properties.moveTree(from, to));
         await removeKeys(sourceKeys);
         must(await properties.removeTree(record));
+        must(await properties.removeTree(landing));
         return ok({ replaced: true });
       }
     }
@@ -675,6 +852,7 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
     // What arrives at the destination is not what a stopped move of that path, or of a path in it,
     // recorded: such a record would make a later move of the new content resume.
     must(await properties.removeTree(journalPath(to)));
+    must(await properties.removeTree(landingPath(to)));
 
     // The keys this request has written at the destination, which held none of them: what it
     // takes away again when the store refuses one of the names part-way.
@@ -719,12 +897,21 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
     if (move) {
       // Recorded before the properties move: from here on, a retry resumes.
       if (source.node === "collection") {
-        must(await properties.patch(journalPath(from), [journalOf(to)], []));
+        const sourceMarker = markerKey(prefix, from);
+        const copied = sourceObjects.map((object): [string, string] => [
+          object.key.slice(sourceMarker.length),
+          object.etag,
+        ]);
+        must(await properties.patch(landingPath(to), [landingOf(from)], []));
+        must(await properties.patch(journalPath(from), [journalOf(to, copied)], []));
       }
       must(await properties.moveTree(from, to));
       await removeKeys(sourceKeys);
       // Also drops records that stopped moves of collections inside the source left.
-      if (source.node === "collection") must(await properties.removeTree(journalPath(from)));
+      if (source.node === "collection") {
+        must(await properties.removeTree(journalPath(from)));
+        must(await properties.removeTree(landingPath(to)));
+      }
     } else if (shallow) {
       const own = must(await properties.get([from]))[pathKey(from)] ?? [];
       if (own.length > 0) must(await properties.patch(to, own, []));
@@ -849,6 +1036,7 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
         must(await properties.removeTree(path));
         // A record that a stopped move of an earlier collection here left belongs to nothing now.
         must(await properties.removeTree(journalPath(path)));
+        must(await properties.removeTree(landingPath(path)));
         must(await driver.put(markerKey(prefix, path), null, { length: 0, created: now() }));
         return ok(collectionEntry(path));
       }),
@@ -866,7 +1054,10 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
         await removeKeys(keys);
         must(await properties.removeTree(path));
         // A record of a stopped move of what was removed belongs to nothing now.
-        if (path.length > 0) must(await properties.removeTree(journalPath(path)));
+        if (path.length > 0) {
+          must(await properties.removeTree(journalPath(path)));
+          must(await properties.removeTree(landingPath(path)));
+        }
         return ok(null);
       }),
 

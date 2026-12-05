@@ -123,12 +123,19 @@ const etagOf = (row: EntryRow) =>
 
 export class StorageObject extends DurableObject {
   private readonly sql: SqlStorage;
+  /**
+   * Set once the backend was removed: every call answers unavailable, so a request that still
+   * holds the old namespace cannot fill an object that no record names. The mark is a row, so it
+   * outlives the object being evicted.
+   */
+  private removed = false;
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     void ctx.blockConcurrencyWhile(() => {
       this.sql.exec(SCHEMA);
+      this.removed = this.meta("removed", 0) === 1;
       // Content that a write left behind when the object stopped in the middle of it.
       this.sql.exec(
         "DELETE FROM chunks WHERE content IN (SELECT content FROM pending) AND content NOT IN (SELECT content FROM entries WHERE content IS NOT NULL)",
@@ -294,6 +301,7 @@ export class StorageObject extends DurableObject {
   }
 
   private transaction<T>(run: () => StorageResult<T>): StorageResult<T> {
+    if (this.removed) return fail("unavailable");
     try {
       return this.ctx.storage.transactionSync(run);
     } catch (error) {
@@ -305,12 +313,14 @@ export class StorageObject extends DurableObject {
   // --- The Storage Port ----------------------------------------------------------------------
 
   stat(path: Path): StorageResult<Entry> {
+    if (this.removed) return fail("unavailable");
     if (path.length === 0) return ok(this.rootEntry());
     const { row } = this.resolve(path);
     return row ? ok(this.entryOf(path, row)) : fail("not-found");
   }
 
   list(path: Path): StorageResult<readonly Entry[]> {
+    if (this.removed) return fail("unavailable");
     const resolved = this.resolve(path);
     if (resolved.node === "absent") return fail("not-found");
     if (resolved.node === "file") return fail("not-collection");
@@ -324,6 +334,7 @@ export class StorageObject extends DurableObject {
   }
 
   read(path: Path, range?: ByteRange): StorageResult<ReadResult> {
+    if (this.removed) return fail("unavailable");
     const resolved = this.resolve(path);
     if (resolved.node === "absent") return fail("not-found");
     if (resolved.node === "collection" || !resolved.row) return fail("is-collection");
@@ -367,6 +378,10 @@ export class StorageObject extends DurableObject {
     body: ReadableStream<Uint8Array> | null,
     options: WriteOptions,
   ): Promise<StorageResult<{ readonly entry: Entry; readonly created: boolean }>> {
+    if (this.removed) {
+      await body?.cancel();
+      return fail("unavailable");
+    }
     const decide = () => {
       const target = this.resolve(path);
       const parent = this.resolve(parentOf(path));
@@ -635,6 +650,7 @@ export class StorageObject extends DurableObject {
   }
 
   properties(paths: readonly Path[]): StorageResult<Record<string, readonly DeadProperty[]>> {
+    if (this.removed) return fail("unavailable");
     const found: [string, readonly DeadProperty[]][] = [];
     for (const path of paths) {
       const resolved = this.resolve(path);
@@ -678,6 +694,7 @@ export class StorageObject extends DurableObject {
 
   /** The running totals: one row read, however many entries the object holds. */
   usage(): StorageResult<Usage> {
+    if (this.removed) return fail("unavailable");
     const row = this.one<{ files: number; collections: number; bytes: number }>(
       "SELECT files, collections, bytes FROM totals WHERE id = 0",
     );
@@ -686,6 +703,7 @@ export class StorageObject extends DurableObject {
 
   /** RFC 4331 quota: the bytes of file content, and what the object may still store. */
   quota(): StorageResult<Quota> {
+    if (this.removed) return fail("unavailable");
     const used = this.one<{ bytes: number }>("SELECT bytes FROM totals WHERE id = 0")?.bytes ?? 0;
     return ok({
       used,
@@ -693,10 +711,24 @@ export class StorageObject extends DurableObject {
     });
   }
 
-  /** Deletes everything when the root holds nothing; for removing the backend. */
-  async destroyIfEmpty(): Promise<StorageResult<null>> {
+  /**
+   * Closes the object when the root holds nothing; for removing the backend. Every later call
+   * answers unavailable, also after the object restarts, until `adopt` opens it again.
+   */
+  destroyIfEmpty(): StorageResult<null> {
+    if (this.removed) return ok(null);
     if (this.one("SELECT id FROM entries LIMIT 1")) return fail("exists");
-    await this.ctx.storage.deleteAll();
+    // A write that is still streaming cannot commit once the mark is set, and drops its chunks.
+    this.setMeta("removed", 1);
+    this.removed = true;
+    return ok(null);
+  }
+
+  /** Opens an object that `destroyIfEmpty` closed, empty, for a backend registered again by id. */
+  adopt(): StorageResult<null> {
+    if (!this.removed) return ok(null);
+    this.sql.exec("DELETE FROM meta WHERE key = 'removed'");
+    this.removed = false;
     return ok(null);
   }
 }
@@ -734,5 +766,6 @@ export const durableObjectStorage = (
     usage: () => call((stub) => stub.usage()),
     quota: () => call((stub) => stub.quota()),
     release: () => call((stub) => stub.destroyIfEmpty()),
+    adopt: () => call((stub) => stub.adopt()),
   };
 };

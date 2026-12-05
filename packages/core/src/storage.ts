@@ -169,6 +169,11 @@ export interface StorageBackend {
    * kept for it and leaves every object in its bucket.
    */
   release?(): Promise<StorageResult<null>>;
+  /**
+   * Undoes `release` when a backend with the same id is registered again, as an import does: the
+   * storage a Durable Object closed answers again, empty. Storage that is in use stays as it is.
+   */
+  adopt?(): Promise<StorageResult<null>>;
 }
 
 export type BackendCheck = { readonly ok: true } | { readonly ok: false; readonly reason: string };
