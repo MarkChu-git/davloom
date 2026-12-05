@@ -104,49 +104,90 @@ export interface IfList {
   readonly conditions: readonly IfCondition[];
 }
 
+const isSpace = (char: string | undefined) => char === " " || char === "\t";
+
+/**
+ * Reads one condition at `at` in a list: `<token>` or `[entity-tag]`, after an optional `Not`.
+ * An entity tag is read as a quoted string, so a `)` or `]` inside it is part of the tag; a value
+ * in `[...]` that does not start a quoted string (an unquoted one, which no tag is) reads up to the
+ * next `]`, and never equals a tag. Returns the condition and where it ends, or null.
+ */
+const readCondition = (
+  text: string,
+  at: number,
+): { condition: IfCondition; end: number } | null => {
+  let index = at;
+  let not = false;
+  if (/^not(?![A-Za-z0-9_])/i.test(text.slice(index, index + 4))) {
+    not = true;
+    index += 3;
+    while (isSpace(text[index])) index += 1;
+  }
+  if (text[index] === "<") {
+    const close = text.indexOf(">", index);
+    if (close === -1) return null;
+    return {
+      condition: { not, kind: "token", value: text.slice(index + 1, close) },
+      end: close + 1,
+    };
+  }
+  if (text[index] !== "[") return null;
+  index += 1;
+  while (isSpace(text[index])) index += 1;
+  let close: number;
+  if (text[index] === '"' || (text[index] === "W" && text[index + 1] === "/")) {
+    const open = text.indexOf('"', index);
+    const stop = open === -1 ? -1 : text.indexOf('"', open + 1);
+    if (stop === -1) return null;
+    close = stop + 1;
+    while (isSpace(text[close])) close += 1;
+    if (text[close] !== "]") return null;
+  } else {
+    close = text.indexOf("]", index);
+    if (close === -1) return null;
+  }
+  return {
+    condition: { not, kind: "etag", value: text.slice(index, close).trim() },
+    end: close + 1,
+  };
+};
+
 /** Parses an If header (RFC 4918 §10.4); null when malformed. */
 export const parseIfHeader = (header: string): IfList[] | null => {
+  const text = header.trim();
   const lists: IfList[] = [];
-  let rest = header.trim();
+  let index = 0;
   let resource: string | null = null;
   let tagged: boolean | undefined;
-  while (rest.length > 0) {
-    if (rest.startsWith("<")) {
-      const end = rest.indexOf(">");
+  const skip = () => {
+    while (isSpace(text[index])) index += 1;
+  };
+  while (index < text.length) {
+    if (text[index] === "<") {
+      const end = text.indexOf(">", index);
       if (end === -1 || tagged === false) return null;
       tagged = true;
-      resource = rest.slice(1, end);
-      rest = rest.slice(end + 1).trimStart();
-      if (!rest.startsWith("(")) return null;
+      resource = text.slice(index + 1, end);
+      index = end + 1;
+      skip();
+      if (text[index] !== "(") return null;
       continue;
     }
-    if (!rest.startsWith("(")) return null;
-    if (tagged === undefined) tagged = false;
-    const end = rest.indexOf(")");
-    if (end === -1) return null;
-    let body = rest.slice(1, end).trim();
-    rest = rest.slice(end + 1).trimStart();
+    if (text[index] !== "(") return null;
+    tagged ??= false;
+    index += 1;
     const conditions: IfCondition[] = [];
-    while (body.length > 0) {
-      let not = false;
-      if (/^not\b/i.test(body)) {
-        not = true;
-        body = body.slice(3).trimStart();
-      }
-      if (body.startsWith("<")) {
-        const close = body.indexOf(">");
-        if (close === -1) return null;
-        conditions.push({ not, kind: "token", value: body.slice(1, close) });
-        body = body.slice(close + 1).trimStart();
-      } else if (body.startsWith("[")) {
-        const close = body.indexOf("]");
-        if (close === -1) return null;
-        conditions.push({ not, kind: "etag", value: body.slice(1, close).trim() });
-        body = body.slice(close + 1).trimStart();
-      } else {
-        return null;
-      }
+    for (;;) {
+      skip();
+      if (index >= text.length) return null;
+      if (text[index] === ")") break;
+      const read = readCondition(text, index);
+      if (read === null) return null;
+      conditions.push(read.condition);
+      index = read.end;
     }
+    index += 1;
+    skip();
     if (conditions.length === 0) return null;
     lists.push({ resource: tagged ? resource : null, conditions });
   }

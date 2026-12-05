@@ -425,7 +425,8 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
         const holds =
           condition.kind === "token"
             ? held.some((lock) => lock.token === condition.value)
-            : entry !== null && condition.value.replace(/^W\//, "") === quoteTag(entry.etag);
+            : // Strong comparison (RFC 4918 §10.4.4): a weak tag, `W/` and all, matches nothing.
+              entry !== null && condition.value === quoteTag(entry.etag);
         return { negated: condition.not, holds };
       });
       clauses.push({ resolved: path !== null, conditions });

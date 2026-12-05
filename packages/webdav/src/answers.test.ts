@@ -1,4 +1,4 @@
-import { createMemoryStorage, fail, type StorageBackend } from "@davloom/core";
+import { createMemoryStorage, fail, ok, type Entry, type StorageBackend } from "@davloom/core";
 import { describe, expect, it } from "vitest";
 import { createMemoryLockStore, type LockStore } from "./locks";
 import { BASE, ORIGIN, propfindBody, setup } from "./test/harness";
@@ -138,12 +138,39 @@ describe("the If header", () => {
     expect(response.status).toBe(412);
   });
 
-  it("matches a weak tag in a condition by its text", async () => {
+  // RFC 4918 §10.4.4 compares entity tags strongly: a weak tag matches no representation.
+  it("never matches a weak tag in a condition, though the strong tag of the same text matches", async () => {
     const w = await world();
     const etag = (await w.dav("HEAD", "/out/h.txt")).headers.get("etag") ?? "";
-    expect((await w.put("/out/h.txt", "y", { if: `([W/${etag}])` })).status).toBe(204);
-    expect((await w.put("/out/h.txt", "z", { if: `([W/${etag}])` })).status).toBe(412);
+    expect((await w.put("/out/h.txt", "y", { if: `([W/${etag}])` })).status).toBe(412);
+    expect((await w.put("/out/h.txt", "y", { if: `(Not [W/${etag}])` })).status).toBe(204);
+    expect((await w.dav("GET", "/out/h.txt")).headers.get("etag")).not.toBe(etag);
   });
+
+  it.each(["a)b", "a]b", "(a", "a>b", "]", ")"])(
+    "compares the tag %j by its characters, which no list or token ends at",
+    async (tag) => {
+      const inner = createMemoryStorage();
+      const retagged = (entry: Entry): Entry => ({ ...entry, etag: tag });
+      const w = setup({
+        storage: {
+          ...inner,
+          stat: async (path) => {
+            const found = await inner.stat(path);
+            return found.ok ? ok(retagged(found.value)) : found;
+          },
+        },
+      });
+      await w.put("/f", "x");
+      const matching = await w.put("/f", "y", { if: `(["${tag}"])` });
+      expect(matching.status).toBe(204);
+      expect((await w.put("/f", "z", { if: `(Not ["${tag}"])` })).status).toBe(412);
+      expect((await w.put("/f", "z", { if: `(["${tag}x"])` })).status).toBe(412);
+      expect((await w.put("/f", "z", { if: `([W/"${tag}"])` })).status).toBe(412);
+      expect((await w.put("/f", "z", { if: `(["${tag}"] <urn:uuid:none>)` })).status).toBe(412);
+      expect((await w.put("/f", "z", { if: `(["${tag}"]) (["no"])` })).status).toBe(204);
+    },
+  );
 
   it("finds a tagged list with an unparsable resource false", async () => {
     const w = await world();

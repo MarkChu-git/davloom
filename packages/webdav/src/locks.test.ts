@@ -154,6 +154,9 @@ describe("LOCK and UNLOCK", () => {
   });
 });
 
+const etagCondition = (value: string, not = false) => ({ not, kind: "etag", value });
+const tokenCondition = (value: string, not = false) => ({ not, kind: "token", value });
+
 describe("If header", () => {
   it.each([
     [
@@ -195,6 +198,42 @@ describe("If header", () => {
         },
       ],
     ],
+    // A list ends at the `)` that closes it, not at one inside an entity tag or a token.
+    ['(["a)b"])', [{ resource: null, conditions: [etagCondition('"a)b"')] }]],
+    ['(["a]b"])', [{ resource: null, conditions: [etagCondition('"a]b"')] }]],
+    ['([W/"a)b]"])', [{ resource: null, conditions: [etagCondition('W/"a)b]"')] }]],
+    [
+      '(["(("] ["))"])',
+      [{ resource: null, conditions: [etagCondition('"(("'), etagCondition('"))"')] }],
+    ],
+    [
+      '(Not ["a)b"] <urn:x>)',
+      [{ resource: null, conditions: [etagCondition('"a)b"', true), tokenCondition("urn:x")] }],
+    ],
+    [
+      '(["a)b"]) (<urn:c>)',
+      [
+        { resource: null, conditions: [etagCondition('"a)b"')] },
+        { resource: null, conditions: [tokenCondition("urn:c")] },
+      ],
+    ],
+    ["(<urn:x:(a)>)", [{ resource: null, conditions: [tokenCondition("urn:x:(a)")] }]],
+    [
+      "(<urn:x:]>) (<urn:y:)>)",
+      [
+        { resource: null, conditions: [tokenCondition("urn:x:]")] },
+        { resource: null, conditions: [tokenCondition("urn:y:)")] },
+      ],
+    ],
+    [
+      '<http://x/a(b)> (["a)b"])',
+      [{ resource: "http://x/a(b)", conditions: [etagCondition('"a)b"')] }],
+    ],
+    [
+      '(["a>b"] <urn:x>)',
+      [{ resource: null, conditions: [etagCondition('"a>b"'), tokenCondition("urn:x")] }],
+    ],
+    ['([ "a)b" ])', [{ resource: null, conditions: [etagCondition('"a)b"')] }]],
   ])("parses %s", (header, expected) => {
     expect(parseIfHeader(header)).toEqual(expected);
   });
@@ -212,6 +251,12 @@ describe("If header", () => {
     "<http://x/a> <http://x/b> (<urn:c>)",
     "(<a>) <http://x> (<b>)",
     "<http://x>",
+    '(["a)b])',
+    '(["a)b" x])',
+    '(["a"',
+    '(["a"] ["b)',
+    "(<urn:x:(a>",
+    '(["a"]]',
   ])("refuses %j", (header) => {
     expect(parseIfHeader(header)).toBeNull();
   });
