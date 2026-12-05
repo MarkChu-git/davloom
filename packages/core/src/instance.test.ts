@@ -1525,3 +1525,144 @@ describe("a Mount that a key is limited to", () => {
     expect(errorOf(await run(removeMount("m-1")))).toMatchObject({ _tag: "MountInUse" });
   });
 });
+
+const idle = () => Promise.resolve();
+
+const keyForPhotos = () =>
+  createKey("user-1", { name: "k", access: "read-only", expiresInDays: null, paths: ["/photos"] });
+
+const racingWorld = () => {
+  const mounts = [mount("m-1", "photos", "b-1")];
+  const keys: ApiKeyRecord[] = [];
+  let hook: (step: string) => Promise<void> = idle;
+  const records: RecordsShape = {
+    users: { count: () => Promise.resolve(1) },
+    backends: {
+      list: () => Promise.resolve([]),
+      create: () => Promise.resolve(),
+      update: () => Promise.resolve(true),
+      remove: () => Promise.resolve(true),
+    },
+    mounts: {
+      list: () => Promise.resolve(mounts.map((m) => ({ ...m }))),
+      create: (record) => {
+        mounts.push({ ...record, backendKind: "durable-object", createdAt: CREATED });
+        return Promise.resolve();
+      },
+      rename: async (id, name) => {
+        await hook("mounts.rename");
+        const index = mounts.findIndex((m) => m.id === id);
+        const found = mounts[index];
+        if (found) mounts[index] = { ...found, name };
+        return found !== undefined;
+      },
+      retarget: () => Promise.resolve(true),
+      remove: async (id) => {
+        await hook("mounts.remove");
+        const index = mounts.findIndex((m) => m.id === id);
+        if (index !== -1) mounts.splice(index, 1);
+        return index !== -1;
+      },
+    },
+    apiKeys: {
+      findByHash: () => Promise.resolve(null),
+      list: () => Promise.resolve(keys.map((key) => ({ ...key }))),
+      remove: (id) => {
+        const index = keys.findIndex((key) => key.id === id);
+        if (index !== -1) keys.splice(index, 1);
+        return Promise.resolve(index !== -1);
+      },
+      rename: () => Promise.resolve(true),
+      recordUse: () => Promise.resolve(),
+    },
+  };
+  const identity: IdentityShape = {
+    registerOwner: () => Promise.resolve({ ok: true, id: "user-1" }),
+    reverify: () => Promise.resolve("verified"),
+    sessionUser: () => Promise.resolve(null),
+    createApiKey: async (details) => {
+      await hook("identity.createApiKey");
+      const id = `key-${keys.length + 1}`;
+      keys.push(apiKey({ id, metadata: details.metadata }));
+      return { id, key: "dav_secret" };
+    },
+  };
+  const layer = Layer.mergeAll(
+    Layer.succeed(Records, records),
+    Layer.succeed(Identity, identity),
+    Layer.succeed(StorageOpener, { open: () => null }),
+    Layer.succeed(InstanceConfig, { storageKinds: ["durable-object"], defaultBackend: null }),
+  );
+  const run = <A, E>(
+    program: Effect.Effect<A, E, Records | Identity | StorageOpener | InstanceConfig>,
+  ) => Effect.runPromiseExit(Effect.provide(program, layer));
+  /** Runs `competing` once, as the next call to `step` starts. */
+  const at = (step: string, competing: () => Promise<unknown>) => {
+    hook = async (reached) => {
+      if (reached !== step) return;
+      hook = idle;
+      await competing();
+    };
+  };
+  return { run, at, mounts, keys };
+};
+
+// A key names its Mounts by name, and a Mount's removal or rename reads the keys while a key's
+// creation reads the Mounts: each is a check and then a write, with the other free to run between
+// them. These tests run the competing request at the exact step, on a world that keeps its records.
+describe("a key and a Mount changed at the same time", () => {
+  it("creates no key when the Mount is removed between the check and the key", async () => {
+    const world = racingWorld();
+    world.at("identity.createApiKey", () => world.run(removeMount("m-1")));
+    expect(errorOf(await world.run(keyForPhotos()))).toMatchObject({
+      _tag: "InvalidInput",
+      field: "paths",
+    });
+    expect(world.mounts).toEqual([]);
+    expect(world.keys).toEqual([]);
+    // The name is taken again later: no key reaches the new Mount.
+    await world.run(createMount({ name: "photos", backendId: "b-1", root: "" }));
+    expect(world.keys).toEqual([]);
+  });
+
+  it("creates no key when the Mount is renamed between the check and the key", async () => {
+    const world = racingWorld();
+    world.at("identity.createApiKey", () => world.run(renameMount("m-1", "pictures")));
+    expect(errorOf(await world.run(keyForPhotos()))).toMatchObject({
+      _tag: "InvalidInput",
+      field: "paths",
+    });
+    expect(world.keys).toEqual([]);
+  });
+
+  it("revokes a key made for a Mount that is removed after the keys were checked", async () => {
+    const world = racingWorld();
+    // The removal found no key limited to the Mount; the key is made and checks the Mount, which
+    // is still there, before the removal deletes it.
+    world.at("mounts.remove", async () => {
+      expect(Exit.isSuccess(await world.run(keyForPhotos()))).toBe(true);
+    });
+    expect(Exit.isSuccess(await world.run(removeMount("m-1")))).toBe(true);
+    expect(world.mounts).toEqual([]);
+    expect(world.keys).toEqual([]);
+    await world.run(createMount({ name: "photos", backendId: "b-1", root: "" }));
+    expect(world.keys).toEqual([]);
+  });
+
+  it("revokes a key made for the old name of a Mount that is renamed after the keys were checked", async () => {
+    const world = racingWorld();
+    world.at("mounts.rename", async () => {
+      expect(Exit.isSuccess(await world.run(keyForPhotos()))).toBe(true);
+    });
+    expect(Exit.isSuccess(await world.run(renameMount("m-1", "pictures")))).toBe(true);
+    expect(world.keys).toEqual([]);
+    await world.run(createMount({ name: "photos", backendId: "b-1", root: "" }));
+    expect(world.keys).toEqual([]);
+  });
+
+  it("keeps a key made for a Mount that is not changed", async () => {
+    const world = racingWorld();
+    expect(Exit.isSuccess(await world.run(keyForPhotos()))).toBe(true);
+    expect(world.keys).toHaveLength(1);
+  });
+});
