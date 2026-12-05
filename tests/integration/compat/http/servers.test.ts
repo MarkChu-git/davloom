@@ -159,13 +159,14 @@ describe("startWorkerdServer", () => {
     const config = writeWorker("hanging-build", { build: HANGING_BUILD });
     onTestFailed(() => killBuild(config));
 
-    // Long enough for the build to start first, which takes about 0.4 s here.
-    const starting = startWorkerdServer(config, { bundleTimeoutMs: 5000 });
+    // Long enough for the build to start first, which takes about 0.4 s here and more than 4 s on
+    // a busy runner.
+    const starting = startWorkerdServer(config, { bundleTimeoutMs: 12_000 });
     const failure = expect(starting).rejects.toThrow(
-      `Bundling ${config} did not finish in 5 s, so it was stopped.`,
+      `Bundling ${config} did not finish in 12 s, so it was stopped.`,
     );
     expect(bundlesIn(tmp)).toHaveLength(1);
-    const build = await waitForBuild(config, { timeout: 4000 });
+    const build = await waitForBuild(config, { timeout: 10_000 });
 
     await failure;
     expect(bundlesIn(tmp)).toEqual([]);
