@@ -17,6 +17,7 @@ import { defineConfig } from "vitest/config";
 // or when an entry is below its V1 target.
 export const thresholds = {
   "apps/api/src/**": { lines: 94, branches: 87 },
+  "apps/site/src/**": { lines: 99, branches: 89, functions: 100 },
   "apps/web/src/**": { lines: 98, branches: 93 },
   "packages/auth/src/**": { lines: 100, branches: 100 },
   "packages/client/src/**": { lines: 100, branches: 100, functions: 100 },
@@ -67,7 +68,11 @@ export default defineConfig({
         test: {
           name: "components",
           environment: "happy-dom",
-          include: ["apps/web/src/**/*.test.tsx", "packages/ui/src/**/*.test.tsx"],
+          include: [
+            "apps/web/src/**/*.test.tsx",
+            "apps/site/src/**/*.test.tsx",
+            "packages/ui/src/**/*.test.tsx",
+          ],
         },
       },
     ],

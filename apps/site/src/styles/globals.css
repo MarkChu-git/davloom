@@ -1,0 +1,22 @@
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "@fontsource-variable/geist/index.css";
+@import "@fontsource-variable/geist-mono/index.css";
+@import "../theme/site.css";
+
+/* The document sits outside every component, so it takes its colors from the theme here. */
+body {
+  background-color: var(--color-background-body);
+  color: var(--color-text-primary);
+  min-height: 100dvh;
+}
+
+:root {
+  accent-color: var(--color-accent);
+  scroll-padding-top: 5rem;
+}
+
+::selection {
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+}

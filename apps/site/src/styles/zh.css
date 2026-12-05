@@ -1,0 +1,3 @@
+/* Geist has no Chinese glyphs. Only the pages under /zh link this file, so English readers never
+   download it; the font itself comes in slices that load only for the characters a page uses. */
+@import "@fontsource-variable/noto-sans-sc/index.css";

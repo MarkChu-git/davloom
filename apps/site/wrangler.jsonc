@@ -1,0 +1,15 @@
+{
+  // The project's website: the landing page and the documentation, prerendered to static files.
+  // It is a Worker of its own, apart from the Davloom Worker in apps/api: it has no database and
+  // no Durable Object, so the Deploy to Cloudflare button, which deploys the root wrangler.jsonc,
+  // never carries it into someone else's account.
+  "$schema": "../api/node_modules/wrangler/config-schema.json",
+  "name": "davloom-site",
+  "compatibility_date": "2026-11-04",
+  // The website answers on its own domain; Cloudflare creates the DNS record for a custom domain.
+  "routes": [{ "pattern": "davloom.hanyang.app", "custom_domain": true }],
+  "assets": {
+    "directory": "dist/client",
+    "not_found_handling": "404-page",
+  },
+}
