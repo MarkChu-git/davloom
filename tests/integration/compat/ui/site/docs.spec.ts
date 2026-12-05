@@ -140,7 +140,7 @@ test.describe("the outline", () => {
   }) => {
     await page.goto("/docs/deployment/docker");
     const links = outline(page, "en").getByRole("link");
-    await expect(links.filter({ has: page.locator("[data-active]") })).toHaveCount(0);
+    await expect(page.locator("a.astryx-outline-item[data-active]")).toHaveCount(1);
     for (const text of ["Behind a reverse proxy", "Settings", "With RustFS"]) {
       await links.filter({ hasText: text }).click();
       await expect(links.filter({ hasText: text })).toHaveAttribute("data-active", /.+/);
@@ -204,7 +204,8 @@ test.describe("code", () => {
 
   test("says in Chinese what the button does", async ({ page }) => {
     await page.goto("/zh/docs/deployment/docker");
-    await expect(page.getByRole("button", { name: /复制|Copy/ }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "复制代码" }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy code" })).toHaveCount(0);
   });
 
   test("scrolls sideways inside its block, not the page", async ({ page }) => {

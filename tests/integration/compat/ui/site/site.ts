@@ -173,9 +173,6 @@ export const shownText = (page: Page): Promise<string> =>
 
 export const CJK = /[⺀-鿿＀-￯]/u;
 
-/** The words of an address's language for a key. */
-export const words = (locale: Locale, key: keyof typeof en): string => COPY[locale][key];
-
 /** What the page's `<html lang>` says. */
 export const htmlLang = (page: Page): Promise<string> =>
   page.evaluate(() => document.documentElement.lang);

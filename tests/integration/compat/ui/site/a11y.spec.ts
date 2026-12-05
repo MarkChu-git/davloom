@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { axeViolations } from "../axe";
 import { expect, test } from "./fixtures";
-import { COPY, LOCALES, PAGES, PHONE_MAX, SAMPLE, bar, openSidebar, pageAt, prefix } from "./site";
+import { COPY, LOCALES, PAGES, PHONE_MAX, SAMPLE, bar, openSidebar, pageAt } from "./site";
 
 // Accessibility: axe-core's WCAG 2.2 A and AA rules and best practices on every page, in both
 // color modes and in the states a visitor opens, and what a keyboard can do.
@@ -185,7 +185,7 @@ test.describe("the keyboard", () => {
           style.boxShadow !== "none",
         ];
         const inner = element.querySelector("[data-focus-visible], [data-focused]");
-        return ring.some(Boolean) || inner !== null || element.matches(":focus-visible");
+        return ring.some(Boolean) || inner !== null;
       });
       expect(visible).toBe(true);
     }
@@ -329,5 +329,4 @@ test("a page with zoom at 200% and a larger text still has every control", async
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
     ),
   ).toBe(true);
-  void prefix;
 });

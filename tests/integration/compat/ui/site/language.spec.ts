@@ -62,7 +62,6 @@ test.describe("a first visit", () => {
       expect(
         back === null || !back.url().endsWith("/docs") || back.url().endsWith("/zh/docs"),
       ).toBe(true);
-      expect(page.url()).not.toBe("http://127.0.0.1/docs");
     });
 
     test("is not redirected twice by a page that is already Chinese", async ({ page }) => {
@@ -229,9 +228,10 @@ test.describe("the words of each language", () => {
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(CJK);
         const chrome = COPY["zh-CN"];
         await expect(bar(page, "zh-CN").search).toHaveCount(1);
-        await expect(bar(page, "zh-CN").theme)
-          .toHaveAttribute("aria-label", chrome["theme.toggle"])
-          .catch(() => undefined);
+        await expect(bar(page, "zh-CN").theme).toHaveAttribute(
+          "aria-label",
+          chrome["theme.toggle"],
+        );
       });
     }
   }

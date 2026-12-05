@@ -49,9 +49,7 @@ test.describe("the toggle", () => {
       await toggle.click();
       await expect.poll(() => isDark(page)).toBe(opposite === "dark");
       expect(await stored(page)).toBe(opposite);
-      await expect(page.locator("html"))
-        .toHaveAttribute("data-theme", opposite)
-        .catch(() => undefined);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", opposite);
       expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe(opposite);
       await page.reload();
       expect(await isDark(page)).toBe(opposite === "dark");

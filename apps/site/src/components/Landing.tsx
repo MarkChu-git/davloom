@@ -73,6 +73,9 @@ const styles = stylex.create({
     textAlign: "center",
     textWrap: "balance",
   },
+  // The ghost buttons keep 12px of space on each side of their words: pulled out by that, the words
+  // of the first start where the license text above does, and the last ends at the page's edge.
+  footerLinks: { marginInline: `calc(${spacingVars["--spacing-3"]} * -1)` },
   stats: { paddingBlock: spacingVars["--spacing-6"] },
   // Type that scales with the window, between what a 320px phone reads well and what a wide screen
   // can carry: a fixed size is right for one width and cramped or lost at the others. Each bound
@@ -92,6 +95,10 @@ const styles = stylex.create({
     fontSize: "clamp(1.5rem, 1.2rem + 1.4vw, 2.125rem)",
     lineHeight: 1.2,
     letterSpacing: "-0.015em",
+    // The capital's left side bearing, 0.07em, sets a title that far in from the text under it:
+    // measured 2.8px at 34px. The title is pulled out by the same amount, so both start on one line.
+    marginInlineStart: "-0.07em",
+    textWrap: "balance",
   },
   statValue: {
     fontSize: "clamp(1.5rem, 1.05rem + 2.2vw, 2.5rem)",
@@ -363,7 +370,7 @@ const Footer = () => {
       <Divider />
       <HStack gap={4} wrap="wrap" hAlign="between" align="center">
         <Text type="supporting">{t("landing.footer.license")}</Text>
-        <HStack gap={2}>
+        <HStack gap={2} xstyle={styles.footerLinks}>
           <Button
             label={t("landing.footer.docs")}
             variant="ghost"

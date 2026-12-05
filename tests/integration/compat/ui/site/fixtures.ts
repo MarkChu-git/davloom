@@ -10,7 +10,7 @@ const PIXEL =
 
 /**
  * `goto` and `reload` that return once the page's code has run (`data-hydrated` on <html>, set by
- * apps/site/src/routes/__root.tsx), as a person sees it: the buttons of the prerendered HTML do
+ * apps/site/src/components/SiteShell.tsx), as a person sees it: the buttons of the prerendered HTML do
  * nothing before that. A test that names `waitUntil` looks at the HTML alone, so it waits for what
  * it names.
  */

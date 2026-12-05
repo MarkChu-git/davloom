@@ -28,6 +28,9 @@ const styles = stylex.create({
     boxSizing: "border-box",
     alignItems: "flex-start",
   },
+  // A ghost button has 12px of space before its icon: the button is pulled out by that, so the icon
+  // starts at the edge of the text above it, not 12px in.
+  flush: { marginInlineStart: `calc(${spacingVars["--spacing-3"]} * -1)` },
   article: { flex: 1, minWidth: 0, maxWidth: "46rem" },
   rail: {
     position: "sticky",
@@ -67,7 +70,7 @@ export const DocView = ({ page }: { page: DocPage }) => {
           >
             {markdown}
           </Markdown>
-          <HStack>
+          <HStack xstyle={styles.flush}>
             <Button
               label={t("doc.edit")}
               variant="ghost"

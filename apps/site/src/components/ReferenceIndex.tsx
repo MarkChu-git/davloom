@@ -18,14 +18,17 @@ import { referenceNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";
 
 const styles = stylex.create({
+  // The same frame as a page of the documentation and an operation, so the text starts at the same
+  // edge on all of them; the column inside is as wide as their articles.
   page: {
     width: "100%",
-    maxWidth: "46rem",
+    maxWidth: "76rem",
     marginInline: "auto",
     paddingInline: spacingVars["--spacing-6"],
     paddingBlock: spacingVars["--spacing-8"],
     boxSizing: "border-box",
   },
+  column: { maxWidth: "46rem" },
   // The methods are as wide as the longest, so the titles of the rows start on one line.
   method: { width: "4.5rem", flexShrink: 0 },
 });
@@ -44,67 +47,69 @@ export const ReferenceIndex = () => {
   const tags = { code: codeTag };
   return (
     <SiteShell navigation={referenceNavigation(undefined, locale)} section="reference">
-      <VStack gap={8} xstyle={styles.page}>
-        <VStack gap={4}>
-          <Text type="supporting" color="accent">
-            {t("nav.apiReference")}
-          </Text>
-          <Heading level={1}>{t("ref.title")}</Heading>
-          <Text color="secondary">
-            <RichText text={t("ref.intro")} tags={tags} />
-          </Text>
-        </VStack>
-        <VStack gap={3}>
-          <Heading level={2} id="authentication">
-            {t("ref.authTitle")}
-          </Heading>
-          <Text color="secondary">
-            <RichText text={t("ref.authBody")} tags={tags} />
-          </Text>
-          <CodeBlock code={SIGN_IN} language={shell} width="100%" />
-          <Text color="secondary">
-            <RichText
-              text={t("ref.authMore")}
-              tags={{
-                ...tags,
-                link: linkTo(withLocale("/docs/api", locale)),
-              }}
-            />
-          </Text>
-        </VStack>
-        {OPERATION_GROUPS.map((group) => (
-          <VStack gap={2} key={group.title}>
-            <Heading level={2}>{operationGroupTitle(group.title, locale)}</Heading>
-            <List hasDividers edge="flush">
-              {group.operations.map((operation) => {
-                const text = operationText(operation, locale);
-                return (
-                  <ListItem
-                    key={operation.id}
-                    label={text.title}
-                    // The path sits under the summary, not beside it: a row of a phone has no room
-                    // for a method, a title and a path side by side. A node, not a string, so the
-                    // summary wraps instead of being cut to one line.
-                    description={
-                      <VStack gap={1} align="start">
-                        <Text type="supporting" color="secondary">
-                          {text.summary}
-                        </Text>
-                        <Code>{operation.path}</Code>
-                      </VStack>
-                    }
-                    startContent={
-                      <HStack xstyle={styles.method}>
-                        <MethodToken method={operation.method} />
-                      </HStack>
-                    }
-                    href={referencePath(operation, locale)}
-                  />
-                );
-              })}
-            </List>
+      <VStack xstyle={styles.page}>
+        <VStack gap={8} xstyle={styles.column}>
+          <VStack gap={4}>
+            <Text type="supporting" color="accent">
+              {t("nav.apiReference")}
+            </Text>
+            <Heading level={1}>{t("ref.title")}</Heading>
+            <Text color="secondary">
+              <RichText text={t("ref.intro")} tags={tags} />
+            </Text>
           </VStack>
-        ))}
+          <VStack gap={3}>
+            <Heading level={2} id="authentication">
+              {t("ref.authTitle")}
+            </Heading>
+            <Text color="secondary">
+              <RichText text={t("ref.authBody")} tags={tags} />
+            </Text>
+            <CodeBlock code={SIGN_IN} language={shell} width="100%" />
+            <Text color="secondary">
+              <RichText
+                text={t("ref.authMore")}
+                tags={{
+                  ...tags,
+                  link: linkTo(withLocale("/docs/api", locale)),
+                }}
+              />
+            </Text>
+          </VStack>
+          {OPERATION_GROUPS.map((group) => (
+            <VStack gap={2} key={group.title}>
+              <Heading level={2}>{operationGroupTitle(group.title, locale)}</Heading>
+              <List hasDividers edge="flush">
+                {group.operations.map((operation) => {
+                  const text = operationText(operation, locale);
+                  return (
+                    <ListItem
+                      key={operation.id}
+                      label={text.title}
+                      // The path sits under the summary, not beside it: a row of a phone has no room
+                      // for a method, a title and a path side by side. A node, not a string, so the
+                      // summary wraps instead of being cut to one line.
+                      description={
+                        <VStack gap={1} align="start">
+                          <Text type="supporting" color="secondary">
+                            {text.summary}
+                          </Text>
+                          <Code>{operation.path}</Code>
+                        </VStack>
+                      }
+                      startContent={
+                        <HStack xstyle={styles.method}>
+                          <MethodToken method={operation.method} />
+                        </HStack>
+                      }
+                      href={referencePath(operation, locale)}
+                    />
+                  );
+                })}
+              </List>
+            </VStack>
+          ))}
+        </VStack>
       </VStack>
     </SiteShell>
   );

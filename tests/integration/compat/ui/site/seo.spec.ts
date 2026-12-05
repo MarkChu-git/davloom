@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { COPY, PAGES, type SitePage, withoutZh } from "./site";
+import { COPY, PAGES, type SitePage } from "./site";
 
 // What search engines, link previews and crawlers get: the files the site ships, the head of every
 // page, and the answers the host gives.
@@ -200,7 +200,6 @@ test.describe("the head of a page", () => {
       expect(await page.title(), entry.path).toMatch(/[一-鿿]/);
       expect((await META(page, 'meta[name="description"]')) ?? "", entry.path).toMatch(/[一-鿿]/);
     }
-    void withoutZh;
   });
 
   test("a page is not a duplicate of its other language: the descriptions differ", async ({

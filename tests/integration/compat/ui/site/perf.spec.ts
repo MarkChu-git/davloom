@@ -24,16 +24,25 @@ const layoutShift = (page: Page): Promise<number> =>
 
 /** What a page fetched, by address, with the size it came in. */
 const fetched = async (page: Page, path: string) => {
+  const reading: Promise<void>[] = [];
   const files: { url: string; type: string; bytes: number }[] = [];
-  page.on("response", async (response) => {
-    const body = await response.body().catch(() => Buffer.alloc(0));
-    files.push({
-      url: new URL(response.url()).pathname,
-      type: response.headers()["content-type"] ?? "",
-      bytes: body.length,
-    });
+  page.on("response", (response) => {
+    // The page may be idle before the last body is read: every read is awaited below.
+    reading.push(
+      response
+        .body()
+        .catch(() => Buffer.alloc(0))
+        .then((body) => {
+          files.push({
+            url: new URL(response.url()).pathname,
+            type: response.headers()["content-type"] ?? "",
+            bytes: body.length,
+          });
+        }),
+    );
   });
   await page.goto(path, { waitUntil: "networkidle" });
+  await Promise.all(reading);
   return files;
 };
 
