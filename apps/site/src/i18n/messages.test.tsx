@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { OPERATIONS, OPERATION_GROUPS } from "../api/spec";
 import { DOC_GROUPS, DOC_PAGES } from "../content/nav";
-import { LocaleProvider, useLocale, useT } from "./context";
+import { LocaleProvider, useT } from "./context";
 import {
   ZH_GROUPS,
   ZH_OPERATIONS,
@@ -32,7 +32,7 @@ const Probe = () => {
   const t = useT();
   return (
     <p>
-      {useLocale()}:{t("search.trigger")}
+      {t.locale}:{t("search.trigger")}
     </p>
   );
 };

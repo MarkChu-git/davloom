@@ -40,7 +40,7 @@ import { Container } from "./Container";
 import { GithubMark } from "./GithubMark";
 import { Screenshot } from "./Screenshot";
 
-export const DEPLOY_URL = `https://deploy.workers.cloudflare.com/?url=${REPOSITORY_URL}`;
+const DEPLOY_URL = `https://deploy.workers.cloudflare.com/?url=${REPOSITORY_URL}`;
 
 const FADE_OUT = "linear-gradient(to bottom, black 55%, transparent)";
 const DIM_BEHIND_COPY =
@@ -392,7 +392,6 @@ const Footer = () => {
   );
 };
 
-/** The landing page: what Davloom is, what it offers, and how to start. */
 // The rays are WebGL, so they load after the page is interactive and never delay its first paint.
 // Cool white on the dark page, silver on the light one, where white light could not show.
 const LightRays = lazy(() =>
@@ -433,6 +432,7 @@ const Backdrop = () => {
   );
 };
 
+/** The landing page: what Davloom is, what it offers, and how to start. */
 export const Landing = () => (
   <div {...stylex.props(styles.page)}>
     <Backdrop />

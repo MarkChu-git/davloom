@@ -18,8 +18,5 @@ export const LocaleProvider = ({ locale, children }: { locale: Locale; children:
   </LocaleContext>
 );
 
-/** The language the page is in; English outside any provider. */
-export const useLocale = (): Locale => use(LocaleContext);
-
 /** The words of the language the page is in. */
 export const useT = (): Translator => translator(use(LocaleContext));

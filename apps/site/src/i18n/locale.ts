@@ -14,8 +14,6 @@ export const LANGUAGE_NAMES: Readonly<Record<Locale, string>> = {
 /** Where the choice of language is kept, in this browser. */
 export const LANGUAGE_STORAGE_KEY = "davloom-site-language";
 
-export const isLocale = (value: unknown): value is Locale => value === "en" || value === "zh-CN";
-
 // The default language has no segment in its addresses: /docs is English and /zh/docs is Chinese.
 const SEGMENTS: Readonly<Record<Locale, string>> = { en: "", "zh-CN": "zh" };
 
@@ -39,10 +37,6 @@ export const withLocale = (path: string, locale: Locale): string => {
   if (segment === "") return path;
   return path === "/" ? `/${segment}` : `/${segment}${path}`;
 };
-
-/** Any Chinese the browser prefers, in any script or region, reads as Simplified Chinese. */
-export const localeFromLanguages = (languages: readonly string[]): Locale =>
-  languages.some((tag) => /^zh(?:-|$)/i.test(tag)) ? "zh-CN" : "en";
 
 /**
  * Runs in <head> before <body> is parsed and takes a reader to the language they chose: the stored

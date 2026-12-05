@@ -1,7 +1,7 @@
-import { RouterProvider, isNotFound } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { isNotFound } from "@tanstack/react-router";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { OPERATIONS, referencePath } from "../api/spec";
 import { sourceOf, titleOf } from "../content/docs";
 import { DOC_PAGES, docPath, headingsOf, neighbours, pageBySlug } from "../content/nav";
@@ -10,35 +10,9 @@ import { LANGUAGE_STORAGE_KEY } from "../i18n/locale";
 import { operationText, pageText } from "../i18n/messages/content";
 import { zhCN } from "../i18n/messages/zh-CN";
 import { getRouter } from "../router";
+import { openSite, setUpSite } from "../testing";
 
-// See routes.test.tsx: a canceled animation's `finished` promise rejects, and happy-dom leaves the
-// rejection unhandled.
-// oxlint-disable-next-line typescript/unbound-method -- called below with the animation as `this`
-const cancelAnimation = Animation.prototype.cancel;
-function cancelHandled(this: Animation): void {
-  this.finished.catch(() => undefined);
-  cancelAnimation.call(this);
-}
-
-beforeEach(() => {
-  Animation.prototype.cancel = cancelHandled;
-  vi.stubEnv("DEV", false);
-  localStorage.clear();
-});
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
-});
-
-const openSite = async (href: string) => {
-  window.history.replaceState(null, "", href);
-  const router = getRouter();
-  await router.load();
-  render(<RouterProvider router={router} />);
-  return router;
-};
+setUpSite();
 
 /** The anchor of a Chinese heading: the renderer keeps no Chinese letters, so it is "section-n". */
 const chineseAnchor = (slug: string, text: string): string => {

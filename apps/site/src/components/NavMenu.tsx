@@ -30,7 +30,7 @@ const styles = stylex.create({
 });
 
 /** The three bars of the menu button, turning into a cross while the menu is open. */
-export const MenuGlyph = ({ isOpen }: { isOpen: boolean }) => (
+const MenuGlyph = ({ isOpen }: { isOpen: boolean }) => (
   <svg
     viewBox="0 0 18 18"
     width={18}

@@ -37,14 +37,14 @@ export type StepInput = {
 
 export const FADE_IN_MS = 100;
 export const FADE_OUT_MS = 320;
-export const FLARE_IN_MS = 90;
-export const FLARE_OUT_MS = 280;
+const FLARE_IN_MS = 90;
+const FLARE_OUT_MS = 280;
 /** The length of the frame that `smoothing` is measured against. */
-export const REFERENCE_FRAME_MS = 1000 / 60;
+const REFERENCE_FRAME_MS = 1000 / 60;
 /** An eased position this close to its target counts as arrived. */
-export const SETTLE_DISTANCE = 0.05;
+const SETTLE_DISTANCE = 0.05;
 /** The edge light is smaller than the fill light by this factor. */
-export const EDGE_RADIUS_RATIO = 0.6;
+const EDGE_RADIUS_RATIO = 0.6;
 
 export const INITIAL_FRAME: Frame = { x: 0, y: 0, presence: 0, flare: 0 };
 
@@ -156,7 +156,7 @@ export type Look = {
   readonly borderGlow: number;
 };
 
-export type Paint = {
+type Paint = {
   readonly x: number;
   readonly y: number;
   readonly fillRadius: number;

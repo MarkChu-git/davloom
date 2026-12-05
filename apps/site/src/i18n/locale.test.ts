@@ -5,8 +5,6 @@ import {
   LANGUAGE_STORAGE_KEY,
   LOCALES,
   applyLanguage,
-  isLocale,
-  localeFromLanguages,
   localeOfPath,
   localeOfSegment,
   withLocale,
@@ -75,20 +73,6 @@ describe("the language of an address", () => {
 describe("the languages", () => {
   it("name themselves in their own words", () => {
     expect(LANGUAGE_NAMES).toEqual({ en: "English", "zh-CN": "简体中文" });
-    expect(LOCALES.every(isLocale)).toBe(true);
-    expect(isLocale("fr")).toBe(false);
-    expect(isLocale(undefined)).toBe(false);
-  });
-
-  it.each([
-    [["en-US", "en"], "en"],
-    [["fr", "zh-Hant-HK"], "zh-CN"],
-    [["zh"], "zh-CN"],
-    [["ZH-cn"], "zh-CN"],
-    [["zhuang"], "en"],
-    [[], "en"],
-  ])("reads %j as %s", (languages, locale) => {
-    expect(localeFromLanguages(languages)).toBe(locale);
   });
 });
 
@@ -132,8 +116,12 @@ describe("the script that takes a reader to their language", () => {
     // Nothing stored: a browser that prefers Chinese is taken to the Chinese page ...
     ["/docs", null, ["zh-CN", "en"], ["/zh/docs"]],
     ["/", null, ["zh-TW"], ["/zh"]],
+    ["/docs", null, ["fr", "zh-Hant-HK"], ["/zh/docs"]],
+    ["/docs", null, ["zh"], ["/zh/docs"]],
+    ["/docs", null, ["ZH-cn"], ["/zh/docs"]],
     // ... and any other is left where it is, on a Chinese page too.
-    ["/docs", null, ["en-US"], []],
+    ["/docs", null, ["en-US", "en"], []],
+    ["/docs", null, ["zhuang"], []],
     ["/zh/docs", null, ["en-US"], []],
     // Already there.
     ["/zh/docs", "zh-CN", ["en-US"], []],

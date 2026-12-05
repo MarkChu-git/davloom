@@ -51,7 +51,7 @@ const BITE = { light: styles.biteLight, dark: styles.biteDark, auto: styles.bite
 const RAY_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315] as const;
 
 /** The animated sun and moon. `look` is the mode in use, or "auto" while the browser decides. */
-export const ThemeGlyph = ({ look }: { look: Look }) => (
+const ThemeGlyph = ({ look }: { look: Look }) => (
   <svg
     viewBox="0 0 24 24"
     width={18}

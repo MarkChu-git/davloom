@@ -6,12 +6,12 @@ import type { Locale } from "../locale";
  * English is the data of content/nav.ts and the OpenAPI document. content.test.ts fails when a page,
  * a group or an operation has no entry here.
  */
-export interface PageText {
+interface PageText {
   readonly label: string;
   readonly description: string;
 }
 
-export interface OperationText {
+interface OperationText {
   readonly title: string;
   readonly summary: string;
 }

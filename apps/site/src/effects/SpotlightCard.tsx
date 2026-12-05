@@ -65,7 +65,7 @@ const styles = stylex.create({
   },
 });
 
-export type SpotlightCardProps = Omit<ComponentProps<"div">, "style"> & {
+type SpotlightCardProps = Omit<ComponentProps<"div">, "style"> & {
   /** Radius of the light, in px. */
   spotlightSize?: number;
   /** Strength of the light on the card, 0 to 1. */

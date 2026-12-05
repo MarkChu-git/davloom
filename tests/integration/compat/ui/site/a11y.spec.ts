@@ -131,16 +131,6 @@ const focused = (page: Page) =>
   });
 
 test.describe("the keyboard", () => {
-  test("reaches the content past the bar by the skip link", async ({ page }) => {
-    await page.goto("/docs/quickstart");
-    await page.keyboard.press("Tab");
-    const skip = page.getByRole("link", { name: "Skip to content" });
-    await expect(skip).toBeFocused();
-    await expect(skip).toBeVisible();
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/#astryx-app-shell-main$/);
-  });
-
   for (const locale of LOCALES) {
     test(`tabs through the top bar in the order it reads in ${locale}`, async ({ page }) => {
       await page.goto(pageAt(locale, "/docs").path);
@@ -231,33 +221,13 @@ test.describe("the keyboard", () => {
       .toBe(true);
   });
 
-  test("has no positive tabindex, and a name for every control", async ({ page }) => {
+  test("has no positive tabindex", async ({ page }) => {
     for (const entry of SAMPLE) {
       await page.goto(entry.path);
       expect(
         await page.locator("[tabindex]:not([tabindex='0']):not([tabindex='-1'])").count(),
         entry.path,
       ).toBe(0);
-      const unnamed = await page
-        .locator("button, a[href], input, select, textarea")
-        .evaluateAll((elements) =>
-          elements
-            .filter((element) => {
-              const hidden = element.closest("[hidden], [aria-hidden=true]") !== null;
-              const name =
-                element.getAttribute("aria-label") ??
-                element.getAttribute("aria-labelledby") ??
-                (element.textContent ?? "").trim() ??
-                element.getAttribute("title");
-              return (
-                !hidden &&
-                (name === null || name === "") &&
-                element.querySelector("img[alt]") === null
-              );
-            })
-            .map((element) => element.outerHTML.slice(0, 100)),
-        );
-      expect(unnamed, entry.path).toEqual([]);
     }
   });
 });

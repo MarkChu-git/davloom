@@ -1,44 +1,15 @@
-import { RouterProvider, isNotFound } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { isNotFound } from "@tanstack/react-router";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { OPERATIONS, operationBySlug, operationNeighbours, referencePath } from "../api/spec";
 import { titleOf } from "../content/docs";
 import { DOC_PAGES, docPath, neighbours } from "../content/nav";
 import { setAppearanceMode } from "../components/appearance";
 import { getRouter } from "../router";
+import { openSite, setUpSite } from "../testing";
 
-// A canceled animation's `finished` promise rejects, and browsers mark that rejection as handled
-// (Web Animations, "cancel an animation"); happy-dom leaves it unhandled, which fails the run when
-// Astryx cancels the animation of a control that leaves the page. This marks it handled, as
-// browsers do.
-// oxlint-disable-next-line typescript/unbound-method -- called below with the animation as `this`
-const cancelAnimation = Animation.prototype.cancel;
-function cancelHandled(this: Animation): void {
-  this.finished.catch(() => undefined);
-  cancelAnimation.call(this);
-}
-
-beforeEach(() => {
-  Animation.prototype.cancel = cancelHandled;
-  // As in the build: `vite dev` alone serves the StyleX stylesheet and runtime the head names.
-  vi.stubEnv("DEV", false);
-});
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
-});
-
-/** The whole site, as the browser loads it at `href`. */
-const openSite = async (href: string) => {
-  window.history.replaceState(null, "", href);
-  const router = getRouter();
-  await router.load();
-  render(<RouterProvider router={router} />);
-  return router;
-};
+setUpSite();
 
 describe("the landing page", () => {
   it("names the product, offers both ways to start and links the documentation", async () => {

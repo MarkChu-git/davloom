@@ -1,37 +1,10 @@
-import { RouterProvider } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { en } from "../i18n/messages/en";
 import { zhCN } from "../i18n/messages/zh-CN";
-import { getRouter } from "../router";
+import { openSite, setUpSite } from "../testing";
 
-// See routes.test.tsx: a canceled animation's `finished` promise rejects, and happy-dom leaves the
-// rejection unhandled.
-// oxlint-disable-next-line typescript/unbound-method -- called below with the animation as `this`
-const cancelAnimation = Animation.prototype.cancel;
-function cancelHandled(this: Animation): void {
-  this.finished.catch(() => undefined);
-  cancelAnimation.call(this);
-}
-
-beforeEach(() => {
-  Animation.prototype.cancel = cancelHandled;
-  vi.stubEnv("DEV", false);
-  localStorage.clear();
-});
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllEnvs();
-});
-
-const openSite = async (href: string) => {
-  window.history.replaceState(null, "", href);
-  const router = getRouter();
-  await router.load();
-  render(<RouterProvider router={router} />);
-  return router;
-};
+setUpSite();
 
 describe.each([
   ["/404", en, "/", "/docs", "/reference"],

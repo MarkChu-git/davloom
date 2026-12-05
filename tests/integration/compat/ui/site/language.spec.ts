@@ -126,7 +126,8 @@ test.describe("the switcher", () => {
       await expect(page).toHaveURL(
         `${prefix(other)}${site.base === "/" ? (other === "zh-CN" ? "" : "/") : site.base}` || "/",
       );
-      expect(await htmlLang(page)).toBe(other);
+      // The address changes first and the document's language right after it, as the route renders.
+      await expect.poll(() => htmlLang(page)).toBe(other);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       expect(await storedLanguage(page)).toBe(other);
     });

@@ -236,25 +236,6 @@ test.describe("links", () => {
     });
   }
 
-  test("that leave the site open in a new tab and hand it nothing", async ({ page }) => {
-    for (const path of ["/docs", "/docs/quickstart", "/docs/deployment/cloudflare", "/zh/docs"]) {
-      await page.goto(path);
-      const external = await page.locator("a[href^='http']").evaluateAll((links) =>
-        links.map((link) => ({
-          href: link.getAttribute("href") ?? "",
-          target: link.getAttribute("target"),
-          rel: link.getAttribute("rel") ?? "",
-        })),
-      );
-      for (const link of external) {
-        if (link.target === "_blank") {
-          expect(link.rel, `${path}: ${link.href}`).toMatch(/noopener/);
-        }
-        expect(link.href).toMatch(/^https:\/\//);
-      }
-    }
-  });
-
   test("between pages keep the language of the page", async ({ page }) => {
     let seen = 0;
     for (const locale of LOCALES) {

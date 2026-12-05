@@ -1,6 +1,6 @@
 import { OPERATIONS, referencePath } from "../api/spec";
 import { DOC_GROUPS, DOC_PAGES, SITE_URL, docPath, type DocPage } from "./nav";
-import { DEFAULT_LOCALE, LOCALES, withLocale, withoutLocale } from "../i18n/locale";
+import { DEFAULT_LOCALE, LOCALES, withLocale } from "../i18n/locale";
 import { operationText, pageText } from "../i18n/messages/content";
 
 const escapeXml = (text: string): string =>
@@ -9,9 +9,9 @@ const escapeXml = (text: string): string =>
 /** Every page of the site once, as an address without a language segment. */
 export const SITE_PAGES: readonly string[] = [
   "/",
-  ...DOC_PAGES.map((page) => withoutLocale(docPath(page, DEFAULT_LOCALE))),
+  ...DOC_PAGES.map((page) => docPath(page, DEFAULT_LOCALE)),
   "/reference",
-  ...OPERATIONS.map((operation) => withoutLocale(referencePath(operation, DEFAULT_LOCALE))),
+  ...OPERATIONS.map((operation) => referencePath(operation, DEFAULT_LOCALE)),
 ];
 
 /**

@@ -20,7 +20,7 @@ export interface DocPage {
   readonly description: string;
 }
 
-export interface DocGroup {
+interface DocGroup {
   readonly title: string;
   readonly pages: readonly DocPage[];
 }
@@ -221,7 +221,7 @@ export const resolveLink = (
 };
 
 /** A heading in a Markdown file, with the anchor the renderer gives it. */
-export interface DocHeading {
+interface DocHeading {
   readonly id: string;
   readonly text: string;
   readonly level: number;

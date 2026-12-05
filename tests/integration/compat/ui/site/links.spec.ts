@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "./fixtures";
-import { DIST, PAGES, withoutZh } from "./site";
+import { DIST, GITHUB, PAGES, withoutZh } from "./site";
 
 // Every link of every page leads somewhere: to a page the build wrote, to a heading it holds, or
 // to a file it ships. Read from the pages themselves, so a link that stops leading anywhere fails
@@ -55,11 +55,8 @@ test.describe("a link on a page", () => {
 });
 
 test.describe("a link that leaves the site", () => {
-  test("is https, and opens in a new tab only with noopener", async ({ page }) => {
-    // Every English page in one test: each takes a moment to load, and a busy runner takes longer.
-    test.setTimeout(180_000);
-    const seen = new Set<string>();
-    for (const entry of PAGES.filter((candidate) => candidate.locale === "en")) {
+  for (const entry of PAGES) {
+    test(`${entry.path} is https, and opens in a new tab only with noopener`, async ({ page }) => {
       await page.goto(entry.path);
       const links = await page.locator("a[href^='http']").evaluateAll((elements) =>
         elements.map((element) => ({
@@ -69,17 +66,18 @@ test.describe("a link that leaves the site", () => {
         })),
       );
       for (const link of links) {
-        seen.add(link.href);
         expect(link.href, entry.path).toMatch(/^https:\/\//);
         if (link.target === "_blank") expect(link.rel, link.href).toMatch(/noopener/);
       }
-    }
-    // The Dashboard's and the project's own places are among them.
-    expect(
-      [...seen].some((href) => href.startsWith("https://github.com/MarkChu-git/davloom")),
-    ).toBe(true);
-    expect(seen.size).toBeGreaterThan(3);
-  });
+    });
+  }
+
+  for (const entry of PAGES.filter((candidate) => candidate.kind === "home")) {
+    test(`${entry.path} links to the project's own place`, async ({ page }) => {
+      await page.goto(entry.path);
+      await expect(page.locator(`a[href^='${GITHUB}']`).first()).toBeAttached();
+    });
+  }
 });
 
 test.describe("each language", () => {

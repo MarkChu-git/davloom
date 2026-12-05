@@ -1,10 +1,10 @@
 import { Store } from "@tanstack/react-store";
 import { useSyncExternalStore } from "react";
 
-export type AppearanceMode = "light" | "dark" | "system";
+type AppearanceMode = "light" | "dark" | "system";
 
 /** The key the Dashboard uses too, so a choice made on one carries to the other on the same host. */
-export const APPEARANCE_STORAGE_KEY = "davloom-appearance";
+const APPEARANCE_STORAGE_KEY = "davloom-appearance";
 
 /**
  * Runs in <head>, before <body> is parsed: the theme's colors follow `data-theme` on <html>, so the

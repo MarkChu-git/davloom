@@ -85,7 +85,7 @@ for (const site of PAGES) {
       await expect(skip).toBeFocused();
       await expect(skip).toBeVisible();
       await page.keyboard.press("Enter");
-      await expect.poll(() => page.url()).toContain("#astryx-app-shell-main");
+      await expect(page).toHaveURL(/#astryx-app-shell-main$/);
     });
 
     test("does not scroll sideways", async ({ page }) => {
