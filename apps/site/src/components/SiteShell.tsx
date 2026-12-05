@@ -35,8 +35,12 @@ const styles = stylex.create({
 // a visitor who never searches does not download it, and a page that needs none of the
 // documentation's text (the landing page) does not carry it.
 const loadSearchPalette = () => import("./SearchPalette");
+// A chunk that cannot be fetched leaves the search out; it must not take the page down with it.
 const SearchPalette = lazy(() =>
-  loadSearchPalette().then((module) => ({ default: module.SearchPalette })),
+  loadSearchPalette().then(
+    (module) => ({ default: module.SearchPalette }),
+    () => ({ default: () => null }),
+  ),
 );
 
 /** Opens the search on ⌘K or Ctrl+K, and on "/" outside a field, as the documentation sites do. */
