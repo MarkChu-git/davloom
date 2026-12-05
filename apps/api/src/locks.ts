@@ -1,6 +1,6 @@
 import { pathKey, type Path } from "@davloom/core";
 import type { LockRecord, Repositories } from "@davloom/database/repositories";
-import type { Lock, LockStore } from "@davloom/webdav";
+import { GUARD_MS, type Lock, type LockStore } from "@davloom/webdav";
 
 // The LockStore of the WebDAV engine on the instance database's dav_locks table.
 
@@ -57,5 +57,18 @@ export const createSqlLockStore = (locks: Repositories["locks"]): LockStore => (
     return record ? toLock(record) : null;
   },
   remove: (token) => locks.remove(token),
-  removeTree: (path) => locks.removeTree(pathKey(path)),
+  removeMany: (tokens) => locks.removeMany(tokens),
+  guard: async (checks, submitted, now) => {
+    if (checks.length === 0) return { release: () => Promise.resolve() };
+    const id = crypto.randomUUID();
+    const guards = checks.map(({ path, descendants }, index) => ({
+      token: `guard:${id}:${index}`,
+      root: pathKey(path),
+      descendants,
+      ancestors: ancestors(path),
+    }));
+    const stored = await locks.guard(guards, [...submitted], now, now + GUARD_MS, GUARD_MS / 1000);
+    if (!stored) return null;
+    return { release: () => locks.removeMany(guards.map(({ token }) => token)) };
+  },
 });

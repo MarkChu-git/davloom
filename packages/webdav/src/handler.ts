@@ -43,6 +43,7 @@ import {
   covers,
   parseIfHeader,
   type Lock,
+  type LockCheck,
   type LockScope,
   type LockStore,
 } from "./locks";
@@ -438,23 +439,86 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
     return { tokens, state };
   };
 
-  /** 423 unless every lock on the given paths is one whose token the request submitted. */
+  /**
+   * 423 unless every lock on the given paths is one whose token the request submitted; otherwise
+   * the locks that cover them.
+   */
   const checkLocks = async (
-    checks: readonly { path: Path; descendants: boolean }[],
+    checks: readonly LockCheck[],
     { tokens, state }: IfResult,
-  ): Promise<Response | null> => {
-    if (!locks) return null;
+  ): Promise<{ response: Response } | { held: Lock[] }> => {
+    const held: Lock[] = [];
+    if (!locks) return { held };
     for (const { path, descendants } of checks) {
-      const held = await locks.covering(path, { descendants, now: now() });
-      const blocking = held.find((lock) => !tokens.has(lock.token));
+      const covering = await locks.covering(path, { descendants, now: now() });
+      const blocking = covering.find((lock) => !tokens.has(lock.token));
       if (lockGate(state, blocking !== undefined) === "locked" && blocking) {
-        return davError(
-          423,
-          `<D:lock-token-submitted><D:href>${escapeText(hrefOf(basePath, blocking.root, false))}</D:href></D:lock-token-submitted>`,
-        );
+        return {
+          response: davError(
+            423,
+            `<D:lock-token-submitted><D:href>${escapeText(hrefOf(basePath, blocking.root, false))}</D:href></D:lock-token-submitted>`,
+          ),
+        };
+      }
+      held.push(...covering);
+    }
+    return { held };
+  };
+
+  /**
+   * What a write holds from its check of the locks to its end: the locks that covered what it
+   * changes, and the release of the guard that keeps a lock from being granted in between.
+   */
+  interface Guarded {
+    readonly held: readonly Lock[];
+    readonly release: () => Promise<void>;
+  }
+
+  /**
+   * Checks the locks on the given paths (423 unless the request submitted every token) and guards
+   * the paths until `release`, so no lock is granted between the check and the write that follows.
+   * The lock store and the storage backend share no transaction; the guard is what makes the check
+   * and the write one step to everybody who asks for a lock (formal/webdav, finding F1).
+   * With `collect`, `held` lists the locks that covered the paths, for a request that removes the
+   * locks of what it deletes; without it the guard alone decides, in one query.
+   */
+  const guardLocks = async (
+    checks: readonly LockCheck[],
+    ifResult: IfResult,
+    collect = false,
+  ): Promise<{ response: Response } | Guarded> => {
+    if (!locks) return { held: [], release: () => Promise.resolve() };
+    if (!collect) {
+      const quick = await locks.guard(checks, ifResult.tokens, now());
+      if (quick) return { held: [], release: () => quick.release().catch(() => undefined) };
+    }
+    // A lock granted between the check and the guard sends the request round once more, to name
+    // the lock that blocks it; a lock that is gone by then lets it through.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const checked = await checkLocks(checks, ifResult);
+      if ("response" in checked) return checked;
+      // The locks just read were let through; the guard refuses only a lock granted since.
+      const seen = new Set([...ifResult.tokens, ...checked.held.map((held) => held.token)]);
+      const guard = await locks.guard(checks, seen, now());
+      if (guard) {
+        return { held: checked.held, release: () => guard.release().catch(() => undefined) };
       }
     }
-    return null;
+    const first = checks[0]?.path ?? [];
+    return {
+      response: davError(
+        423,
+        `<D:lock-token-submitted><D:href>${escapeText(hrefOf(basePath, first, false))}</D:href></D:lock-token-submitted>`,
+      ),
+    };
+  };
+
+  /** Removes the seen locks whose root lies at or under `path`. */
+  const dropLocksUnder = async (held: readonly Lock[], path: Path) => {
+    const tokens = [
+      ...new Set(held.filter((lock) => isWithin(lock.root, path)).map((lock) => lock.token)),
+    ];
+    if (tokens.length > 0) await locks?.removeMany(tokens);
   };
 
   // --- Methods -------------------------------------------------------------------------------
@@ -530,14 +594,27 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
     if (verdict !== "pass") return preconditionResponse(verdict, entry);
     const ifResult = await evaluateIf(request, url, path);
     if ("response" in ifResult) return ifResult.response;
-    const blocked = await checkLocks(
+    const guarded = await guardLocks(
       [
         { path, descendants: false },
         ...(entry ? [] : [{ path: parentOf(path), descendants: false }]),
       ],
       ifResult,
     );
-    if (blocked) return blocked;
+    if ("response" in guarded) return guarded.response;
+    try {
+      return await putGuarded(request, path, entry, size);
+    } finally {
+      await guarded.release();
+    }
+  };
+
+  const putGuarded = async (
+    request: Request,
+    path: Path,
+    entry: Entry | null,
+    size: number | undefined,
+  ) => {
     if (entry?.kind === "collection") return empty(405, { allow: methods });
     const limited = limitStream(request.body, maxFileSize);
     // If-None-Match: * was true when the entry was read; the store decides it again when it commits,
@@ -566,17 +643,21 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
     if (body === null || body !== "") return empty(415);
     const ifResult = await evaluateIf(request, url, path);
     if ("response" in ifResult) return ifResult.response;
-    const blocked = await checkLocks(
+    const guarded = await guardLocks(
       [
         { path, descendants: false },
         { path: parentOf(path), descendants: false },
       ],
       ifResult,
     );
-    if (blocked) return blocked;
-    const created = await storage.createCollection(path);
-    if (!created.ok) return failed(created.failure);
-    return empty(201);
+    if ("response" in guarded) return guarded.response;
+    try {
+      const created = await storage.createCollection(path);
+      if (!created.ok) return failed(created.failure);
+      return empty(201);
+    } finally {
+      await guarded.release();
+    }
   };
 
   const remove = async (request: Request, url: URL, path: Path) => {
@@ -589,20 +670,27 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
     if (verdict !== "pass") return preconditionResponse(verdict, entry);
     const ifResult = await evaluateIf(request, url, path);
     if ("response" in ifResult) return ifResult.response;
-    if (path.length > 0) {
-      const blocked = await checkLocks(
-        [
-          { path, descendants: true },
-          { path: parentOf(path), descendants: false },
-        ],
-        ifResult,
-      );
-      if (blocked) return blocked;
+    const guarded = await guardLocks(
+      path.length > 0
+        ? [
+            { path, descendants: true },
+            { path: parentOf(path), descendants: false },
+          ]
+        : [],
+      ifResult,
+      true,
+    );
+    if ("response" in guarded) return guarded.response;
+    try {
+      const removed = await storage.remove(path);
+      if (!removed.ok) return failed(removed.failure);
+      // Only the locks this request saw go with the tree: a lock granted after the check is not
+      // ours to delete, and the guard kept one from being granted under it (formal/webdav F3).
+      await dropLocksUnder(guarded.held, path);
+      return empty(204);
+    } finally {
+      await guarded.release();
     }
-    const removed = await storage.remove(path);
-    if (!removed.ok) return failed(removed.failure);
-    await locks?.removeTree(path);
-    return empty(204);
   };
 
   const transfer = async (request: Request, url: URL, path: Path, move: boolean) => {
@@ -632,22 +720,30 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
     ];
     if (move)
       checks.unshift({ path, descendants: true }, { path: parentOf(path), descendants: false });
-    if (pathKey(path) !== pathKey(to) && !isWithin(to, path)) {
-      const blocked = await checkLocks(to.length === 0 ? [] : checks, ifResult);
-      if (blocked) return blocked;
+    const guarded =
+      pathKey(path) !== pathKey(to) && !isWithin(to, path)
+        ? await guardLocks(to.length === 0 ? [] : checks, ifResult, true)
+        : await guardLocks([], ifResult);
+    if ("response" in guarded) return guarded.response;
+    try {
+      const result = move
+        ? await storage.move(path, to, { overwrite: overwrite === true })
+        : await storage.copy(path, to, {
+            overwrite: overwrite === true,
+            shallow: gate === "shallow",
+          });
+      if (!result.ok) {
+        const status = transferFailureStatus(result.failure);
+        return status === failureStatus(result.failure) ? failed(result.failure) : empty(status);
+      }
+      // The locks under a replaced destination go with what they locked (formal/webdav F4), and a
+      // moved source's go with the source (F3); only the locks this request saw, as for DELETE.
+      if (result.value.replaced) await dropLocksUnder(guarded.held, to);
+      if (move) await dropLocksUnder(guarded.held, path);
+      return empty(result.value.replaced ? 204 : 201);
+    } finally {
+      await guarded.release();
     }
-    const result = move
-      ? await storage.move(path, to, { overwrite: overwrite === true })
-      : await storage.copy(path, to, {
-          overwrite: overwrite === true,
-          shallow: gate === "shallow",
-        });
-    if (!result.ok) {
-      const status = transferFailureStatus(result.failure);
-      return status === failureStatus(result.failure) ? failed(result.failure) : empty(status);
-    }
-    if (move) await locks?.removeTree(path);
-    return empty(result.value.replaced ? 204 : 201);
   };
 
   const propfind = async (request: Request, url: URL, path: Path) => {
@@ -777,12 +873,19 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
     if (!entry) return empty(404);
     const ifResult = await evaluateIf(request, url, path);
     if ("response" in ifResult) return ifResult.response;
-    const blocked = await checkLocks([{ path, descendants: false }], ifResult);
-    if (blocked) return blocked;
+    const guarded = await guardLocks([{ path, descendants: false }], ifResult);
+    if ("response" in guarded) return guarded.response;
+    try {
+      return await patchGuarded(body.root, path, entry);
+    } finally {
+      await guarded.release();
+    }
+  };
 
+  const patchGuarded = async (root: XmlElement, path: Path, entry: Entry) => {
     // Instructions apply in document order; the last one for a name wins.
     const updates = new Map<string, { element: XmlElement; set: boolean }>();
-    for (const instruction of childElements(body.root)) {
+    for (const instruction of childElements(root)) {
       if (instruction.ns !== DAV || (instruction.local !== "set" && instruction.local !== "remove"))
         continue;
       const prop = findChild(instruction, DAV, "prop");
@@ -886,16 +989,11 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
     if (!entry) {
       // Locking an unmapped URL creates an empty resource (RFC 4918 §7.3).
       if (path.length === 0) return empty(409);
-      const parentBlocked = await checkLocks(
-        [{ path: parentOf(path), descendants: false }],
-        ifResult,
-      );
-      if (parentBlocked) return parentBlocked;
-      const created = await storage.write(path, null, {
-        size: 0,
-        contentType: null,
-        ifAbsent: true,
-      });
+      const guarded = await guardLocks([{ path: parentOf(path), descendants: false }], ifResult);
+      if ("response" in guarded) return guarded.response;
+      const created = await storage
+        .write(path, null, { size: 0, contentType: null, ifAbsent: true })
+        .finally(() => guarded.release());
       // Another client created the resource meanwhile: lock it as it now is, with its own locks checked.
       if (!created.ok && created.failure !== "exists") return failed(created.failure);
       if (created.ok) status = 201;
