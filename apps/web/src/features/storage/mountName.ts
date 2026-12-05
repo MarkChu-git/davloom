@@ -1,5 +1,6 @@
 // The name of a Mount: the folder that WebDAV clients see at the top level of /dav.
 
+import { isDotSegment } from "../files/paths";
 import type { Translator } from "../i18n/translate";
 
 const isEdge = (char: string): boolean => /[\s/]/.test(char);
@@ -38,7 +39,7 @@ export const mountNameProblem = (
   if (folder.includes("/")) {
     return t("mount.nameSlash");
   }
-  if (folder === "." || folder === "..") {
+  if (isDotSegment(folder)) {
     return t("mount.nameDots");
   }
   if (takenPaths.includes(`/${folder}`)) {

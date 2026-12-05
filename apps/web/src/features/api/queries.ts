@@ -282,7 +282,7 @@ export type StorageSettings = Answer<"GET /api/settings/storage">;
 /** Where this instance runs, and the storage kinds a new backend may take on it. */
 export type InstanceInfo = Answer<"GET /api/instance">;
 
-export const instanceKeys = {
+const instanceKeys = {
   operations: ["operations"] as const,
   storageSettings: ["settings", "storage"] as const,
   instance: ["instance"] as const,

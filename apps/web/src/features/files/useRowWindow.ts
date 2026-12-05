@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "reac
 // search and selection still see every row; only rendering is windowed.
 
 /** The folder size from which the listing renders a window of its rows. */
-export const WINDOW_FROM = 200;
+const WINDOW_FROM = 200;
 
 /** Rows rendered past each end of the viewport, so a quick scroll does not show the spacer. */
 const OVERSCAN = 16;

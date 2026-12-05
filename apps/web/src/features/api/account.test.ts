@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { GENERATED_PASSWORD_LENGTH, generatePassword, MIN_PASSWORD, setupKeyOf } from "./account";
+import { MIN_PASSWORD } from "../auth/forms";
+import { GENERATED_PASSWORD_LENGTH, generatePassword, setupKeyOf } from "./account";
 
 // The account helpers that run without a server.
 

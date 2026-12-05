@@ -6,7 +6,7 @@ export const LOCALES: readonly Locale[] = ["en", "zh-CN"];
 /** What Settings > Appearance offers: a language, or the browser's own. */
 export type LanguageChoice = Locale | "system";
 
-export const LANGUAGE_CHOICES: readonly LanguageChoice[] = ["en", "zh-CN", "system"];
+const LANGUAGE_CHOICES: readonly LanguageChoice[] = ["en", "zh-CN", "system"];
 
 export const isLanguageChoice = (value: string): value is LanguageChoice =>
   LANGUAGE_CHOICES.some((choice) => choice === value);

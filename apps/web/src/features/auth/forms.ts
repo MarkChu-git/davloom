@@ -12,7 +12,7 @@ export const safeRedirect = (target: string | undefined): string =>
 
 /** The shortest password the server accepts. */
 export const MIN_PASSWORD = 12;
-export const MAX_PASSWORD = 128;
+const MAX_PASSWORD = 128;
 
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
 
