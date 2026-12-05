@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { pollUntil } from "../shared/poll";
 import { startWorkersServer, type Davloom } from "./davloom";
 import { hasDocker, startSelfHostedServer } from "./selfhosted";
 import type { Server } from "./servers";
@@ -26,17 +27,6 @@ export const davPathOf = (path: string): string =>
     .map((name) => encodeURIComponent(name))
     .join("/")}`;
 
-/** The body of a file in the Mount, or null when the server has none there. */
-export const serverFile = async (davloom: Davloom, path: string): Promise<string | null> => {
-  const response = await davloom.dav(davPathOf(path));
-  if (response.status === 404) {
-    await response.body?.cancel();
-    return null;
-  }
-  if (response.status !== 200) throw new Error(`GET ${path}: ${response.status}`);
-  return response.text();
-};
-
 /** The bytes of a file in the Mount, or null when the server has none there. */
 export const serverBytes = async (davloom: Davloom, path: string): Promise<Uint8Array | null> => {
   const response = await davloom.dav(davPathOf(path));
@@ -46,6 +36,12 @@ export const serverBytes = async (davloom: Davloom, path: string): Promise<Uint8
   }
   if (response.status !== 200) throw new Error(`GET ${path}: ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
+};
+
+/** The body of a file in the Mount, or null when the server has none there. */
+export const serverFile = async (davloom: Davloom, path: string): Promise<string | null> => {
+  const bytes = await serverBytes(davloom, path);
+  return bytes === null ? null : new TextDecoder().decode(bytes);
 };
 
 /** Whether the server has a collection at a path of the Mount. */
@@ -95,10 +91,7 @@ export const eventually = async (
   what: string,
   timeoutMs = 20_000,
 ): Promise<void> => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (await check()) return;
-    await new Promise((done) => setTimeout(done, 200));
+  if (!(await pollUntil(check, { timeoutMs, intervalMs: 200 }))) {
+    throw new Error(`${what} did not happen within ${timeoutMs / 1000} s`);
   }
-  throw new Error(`${what} did not happen within ${timeoutMs / 1000} s`);
 };

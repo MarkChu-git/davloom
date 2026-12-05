@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ADMIN, registerOwner, SECRET, stringField } from "./davloom";
+import { stringField } from "../shared/json";
+import { ADMIN, registerOwner, SECRET } from "./davloom";
 import { startBunServer, startWorkerdServer, type Server } from "./servers";
 
 // The guards of the account on the production builds, with the variables a deployment sets and

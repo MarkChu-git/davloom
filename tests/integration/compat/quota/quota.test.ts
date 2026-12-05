@@ -1,8 +1,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { OFFLINE_VARS, SECRET, startDavloom, stringField, type Davloom } from "../http/davloom";
+import { OFFLINE_VARS, SECRET, startDavloom, type Davloom } from "../http/davloom";
 import { startWorkerdServer } from "../http/servers";
+import { stringField } from "../shared/json";
 import { USAGE_PATH, type Usage } from "./usage";
 
 // The Cloud Free quota check on the production request path (PRD §11): the production Worker runs

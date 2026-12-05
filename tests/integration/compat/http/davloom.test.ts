@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ADMIN, basic, startDavloom, stringField, type Davloom } from "./davloom";
+import { stringField } from "../shared/json";
+import { ADMIN, basic, startDavloom, type Davloom } from "./davloom";
 
 let davloom: Davloom;
 

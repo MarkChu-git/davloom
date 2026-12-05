@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
-import { setTimeout as delay } from "node:timers/promises";
 import { Schema } from "effect";
 import { decodeJson } from "../shared/json";
+import { pollUntil } from "../shared/poll";
 
 /** What `wrangler tail --format json` reports about one invocation, in milliseconds. */
 export interface TailEvent {
@@ -27,23 +27,6 @@ export interface Tail {
   errorOutput(): string;
   stop(): void;
 }
-
-/** Runs `check` every `intervalMs` until it passes, and says whether it passed by the deadline. */
-export const pollUntil = async (
-  check: () => boolean | Promise<boolean>,
-  { timeoutMs, intervalMs }: { readonly timeoutMs: number; readonly intervalMs: number },
-): Promise<boolean> => {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    if (await check()) {
-      return true;
-    }
-    if (Date.now() >= deadline) {
-      return false;
-    }
-    await delay(intervalMs);
-  }
-};
 
 // Every field may be missing or null, so an event of an unexpected kind still parses.
 const RawTailEvent = Schema.Struct({
@@ -156,14 +139,8 @@ export const startTail = (workerName: string, config: string, cwd: string): Tail
   return {
     events,
     waitFor: async (matches, count, timeoutMs = 30_000) => {
-      const deadline = Date.now() + timeoutMs;
-      for (;;) {
-        const found = events.filter(matches);
-        if (found.length >= count || Date.now() > deadline) {
-          return found;
-        }
-        await delay(250);
-      }
+      await pollUntil(() => events.filter(matches).length >= count, { timeoutMs, intervalMs: 250 });
+      return events.filter(matches);
     },
     errorOutput: () => errorOutput,
     stop: () => {
