@@ -33,15 +33,18 @@ against the real code. Findings are open until a pull request fixes them.
   record is deleted, and a stale move journal cannot merge into a recreated destination.)
 - **Dashboard**: the step-up dialog hangs until reload when it unmounts while pending; a second
   sign-in is needed after the session expires; a key's secret is never shown when the form is
-  cancelled while the request is pending; stale ticks stay in the selection; Cancel followed by a
-  new `show()` closes the wrong dialog.
-- **Delivery**: `deploy.yml` does not compare `GITHUB_SHA` with the tip of `main`, so an old re-run
-  can deploy old code over a newer schema; destructive migrations are not guarded; any `v*` tag on
-  any commit publishes.
-- **Site**: the language redirect keeps a fragment that does not exist in the other language; a
-  Ctrl-click on the language switcher is redirected back; a stored theme shows the wrong glyph and
-  then animates; a resize can draw one blank hero frame; the phone menu stays open on a link to the
-  current page; a theme change in another tab is not applied.
+  cancelled while the request is pending.
+- **Delivery**: none open.
+- **Site**: none open.
+
+Fixed since the models found them: stale ticks in the Dashboard's selection (pruned when the listing
+changes) and a finished form closing the next form's dialog (`useFormDialog.show` hands each form its
+own `hide`); `deploy.yml` deploying an old commit (it checks the tip of `main`), a manual deploy that
+reports success without secrets (it fails), destructive D1 migrations (`scripts/check-migrations.ts`),
+a `v*` tag on a commit outside `main` (the `on-main` job); and all six site findings (fragment of the
+language redirect, new-tab clicks on the language switcher, the theme glyph at first paint, the blank
+hero frame on resize, the phone menu on a link to the current page, the theme in another tab). A tag
+ruleset for `v*` is not in `.github/rulesets/`.
 
 Accepted, with the reason in each README: revocation lag of up to 30 s across isolates, a password
 change that keeps other sessions, writes in flight while a mount is removed, same-name uploads.

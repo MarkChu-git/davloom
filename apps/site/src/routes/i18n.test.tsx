@@ -168,12 +168,82 @@ describe("the language button", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/docs/deployment/docker"));
   });
 
+  // A click that opens the page in a new tab is the browser's: the row's own click handler is
+  // never called for it, yet the language it names must be the one the new tab keeps.
+  it.each([
+    ["a Ctrl-click", (item: HTMLElement) => fireEvent.click(item, { ctrlKey: true })],
+    ["a Meta-click", (item: HTMLElement) => fireEvent.click(item, { metaKey: true })],
+    [
+      "a middle click",
+      (item: HTMLElement) =>
+        fireEvent(item, new MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true })),
+    ],
+  ])("remembers the language that %s opens in a new tab", async (_, open) => {
+    await openSite("/docs/quickstart");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Language" }));
+    open(await screen.findByRole("menuitem", { name: "简体中文" }));
+    expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe("zh-CN");
+  });
+
+  it("does not take a right click for a choice", async () => {
+    await openSite("/docs/quickstart");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Language" }));
+    const item = await screen.findByRole("menuitem", { name: "简体中文" });
+    fireEvent(item, new MouseEvent("auxclick", { button: 2, bubbles: true, cancelable: true }));
+    expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBeNull();
+  });
+
   it("goes from the landing page to the other landing page", async () => {
     await openSite("/zh");
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "语言" }));
     const items = await screen.findAllByRole("menuitem");
     expect(items.map((item) => item.getAttribute("href"))).toEqual(["/", "/zh"]);
+  });
+});
+
+// The script in <head> sends a reader to the page of their language with the fragment unchanged.
+describe("the fragment of an address after the language script moved the reader", () => {
+  const docker = "deployment/docker";
+
+  it("keeps one the page has", async () => {
+    const router = await openSite("/docs/deployment/docker#behind-a-reverse-proxy");
+    expect(router.state.location.hash).toMatch(/behind-a-reverse-proxy$/);
+    expect(window.location.hash).toBe("#behind-a-reverse-proxy");
+  });
+
+  it("turns the other language's anchor of a heading into the page's own", async () => {
+    const anchor = chineseAnchor(docker, "放在反向代理之后");
+    await openSite("/zh/docs/deployment/docker#behind-a-reverse-proxy");
+    await waitFor(() => expect(window.location.hash).toBe(`#${anchor}`));
+    expect(window.location.pathname).toBe("/zh/docs/deployment/docker");
+    cleanup();
+    await openSite(`/docs/deployment/docker#${anchor}`);
+    await waitFor(() => expect(window.location.hash).toBe("#behind-a-reverse-proxy"));
+  });
+
+  it("drops one that names nothing, and keeps the query", async () => {
+    await openSite("/zh/docs/deployment/docker?from=a#no-such-heading");
+    await waitFor(() => expect(window.location.hash).toBe(""));
+    expect(window.location.search).toBe("?from=a");
+    expect(window.location.pathname).toBe("/zh/docs/deployment/docker");
+  });
+
+  it("drops one that is no valid percent-encoding, as it names nothing", async () => {
+    await openSite("/docs/deployment/docker#%E0%A4%A");
+    await waitFor(() => expect(window.location.hash).toBe(""));
+  });
+
+  it("leaves a page without a fragment alone", async () => {
+    await openSite("/zh/docs/deployment/docker");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("drops one on a page of the API reference that has no such part", async () => {
+    await openSite("/zh/reference/get-keys#no-such-part");
+    await waitFor(() => expect(window.location.hash).toBe(""));
   });
 });
 

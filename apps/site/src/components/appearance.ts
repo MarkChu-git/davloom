@@ -38,9 +38,14 @@ export const useAppearanceMode = (): AppearanceMode =>
     () => "system",
   );
 
-export const setAppearanceMode = (mode: AppearanceMode): void => {
+/** Shows a mode: the store, which the page reads, and the color scheme of <html>. */
+const showMode = (mode: AppearanceMode): void => {
   store.setState(() => mode);
   document.documentElement.style.colorScheme = mode === "system" ? "" : mode;
+};
+
+export const setAppearanceMode = (mode: AppearanceMode): void => {
+  showMode(mode);
   try {
     if (mode === "system") localStorage.removeItem(APPEARANCE_STORAGE_KEY);
     else localStorage.setItem(APPEARANCE_STORAGE_KEY, mode);
@@ -48,3 +53,12 @@ export const setAppearanceMode = (mode: AppearanceMode): void => {
     // Storage may be off; the choice still holds until the page closes.
   }
 };
+
+// A choice made in another tab of this site reaches the others as a `storage` event, so that the
+// store, the glyph and the next click agree with what the page shows, whose stored mode the
+// script in <head> keeps applying. The event also says so when the storage was cleared (key null).
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === null || event.key === APPEARANCE_STORAGE_KEY) showMode(readStoredMode());
+  });
+}

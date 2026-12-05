@@ -16,6 +16,7 @@ import { lazyOptional } from "./lazyOptional";
 import { NavMenu, type MenuLink } from "./NavMenu";
 import { SearchTrigger } from "./SearchTrigger";
 import { ThemeToggle } from "./ThemeToggle";
+import { useSettledFragment } from "./useSettledFragment";
 
 // On a phone the links of the top bar live in the menu. A component's own `display` is set by its
 // own style, so the group sits in a stack (a flex box) that this hides as a whole.
@@ -96,6 +97,7 @@ export const SiteShell = ({
   const [menuPath, setMenuPath] = useState<string | undefined>(undefined);
   const path = useRouterState({ select: (state) => state.location.pathname });
   useSearchShortcut(openSearch, isSearching);
+  useSettledFragment();
   // Marks the page once its frame has handlers, so a test (or a script) that acts on the
   // prerendered HTML waits for this instead of clicking a button that does nothing yet.
   useEffect(() => {
