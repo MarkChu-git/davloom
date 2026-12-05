@@ -101,10 +101,13 @@ and document "locks are checked at request start". RFC 9110 s13.2 says precondit
 evaluated just before the action; RFC 4918 does not require lock checks to be atomic with the write.
 Severity: moderate for large uploads, tiny for small requests.
 
-**Fixed.** `LockStore.guard` checks the locks and, in the same step, keeps `create` from granting
-a lock over the paths until the request ends, upload included; a LOCK that arrives meanwhile
-answers 423. Tests: `packages/webdav/src/lock-races.test.ts` (F1), `lockStoreContract` for the
-memory and SQL stores.
+**Fixed where a lock exists; narrowed where none does.** A request that a lock covers (and whose
+token it submits) holds `LockStore.guard` until it ends, upload included: a further lock over its
+paths, a shared one beside the one it holds included, answers 423 meanwhile. A request that no
+lock covers writes no guard (D1's Free plan counts every row written), so a first lock granted
+between its read of the locks and its write is not stopped. Tests:
+`packages/webdav/src/lock-races.test.ts` (F1 and "writes no lock rows"), `lockStoreContract` for
+the memory and SQL stores.
 
 ### F2. REAL BUG (race): `If-None-Match: *` and `If-Match` on PUT are check-then-write
 
@@ -140,7 +143,7 @@ only remove locks granted before the storage call (`fix_lost_lock.cfg` passes wi
 snapshot; in SQL, a `created_at` column compared with a timestamp taken before the storage call).
 
 **Fixed.** DELETE and MOVE remove the tokens of the locks they saw (`LockStore.removeMany`), not
-the whole tree, and the guard keeps a lock from being granted under them meanwhile. Tests: F3 in
+the whole tree, so a lock granted meanwhile survives. Tests: F3 in
 `lock-races.test.ts`, with a store that guards nothing.
 
 ### F4. REAL BUG (minor): MOVE or COPY over an existing destination leaves the locks under the replaced destination

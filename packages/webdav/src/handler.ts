@@ -475,28 +475,29 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
   }
 
   /**
-   * Checks the locks on the given paths (423 unless the request submitted every token) and guards
-   * the paths until `release`, so no lock is granted between the check and the write that follows.
-   * The lock store and the storage backend share no transaction; the guard is what makes the check
-   * and the write one step to everybody who asks for a lock (formal/webdav, finding F1).
-   * With `collect`, `held` lists the locks that covered the paths, for a request that removes the
-   * locks of what it deletes; without it the guard alone decides, in one query.
+   * Checks the locks on the given paths (423 unless the request submitted every token). When locks
+   * cover them, also guards the paths until `release`, so no further lock is granted between the
+   * check and the write that follows (formal/webdav, finding F1): the lock store and the storage
+   * backend share no transaction, and the guard is what makes the check and the write one step to
+   * everybody who asks for a lock.
+   *
+   * When no lock covers the paths nothing is written, which keeps the common request free of lock
+   * rows (D1's Free plan counts every row written). What remains open is a first lock on those
+   * paths granted between the read of the locks and the write; it is not stopped, and the write
+   * lands under it. A request that saw a lock never has that window: a shared lock granted beside
+   * the one it submitted is refused until the request ends.
    */
   const guardLocks = async (
     checks: readonly LockCheck[],
     ifResult: IfResult,
-    collect = false,
   ): Promise<{ response: Response } | Guarded> => {
     if (!locks) return { held: [], release: () => Promise.resolve() };
-    if (!collect) {
-      const quick = await locks.guard(checks, ifResult.tokens, now());
-      if (quick) return { held: [], release: () => quick.release().catch(() => undefined) };
-    }
     // A lock granted between the check and the guard sends the request round once more, to name
     // the lock that blocks it; a lock that is gone by then lets it through.
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const checked = await checkLocks(checks, ifResult);
       if ("response" in checked) return checked;
+      if (checked.held.length === 0) return { held: [], release: () => Promise.resolve() };
       // The locks just read were let through; the guard refuses only a lock granted since.
       const seen = new Set([...ifResult.tokens, ...checked.held.map((held) => held.token)]);
       const guard = await locks.guard(checks, seen, now());
@@ -694,7 +695,6 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
           ]
         : [],
       ifResult,
-      true,
     );
     if ("response" in guarded) return guarded.response;
     try {
@@ -738,7 +738,7 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
       checks.unshift({ path, descendants: true }, { path: parentOf(path), descendants: false });
     const guarded =
       pathKey(path) !== pathKey(to) && !isWithin(to, path)
-        ? await guardLocks(to.length === 0 ? [] : checks, ifResult, true)
+        ? await guardLocks(to.length === 0 ? [] : checks, ifResult)
         : await guardLocks([], ifResult);
     if ("response" in guarded) return guarded.response;
     try {

@@ -144,10 +144,9 @@ const ROWS: readonly Row[] = [
     request: ({ davloom, base }) => davloom.dav(`${base}/new.txt`, { method: "PUT", body: "hi" }),
     status: 201,
     budget: budget({
-      d1RowsWritten: 8,
       d1Queries: 2,
       d1Calls: 2,
-      d1RowsRead: 15,
+      d1RowsRead: 7,
       objectCalls: 2,
       objectRowsRead: 13,
       objectRowsWritten: 10,
@@ -160,10 +159,9 @@ const ROWS: readonly Row[] = [
       davloom.dav(`${base}/a.txt`, { method: "PUT", body: "replaced" }),
     status: 204,
     budget: budget({
-      d1RowsWritten: 4,
-      d1Queries: 2,
-      d1Calls: 2,
-      d1RowsRead: 14,
+      d1Queries: 1,
+      d1Calls: 1,
+      d1RowsRead: 4,
       objectCalls: 2,
       objectRowsRead: 18,
       objectRowsWritten: 9,
@@ -175,10 +173,9 @@ const ROWS: readonly Row[] = [
       davloom.dav(`${base}/big.bin`, { method: "PUT", body: "y".repeat(BIG) }),
     status: 201,
     budget: budget({
-      d1RowsWritten: 8,
       d1Queries: 2,
       d1Calls: 2,
-      d1RowsRead: 15,
+      d1RowsRead: 7,
       objectCalls: 2,
       objectRowsRead: 13,
       objectRowsWritten: 16,
@@ -189,10 +186,9 @@ const ROWS: readonly Row[] = [
     request: ({ davloom, base }) => davloom.dav(`${base}/sub`, { method: "MKCOL" }),
     status: 201,
     budget: budget({
-      d1RowsWritten: 8,
       d1Queries: 2,
       d1Calls: 2,
-      d1RowsRead: 15,
+      d1RowsRead: 7,
       objectCalls: 1,
       objectRowsRead: 6,
       objectRowsWritten: 5,
@@ -209,10 +205,9 @@ const ROWS: readonly Row[] = [
       }),
     status: 207,
     budget: budget({
-      d1RowsWritten: 4,
-      d1Queries: 2,
-      d1Calls: 2,
-      d1RowsRead: 14,
+      d1Queries: 1,
+      d1Calls: 1,
+      d1RowsRead: 4,
       objectCalls: 2,
       objectRowsRead: 4,
       objectRowsWritten: 2,
@@ -228,10 +223,9 @@ const ROWS: readonly Row[] = [
       }),
     status: 201,
     budget: budget({
-      d1RowsWritten: 8,
-      d1Queries: 4,
-      d1Calls: 4,
-      d1RowsRead: 23,
+      d1Queries: 2,
+      d1Calls: 2,
+      d1RowsRead: 8,
       objectCalls: 2,
       objectRowsRead: 18,
       objectRowsWritten: 8,
@@ -251,10 +245,9 @@ const ROWS: readonly Row[] = [
       }),
     status: 201,
     budget: budget({
-      d1RowsWritten: 8,
-      d1Queries: 4,
-      d1Calls: 4,
-      d1RowsRead: 23,
+      d1Queries: 2,
+      d1Calls: 2,
+      d1RowsRead: 8,
       objectCalls: 2,
       objectRowsRead: 234,
       objectRowsWritten: 125,
@@ -270,10 +263,9 @@ const ROWS: readonly Row[] = [
       }),
     status: 201,
     budget: budget({
-      d1RowsWritten: 16,
-      d1Queries: 6,
-      d1Calls: 6,
-      d1RowsRead: 45,
+      d1Queries: 4,
+      d1Calls: 4,
+      d1RowsRead: 16,
       objectCalls: 2,
       objectRowsRead: 9,
       objectRowsWritten: 4,
@@ -293,10 +285,9 @@ const ROWS: readonly Row[] = [
       }),
     status: 201,
     budget: budget({
-      d1RowsWritten: 16,
-      d1Queries: 6,
-      d1Calls: 6,
-      d1RowsRead: 45,
+      d1Queries: 4,
+      d1Calls: 4,
+      d1RowsRead: 16,
       objectCalls: 2,
       objectRowsRead: 9,
       objectRowsWritten: 4,
@@ -308,10 +299,9 @@ const ROWS: readonly Row[] = [
     request: ({ davloom, base }) => davloom.dav(`${base}/a.txt`, { method: "DELETE" }),
     status: 204,
     budget: budget({
-      d1RowsWritten: 8,
-      d1Queries: 4,
-      d1Calls: 4,
-      d1RowsRead: 23,
+      d1Queries: 2,
+      d1Calls: 2,
+      d1RowsRead: 8,
       objectCalls: 2,
       objectRowsRead: 15,
       objectRowsWritten: 4,
@@ -362,9 +352,9 @@ const ROWS: readonly Row[] = [
     status: 204,
     budget: budget({
       d1RowsWritten: 4,
-      d1Queries: 3,
-      d1Calls: 3,
-      d1RowsRead: 26,
+      d1Queries: 4,
+      d1Calls: 4,
+      d1RowsRead: 31,
       objectCalls: 3,
       objectRowsRead: 20,
       objectRowsWritten: 9,
@@ -601,7 +591,7 @@ describe("costs that stay flat as a collection grows", () => {
 
     expect(status).toBe(201);
     expectWithinFree(usage);
-    expect(usage).toMatchObject({ d1Queries: 4, objectCalls: 2 });
+    expect(usage).toMatchObject({ d1Queries: 2, objectCalls: 2 });
     // Each file writes its entry, its chunk and the content counter; the copy writes its root and
     // the usage totals.
     expect(usage.objectRowsWritten).toBeLessThanOrEqual(6 * files + 5);
@@ -621,7 +611,7 @@ describe("costs that stay flat as a collection grows", () => {
     expect(status).toBe(201);
     expectWithinFree(usage);
     // A move renames one row, however large the collection.
-    expect(usage).toMatchObject({ d1Queries: 6, objectCalls: 2, objectRowsWritten: 4 });
+    expect(usage).toMatchObject({ d1Queries: 4, objectCalls: 2, objectRowsWritten: 4 });
   });
 
   // Before 2026-11-24 the usage counted every entry row of the backend on each Dashboard visit.

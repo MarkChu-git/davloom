@@ -45,7 +45,7 @@ const probe: Lock = {
   token: "urn:uuid:probe",
   root: [],
   depth: "infinity",
-  scope: "exclusive",
+  scope: "shared",
   owner: "",
   timeout: 60,
   expires: NOW + 60_000,
@@ -75,8 +75,9 @@ const lockOf = async (
   w: Awaited<ReturnType<typeof world>>,
   path: string,
   depth: "0" | "infinity",
+  scope = "exclusive",
 ) => {
-  const response = await w.seed.dav("LOCK", path, { headers: { depth }, body: lockinfo() });
+  const response = await w.seed.dav("LOCK", path, { headers: { depth }, body: lockinfo(scope) });
   expect(response.status).toBe(200);
   return (response.headers.get("lock-token") ?? "").slice(1, -1);
 };
@@ -84,144 +85,138 @@ const lockOf = async (
 const tokensAt = async (store: LockStore, path: string[], descendants = false) =>
   (await store.covering(path, { descendants, now: NOW })).map((held) => held.token).toSorted();
 
-describe("F1: no lock is granted between the check of the locks and the write", () => {
+/** A lock store that counts what writes to it. */
+const counted = (inner: LockStore) => {
+  const calls: string[] = [];
+  const store: LockStore = {
+    ...inner,
+    create: (lock, now) => (calls.push("create"), inner.create(lock, now)),
+    removeMany: (tokens) => (calls.push("removeMany"), inner.removeMany(tokens)),
+    guard: (checks, submitted, now) => (calls.push("guard"), inner.guard(checks, submitted, now)),
+  };
+  return { store, calls };
+};
+
+describe("F1: no lock is granted beside a lock the request saw, between its check and its write", () => {
   const DEST = { destination: `${ORIGIN}${BASE}/out/moved` };
 
+  // A request that is covered by a lock it submits holds a guard until it ends. The lock is shared,
+  // so that a second shared lock does not conflict with it: only the guard can refuse the rival.
   it.each<
     [
       string,
       Op,
       [string, string, Record<string, string>, string?],
-      string,
-      "0" | "infinity",
+      [string, "0" | "infinity"],
+      [string, "0" | "infinity"],
       number,
     ]
   >([
-    // [what, the operation the rival gets in before, the request, the rival's lock path and depth, the answer]
+    // [what, the operation the rival gets in before, the request, the lock it submits, the rival's lock, the answer]
     [
-      "PUT over a file, a lock on the file",
+      "PUT over a file",
       "write",
       ["PUT", "/c/f.txt", {}, "y"],
-      "/c/f.txt",
-      "0",
+      ["/c/f.txt", "0"],
+      ["/c/f.txt", "0"],
       204,
     ],
     [
-      "PUT over a file, a deep lock above",
+      "PUT over a file under a deep lock",
       "write",
       ["PUT", "/c/f.txt", {}, "y"],
-      "/c",
-      "infinity",
+      ["/c", "infinity"],
+      ["/c/f.txt", "0"],
       204,
     ],
+    ["PUT of a new file", "write", ["PUT", "/c/new.txt", {}, "y"], ["/c", "0"], ["/c", "0"], 201],
+    ["MKCOL", "createCollection", ["MKCOL", "/c/n", {}], ["/c", "0"], ["/c", "0"], 201],
     [
-      "PUT of a new file, a lock on its parent",
-      "write",
-      ["PUT", "/c/new.txt", {}, "y"],
-      "/c",
-      "0",
-      201,
-    ],
-    ["MKCOL, a lock on the parent", "createCollection", ["MKCOL", "/c/n", {}], "/c", "0", 201],
-    [
-      "PROPPATCH, a lock on the file",
+      "PROPPATCH",
       "patchProperties",
       ["PROPPATCH", "/c/f.txt", {}, proppatch],
-      "/c/f.txt",
-      "0",
+      ["/c/f.txt", "0"],
+      ["/c/f.txt", "0"],
       207,
     ],
     [
-      "DELETE of a file, a lock on its parent",
+      "DELETE of a file",
       "remove",
       ["DELETE", "/c/f.txt", {}],
-      "/c",
-      "0",
+      ["/c/f.txt", "0"],
+      ["/c/f.txt", "0"],
       204,
     ],
     [
       "DELETE of a collection, a lock on a member",
       "remove",
       ["DELETE", "/c", {}],
-      "/c/d/g.txt",
-      "0",
-      204,
-    ],
-    [
-      "DELETE of a collection, a lock on a sub-collection",
-      "remove",
-      ["DELETE", "/c", {}],
-      "/c/d",
-      "0",
+      ["/c/d/g.txt", "0"],
+      ["/c/d/g.txt", "0"],
       204,
     ],
     [
       "MOVE, a lock on the destination's parent",
       "move",
       ["MOVE", "/c/f.txt", DEST],
-      "/out",
-      "0",
+      ["/c/f.txt", "0"],
+      ["/out", "0"],
       201,
     ],
-    ["MOVE, a lock on the source", "move", ["MOVE", "/c/f.txt", DEST], "/c/f.txt", "0", 201],
     [
       "MOVE of a collection, a lock on a member",
       "move",
       ["MOVE", "/c", DEST],
-      "/c/d/g.txt",
-      "0",
+      ["/c/d/g.txt", "0"],
+      ["/c/d/g.txt", "0"],
       201,
     ],
     [
       "COPY, a lock on the destination's parent",
       "copy",
       ["COPY", "/c/f.txt", DEST],
-      "/out",
-      "0",
+      ["/out", "0"],
+      ["/out", "0"],
       201,
     ],
     [
-      "COPY over a file, a lock on the file",
+      "COPY over a file",
       "copy",
       ["COPY", "/c/f.txt", { destination: `${ORIGIN}${BASE}/out/h.txt` }],
-      "/out/h.txt",
-      "0",
+      ["/out/h.txt", "0"],
+      ["/out/h.txt", "0"],
       204,
     ],
-  ])("%s", async (_, op, [method, path, headers, body], rivalPath, depth, answer) => {
-    let rival = 0;
+  ])("%s", async (_, op, [method, path, headers, body], [heldPath, heldDepth], rival, answer) => {
+    let rivalStatus = 0;
     const w = await world((inner) =>
       hooked(inner, op, async () => {
-        rival = (await w.seed.dav("LOCK", rivalPath, { headers: { depth }, body: lockinfo() }))
-          .status;
+        rivalStatus = (
+          await w.seed.dav("LOCK", rival[0], {
+            headers: { depth: rival[1] },
+            body: lockinfo("shared"),
+          })
+        ).status;
       }),
     );
+    const held = await lockOf(w, heldPath, heldDepth, "shared");
     const response = await w.dav(method, path, {
-      headers,
+      headers: { ...headers, if: `<${BASE}${heldPath}> (<${held}>)` },
       ...(body === undefined ? {} : { body }),
     });
     expect(response.status).toBe(answer);
     // The rival was told no, and holds nothing.
-    expect(rival).toBe(423);
-    expect(await tokensAt(w.store, [], true)).toEqual([]);
+    expect(rivalStatus).toBe(423);
+    expect((await tokensAt(w.store, [], true)).filter((token) => token !== held)).toEqual([]);
     // The guard went with the request: a lock on the whole tree is granted again.
     expect(await w.store.create(probe, NOW)).toBe(true);
   });
 
-  it("the same interleaving, with no guard, lets the rival lock in under the write", async () => {
-    const w = await world((inner) =>
-      hooked(inner, "write", async () => {
-        await w.seed.dav("LOCK", "/c/f.txt", { headers: { depth: "0" }, body: lockinfo() });
-      }),
-    );
-    const open = setup({ storage: w.storage, locks: unguarded(w.store) });
-    expect((await open.put("/c/f.txt", "y")).status).toBe(204);
-    expect(await tokensAt(w.store, ["c", "f.txt"])).toHaveLength(1);
-  });
-
   it("releases the guard after a write the backend refuses", async () => {
     const w = await world();
-    expect((await w.put("/nodir/x.txt", "y")).status).toBe(409);
+    const held = await lockOf(w, "/c", "infinity", "shared");
+    const refused = await w.put("/c/missing/x.txt", "y", { if: `<${BASE}/c> (<${held}>)` });
+    expect(refused.status).toBe(409);
     expect(await w.store.create(probe, NOW)).toBe(true);
   });
 
@@ -230,7 +225,8 @@ describe("F1: no lock is granted between the check of the locks and the write", 
       ...inner,
       write: () => Promise.reject(new Error("boom")),
     }));
-    await expect(w.put("/c/f.txt", "y")).rejects.toThrow("boom");
+    const held = await lockOf(w, "/c/f.txt", "0", "shared");
+    await expect(w.put("/c/f.txt", "y", { if: `(<${held}>)` })).rejects.toThrow("boom");
     expect(await w.store.create(probe, NOW)).toBe(true);
   });
 
@@ -243,29 +239,72 @@ describe("F1: no lock is granted between the check of the locks and the write", 
   });
 
   it("names the lock that appeared between the check and the guard", async () => {
-    // A store whose first guard finds a lock granted since the check.
-    const inner = createMemoryLockStore();
+    // A store whose first guard finds a shared lock granted since the check.
     const w = await world();
+    const held = await lockOf(w, "/c/f.txt", "0", "shared");
     let refusals = 1;
     const store: LockStore = {
-      ...inner,
+      ...w.store,
       guard: async (checks, submitted, now) => {
         if (refusals > 0) {
           refusals -= 1;
-          await inner.create(
+          await w.store.create(
             { ...probe, token: "urn:uuid:late", root: ["c", "f.txt"], depth: "0" },
             NOW,
           );
           return null;
         }
-        return await inner.guard(checks, submitted, now);
+        return await w.store.guard(checks, submitted, now);
       },
     };
     const racing = setup({ storage: w.storage, locks: store });
-    const response = await racing.put("/c/f.txt", "y");
+    const response = await racing.put("/c/f.txt", "y", { if: `(<${held}>)` });
     // The second look found the lock, and the request, which did not submit it, is refused.
     expect(response.status).toBe(423);
     expect(await response.text()).toContain(`${BASE}/c/f.txt`);
+  });
+});
+
+// The price of keeping D1 rows written at zero for a request that no lock touches: nothing is
+// guarded, so a first lock granted between the read of the locks and the write is not stopped.
+describe("a request that no lock covers writes no lock rows", () => {
+  it.each([
+    ["PUT over a file", "PUT", "/c/f.txt", {}],
+    ["PUT of a new file", "PUT", "/c/new.txt", {}],
+    ["MKCOL", "MKCOL", "/c/n", {}],
+    ["DELETE of a collection", "DELETE", "/c", {}],
+    ["MOVE", "MOVE", "/c/f.txt", { destination: `${ORIGIN}${BASE}/out/moved` }],
+    ["COPY over a file", "COPY", "/c/f.txt", { destination: `${ORIGIN}${BASE}/out/h.txt` }],
+  ])("%s", async (_, method, path, headers) => {
+    const w = await world();
+    const { store, calls } = counted(w.store);
+    const racing = setup({ storage: w.storage, locks: store });
+    const response = await racing.dav(method, path, { headers, body: method === "PUT" ? "y" : "" });
+    expect(response.status).toBeLessThan(300);
+    expect(calls).toEqual([]);
+  });
+
+  it("does not stop a first lock granted between the read of the locks and the write", async () => {
+    let rival = 0;
+    const w = await world((inner) =>
+      hooked(inner, "write", async () => {
+        rival = (
+          await w.seed.dav("LOCK", "/c/f.txt", { headers: { depth: "0" }, body: lockinfo() })
+        ).status;
+      }),
+    );
+    expect((await w.put("/c/f.txt", "y")).status).toBe(204);
+    expect(rival).toBe(200);
+    expect(await tokensAt(w.store, ["c", "f.txt"])).toHaveLength(1);
+  });
+
+  it("guards once a lock covers the paths", async () => {
+    const w = await world();
+    const held = await lockOf(w, "/c/f.txt", "0");
+    const { store, calls } = counted(w.store);
+    const racing = setup({ storage: w.storage, locks: store });
+    expect((await racing.put("/c/f.txt", "y", { if: `(<${held}>)` })).status).toBe(204);
+    expect(calls).toEqual(["guard"]);
   });
 });
 
