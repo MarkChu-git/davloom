@@ -94,27 +94,28 @@ test.describe("axe-core finds nothing in a state a visitor opens", () => {
   const NOT_FOUND = [/^HTTP 404: /, /^console\.error: Failed to load resource: .* status of 404/];
   test.describe("the 404 page in English", () => {
     test.use({ expected: { ignore: NOT_FOUND } });
-    test("has no violation and no error", async ({ page }) => {
-      const response = await page.goto("/no-such-page");
-      expect(response?.status()).toBe(404);
-      expect(await axeViolations(page)).toEqual([]);
-    });
+    for (const path of ["/no-such-page", "/a/b/c", "/fr/docs"]) {
+      test(`${path} has no violation and no error`, async ({ page }) => {
+        const response = await page.goto(path);
+        expect(response?.status()).toBe(404);
+        expect(await axeViolations(page)).toEqual([]);
+      });
+    }
   });
 
-  // Known: at an address that matches no route under /zh the browser builds the page from other
-  // parts than the ones the prerendered /zh/404 was built from, and React logs its hydration
-  // error #418 and renders the page again. The page is right either way; this is the one error
-  // let through, and a different one still fails.
+  // Every unknown address hydrates the prerendered 404 without an error, whatever its depth.
   test.describe("the 404 page in Chinese", () => {
-    test.use({ expected: { ignore: [...NOT_FOUND, /Minified React error #418/] } });
-    test("has no violation", async ({ page }) => {
-      const response = await page.goto("/zh/no-such-page");
-      expect(response?.status()).toBe(404);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        COPY["zh-CN"]["notFound.title"],
-      );
-      expect(await axeViolations(page)).toEqual([]);
-    });
+    test.use({ expected: { ignore: NOT_FOUND } });
+    for (const path of ["/zh/no-such-page", "/zh/a/b/c", "/zh/zh", "/zh/zh/docs"]) {
+      test(`${path} has no violation and no error`, async ({ page }) => {
+        const response = await page.goto(path);
+        expect(response?.status()).toBe(404);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+          COPY["zh-CN"]["notFound.title"],
+        );
+        expect(await axeViolations(page)).toEqual([]);
+      });
+    }
   });
 });
 
