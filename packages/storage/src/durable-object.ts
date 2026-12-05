@@ -633,18 +633,22 @@ export class StorageObject extends DurableObject {
   }
 
   properties(paths: readonly Path[]): StorageResult<Record<string, readonly DeadProperty[]>> {
-    const result: Record<string, readonly DeadProperty[]> = {};
+    const found: [string, readonly DeadProperty[]][] = [];
     for (const path of paths) {
       const resolved = this.resolve(path);
       if (resolved.node === "absent") continue;
-      result[pathKey(path)] = this.sql
-        .exec<{ name: string; xml: string }>(
-          "SELECT name, xml FROM properties WHERE entry = ? ORDER BY name",
-          this.idOf(resolved),
-        )
-        .toArray();
+      found.push([
+        pathKey(path),
+        this.sql
+          .exec<{ name: string; xml: string }>(
+            "SELECT name, xml FROM properties WHERE entry = ? ORDER BY name",
+            this.idOf(resolved),
+          )
+          .toArray(),
+      ]);
     }
-    return ok(result);
+    // Object.fromEntries defines every key as its own, also `__proto__`, which an assignment would not.
+    return ok(Object.fromEntries(found));
   }
 
   patchProperties(

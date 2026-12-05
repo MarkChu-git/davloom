@@ -65,6 +65,18 @@ export const propertyStoreContract = (
       expect(value(await store.get([["f"]]))).toEqual({ f: [] });
     });
 
+    it.each(["__proto__", "constructor", "toString"])(
+      "answers a path named %s as an own key",
+      async (name) => {
+        const store = await make();
+        value(await store.patch([name], [property("p")], []));
+        const found = value(await store.get([[name], ["other"]]));
+        expect(Object.hasOwn(found, name)).toBe(true);
+        expect(Object.getOwnPropertyDescriptor(found, name)?.value).toEqual([property("p")]);
+        expect(Object.hasOwn(found, "other")).toBe(true);
+      },
+    );
+
     it("keeps the root's properties under the empty key", async () => {
       const store = await make();
       value(await store.patch([], [property("r")], []));
