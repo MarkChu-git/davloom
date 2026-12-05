@@ -9,7 +9,7 @@ import * as stylex from "@stylexjs/stylex";
 import { OPERATION_GROUPS, referencePath } from "../api/spec";
 import { shell } from "../content/shell";
 import { useT } from "../i18n/context";
-import { withLocale } from "../i18n/locale";
+import { withLocale, type Locale } from "../i18n/locale";
 import { operationGroupTitle, operationText } from "../i18n/messages/content";
 import { codeTag, linkTo } from "../i18n/tags";
 import { RichText } from "../i18n/RichText";
@@ -33,12 +33,21 @@ const styles = stylex.create({
   method: { width: "4.5rem", flexShrink: 0 },
 });
 
-const SIGN_IN = `# Sign in; the cookie jar keeps the session cookie.
+const signIn = (locale: Locale): string => {
+  const [first, then] =
+    locale === "zh-CN"
+      ? ["# 登录；cookie 文件会保存会话 cookie。", "# 之后每个请求都带上它。"]
+      : [
+          "# Sign in; the cookie jar keeps the session cookie.",
+          "# Then send it with every request.",
+        ];
+  return `${first}
 curl -c jar.txt -H 'content-type: application/json' -H "origin: $DAVLOOM_URL" \\
   -d '{"username":"owner","password":"…"}' "$DAVLOOM_URL/api/auth/sign-in/username"
 
-# Then send it with every request.
+${then}
 curl -b jar.txt "$DAVLOOM_URL/api/me"`;
+};
 
 /** The start of the API reference: how to call the API, and every operation of it. */
 export const ReferenceIndex = () => {
@@ -65,7 +74,7 @@ export const ReferenceIndex = () => {
             <Text color="secondary">
               <RichText text={t("ref.authBody")} tags={tags} />
             </Text>
-            <CodeBlock code={SIGN_IN} language={shell} width="100%" />
+            <CodeBlock code={signIn(locale)} language={shell} width="100%" />
             <Text color="secondary">
               <RichText
                 text={t("ref.authMore")}

@@ -22,6 +22,7 @@ import { withLocale, type Locale } from "../i18n/locale";
 import { operationGroupTitle, operationText } from "../i18n/messages/content";
 import { RichText } from "../i18n/RichText";
 import { codeTag, linkTo } from "../i18n/tags";
+import { apiText } from "../i18n/messages/api";
 import { FieldList } from "./FieldList";
 import { MethodToken } from "./MethodToken";
 import { Pager, type PagerTarget } from "./Pager";
@@ -80,22 +81,25 @@ const Examples = ({ operation }: { operation: Operation }) => {
   );
 };
 
-const ResponseRow = ({ response }: { response: Response }) => (
-  <VStack gap={3}>
-    <HStack gap={2} wrap="wrap" align="center">
-      <Token label={response.status} size="sm" color={statusColor(response.status)} />
-      <Text>{response.description}</Text>
-      {response.type === undefined || response.fields.length > 0 ? null : (
-        <Text type="supporting" color="secondary">
-          {response.type}
-        </Text>
+const ResponseRow = ({ response }: { response: Response }) => {
+  const { locale } = useT();
+  return (
+    <VStack gap={3}>
+      <HStack gap={2} wrap="wrap" align="center">
+        <Token label={response.status} size="sm" color={statusColor(response.status)} />
+        <Text>{apiText(response.description, locale)}</Text>
+        {response.type === undefined || response.fields.length > 0 ? null : (
+          <Text type="supporting" color="secondary">
+            {response.type}
+          </Text>
+        )}
+      </HStack>
+      {response.fields.length === 0 || !response.status.startsWith("2") ? null : (
+        <FieldList fields={response.fields} />
       )}
-    </HStack>
-    {response.fields.length === 0 || !response.status.startsWith("2") ? null : (
-      <FieldList fields={response.fields} />
-    )}
-  </VStack>
-);
+    </VStack>
+  );
+};
 
 const target = (operation: Operation | undefined, locale: Locale): PagerTarget | undefined =>
   operation === undefined

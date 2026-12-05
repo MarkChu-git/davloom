@@ -8,6 +8,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Fragment } from "react";
 import type { Field } from "../api/spec";
 import { useT } from "../i18n/context";
+import { apiText } from "../i18n/messages/api";
 
 const styles = stylex.create({
   nested: {
@@ -21,6 +22,7 @@ const styles = stylex.create({
 
 const FieldRow = ({ field }: { field: Field }) => {
   const t = useT();
+  const { locale } = t;
   return (
     <VStack gap={2}>
       <HStack gap={2} wrap="wrap" align="center">
@@ -36,7 +38,7 @@ const FieldRow = ({ field }: { field: Field }) => {
       </HStack>
       {field.description === undefined ? null : (
         <Text color="secondary" display="block">
-          <Markdown display="inline">{field.description}</Markdown>
+          <Markdown display="inline">{apiText(field.description, locale)}</Markdown>
         </Text>
       )}
       {field.values.length === 0 ? null : (
