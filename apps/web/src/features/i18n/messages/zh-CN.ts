@@ -517,6 +517,8 @@ export const zhCN: Messages = {
   "profile.save": "保存个人资料",
   "profile.cannotRead": "无法读取个人资料",
   // Activity (the audit trail).
+  "activity.twoFactor.setupStarted": "开始设置两步验证",
+  "activity.twoFactor.secretViewed": "查看了两步验证的密钥",
   "activity.twoFactor.enabled": "开启了两步验证",
   "activity.twoFactor.disabled": "关闭了两步验证",
   "activity.twoFactor.backupCodes": "生成了新的备用验证码",
