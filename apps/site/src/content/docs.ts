@@ -58,6 +58,26 @@ export const anchorAcross = (page: DocPage, from: Locale, to: Locale, fragment: 
   return headingsOf(sourceOf(page, to))[index]?.id ?? fragment;
 };
 
+/**
+ * The fragment a page keeps in its address once it is shown in `locale`. The script in <head> moves
+ * a reader to the page of their language and leaves the fragment as it was, but a heading's anchor
+ * differs between the languages: a fragment the page has stays, one that names a heading of the
+ * other language's page becomes the anchor of the heading at the same place, and any other goes.
+ * `exists` tells whether the page has an element with an id. A page with no heading list (`page`
+ * undefined) has no other language's anchors to map.
+ */
+export const settledFragment = (
+  page: DocPage | undefined,
+  locale: Locale,
+  fragment: string,
+  exists: (id: string) => boolean,
+): string => {
+  if (fragment === "" || exists(fragment)) return fragment;
+  const other: Locale = locale === "en" ? "zh-CN" : "en";
+  const mapped = page === undefined ? fragment : anchorAcross(page, other, locale, fragment);
+  return exists(mapped) ? mapped : "";
+};
+
 /** The anchor a heading of a page has in a language, given the anchor it has in English. */
 export const anchorIn =
   (locale: Locale): AnchorOf =>

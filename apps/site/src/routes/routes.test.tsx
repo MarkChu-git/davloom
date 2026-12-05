@@ -338,6 +338,22 @@ describe("the navigation menu of a phone", () => {
     expect(await screen.findByRole("button", { name: "Open navigation" })).toBeDefined();
   });
 
+  // formal/site NavMenu_samepage: the address does not change, so only the click can close it.
+  it("closes on a link to the page that is open", async () => {
+    const user = userEvent.setup();
+    const router = await openSite("/docs/quickstart");
+    await user.click(screen.getByRole("button", { name: "Open navigation" }));
+    const menu = await screen.findByRole("navigation", { name: "Site" });
+    const here = within(menu)
+      .getAllByRole("link", { name: "Quickstart" })
+      .find((link) => link.getAttribute("href") === "/docs/quickstart");
+    expect(here).toBeDefined();
+    await user.click(here!);
+    expect(router.state.location.pathname).toBe("/docs/quickstart");
+    expect(await screen.findByRole("button", { name: "Open navigation" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Close navigation" })).toBeNull();
+  });
+
   it("has no sidebar entries on the landing page, only the links of the bar", async () => {
     const user = userEvent.setup();
     await openSite("/");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anchorAcross, anchorIn, errorCodesHref, sourceOf, titleOf } from "./docs";
+import { anchorAcross, anchorIn, errorCodesHref, settledFragment, sourceOf, titleOf } from "./docs";
 import {
   DOC_PAGES,
   contentFile,
@@ -139,6 +139,47 @@ describe("links in Chinese", () => {
       expect(anchorAcross(page, "en", "zh-CN", "no-such-heading")).toBe("no-such-heading");
     },
   );
+
+  // The language script sends a reader to the other language's page with the fragment unchanged.
+  // formal/site Language_anchor: it must name a part of the page they land on, or go.
+  describe("settledFragment", () => {
+    const docker = pageBySlug("deployment/docker");
+    const ids = (locale: "en" | "zh-CN") =>
+      new Set(headingsOf(sourceOf(docker!, locale)).map((heading) => heading.id));
+    const english = ids("en");
+    const chinese = ids("zh-CN");
+    const target = [...english].find((id) => id === "behind-a-reverse-proxy") ?? "";
+
+    it("finds the page", () => {
+      expect(docker).toBeDefined();
+      expect(target).toBe("behind-a-reverse-proxy");
+    });
+
+    it("keeps a fragment that the page has", () => {
+      expect(settledFragment(docker, "en", target, (id) => english.has(id))).toBe(target);
+      const there = anchorAcross(docker!, "en", "zh-CN", target);
+      expect(settledFragment(docker, "zh-CN", there, (id) => chinese.has(id))).toBe(there);
+    });
+
+    it("turns the other language's anchor into the page's own, both ways", () => {
+      const there = anchorAcross(docker!, "en", "zh-CN", target);
+      expect(there).not.toBe(target);
+      expect(settledFragment(docker, "zh-CN", target, (id) => chinese.has(id))).toBe(there);
+      expect(settledFragment(docker, "en", there, (id) => english.has(id))).toBe(target);
+    });
+
+    it("drops a fragment that names nothing on the page, and an empty one stays empty", () => {
+      expect(settledFragment(docker, "zh-CN", "no-such-heading", (id) => chinese.has(id))).toBe("");
+      expect(settledFragment(docker, "en", "", () => false)).toBe("");
+    });
+
+    it("drops one that only the page's address knows, on a page that is no part of the documentation", () => {
+      expect(settledFragment(undefined, "zh-CN", "responses", () => false)).toBe("");
+      expect(settledFragment(undefined, "zh-CN", "responses", (id) => id === "responses")).toBe(
+        "responses",
+      );
+    });
+  });
 
   it("follow a heading that was translated, wherever the link is written", () => {
     const anchorOf = anchorIn("zh-CN");

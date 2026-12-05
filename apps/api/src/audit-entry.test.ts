@@ -53,7 +53,10 @@ describe("authAuditEntry", () => {
     ["/change-email", "", 200, {}, { action: "email" }],
     ["/two-factor/disable", "", 200, {}, { action: "two-factor", target: "disabled" }],
     ["/two-factor/generate-backup-codes", "", 200, {}, { target: "backup codes" }],
-    ["/two-factor/enable", "", 200, {}, null],
+    ["/two-factor/enable", "", 200, {}, { action: "two-factor", target: "setup started" }],
+    ["/two-factor/enable", "", 401, {}, null],
+    ["/two-factor/get-totp-uri", "", 200, {}, { action: "two-factor", target: "secret viewed" }],
+    ["/two-factor/get-totp-uri", "", 400, {}, null],
     ["/passkey/verify-registration", "", 200, {}, { action: "passkey", target: "added" }],
     ["/passkey/update-passkey", "", 200, {}, { action: "passkey", target: "renamed" }],
     ["/passkey/delete-passkey", "", 200, {}, { action: "passkey", target: "removed" }],
@@ -62,11 +65,27 @@ describe("authAuditEntry", () => {
     ["/revoke-other-sessions", "", 200, {}, { action: "sessions", target: "others" }],
     ["/get-session", "", 200, {}, null],
     ["/list-sessions", "", 200, {}, null],
+    // A display name alone is no credential: only the username is recorded.
     ["/update-user", "", 200, {}, null],
     ["/toString", "", 200, {}, null],
     ["/constructor", "", 200, {}, null],
   ])("%s with cookie %j answering %i %j records %j", async (path, cookie, status, body, entry) => {
     const recorded = await authAuditEntry(path, request(cookie), answer(status, body));
+    if (entry === null) expect(recorded).toBeNull();
+    else expect(recorded).toMatchObject(entry);
+  });
+
+  it.each([
+    [{ name: "A new name" }, 200, null],
+    [{ name: "A new name", username: "someone" }, 200, { action: "settings", target: "username" }],
+    [{ displayUsername: "Someone" }, 200, { action: "settings", target: "username" }],
+    [{ username: "someone" }, 400, null],
+    [{ username: "someone" }, 403, null],
+    ["not an object", 200, null],
+    [null, 200, null],
+    [undefined, 200, null],
+  ])("an update of the user %j answering %i records %j", async (requested, status, entry) => {
+    const recorded = await authAuditEntry("/update-user", request(), answer(status), requested);
     if (entry === null) expect(recorded).toBeNull();
     else expect(recorded).toMatchObject(entry);
   });

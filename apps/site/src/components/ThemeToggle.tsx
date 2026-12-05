@@ -4,6 +4,13 @@ import { setAppearanceMode, useAppearanceMode } from "./appearance";
 import { useT } from "../i18n/context";
 
 const DARK = "@media (prefers-color-scheme: dark)";
+// <html data-theme> is what the page shows: the script in <head> sets it before the first paint
+// from the stored mode, which beats the browser's. So each `auto` style below follows the
+// attribute first and the browser only where the attribute is absent: light, dark where the page
+// says dark, and under a dark browser dark unless the page says light. The first paint then shows
+// the glyph of the page's mode, not of the browser's, with nothing to animate later.
+const PAGE_DARK = ':is([data-theme="dark"] *)';
+const PAGE_LIGHT = ':where([data-theme="light"] *)';
 
 // The sun and the moon are one picture: the sun's rays grow and spin out as the moon's bite slides
 // in. Each look is a style, so the prerendered HTML already shows the right one for a visitor who
@@ -28,16 +35,32 @@ const styles = stylex.create({
   },
   bodyLight: { transform: "scale(1)" },
   bodyDark: { transform: "scale(1.7)" },
-  bodyAuto: { transform: { default: "scale(1)", [DARK]: "scale(1.7)" } },
+  bodyAuto: {
+    transform: {
+      default: "scale(1)",
+      [PAGE_DARK]: "scale(1.7)",
+      [DARK]: { default: "scale(1.7)", [PAGE_LIGHT]: "scale(1)" },
+    },
+  },
   raysLight: { opacity: 1, transform: "rotate(0deg) scale(1)" },
   raysDark: { opacity: 0, transform: "rotate(90deg) scale(0.4)" },
   raysAuto: {
-    opacity: { default: 1, [DARK]: 0 },
-    transform: { default: "rotate(0deg) scale(1)", [DARK]: "rotate(90deg) scale(0.4)" },
+    opacity: { default: 1, [PAGE_DARK]: 0, [DARK]: { default: 0, [PAGE_LIGHT]: 1 } },
+    transform: {
+      default: "rotate(0deg) scale(1)",
+      [PAGE_DARK]: "rotate(90deg) scale(0.4)",
+      [DARK]: { default: "rotate(90deg) scale(0.4)", [PAGE_LIGHT]: "rotate(0deg) scale(1)" },
+    },
   },
   biteLight: { transform: "translate(26px, -26px)" },
   biteDark: { transform: "translate(0px, 0px)" },
-  biteAuto: { transform: { default: "translate(26px, -26px)", [DARK]: "translate(0px, 0px)" } },
+  biteAuto: {
+    transform: {
+      default: "translate(26px, -26px)",
+      [PAGE_DARK]: "translate(0px, 0px)",
+      [DARK]: { default: "translate(0px, 0px)", [PAGE_LIGHT]: "translate(26px, -26px)" },
+    },
+  },
 });
 
 type Look = "light" | "dark" | "auto";

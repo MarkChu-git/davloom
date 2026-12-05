@@ -35,6 +35,28 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A `v*` tag can be pushed to any commit, so the jobs that publish wait for this check: the
+  # tagged commit must be on main, the branch that CI and the required reviews cover. The image
+  # and scan jobs may run for another commit, but nothing is pushed or released from it.
+  on-main:
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check that the tagged commit is on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_SHA, the commit of $GITHUB_REF_NAME, is not on main; nothing was published."
+            exit 1
+          fi
+
   # Builds the image natively on each architecture, so that Bun never runs under emulation, and
   # runs the smoke test against it. The image leaves the job as a docker save archive, which the
   # scan and the push both take, so the bytes that are pushed are the bytes that were scanned.
@@ -138,7 +160,7 @@ jobs:
   # Sigstore signs (PRD §11: no Cosign).
   publish:
     if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
-    needs: [image, scan]
+    needs: [on-main, image, scan]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -201,7 +223,7 @@ jobs:
 
   release:
     if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
-    needs: publish
+    needs: [on-main, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

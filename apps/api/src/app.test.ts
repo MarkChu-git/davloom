@@ -1363,6 +1363,45 @@ describe("the audit trail (PRD §7)", () => {
     }
   });
 
+  it("records a username change and the steps of two-step enrolment", async () => {
+    const w = world();
+    await w.setup();
+    expect((await w.api("/api/auth/update-user", "POST", { name: "A new name" })).status).toBe(200);
+    expect((await w.api("/api/auth/update-user", "POST", { username: "someone" })).status).toBe(
+      200,
+    );
+    const enabled = await body(
+      await w.api("/api/auth/two-factor/enable", "POST", { password: OWNER.password }),
+    );
+    const secret = totpSecretOf(field(enabled, "totpURI"));
+    expect(
+      (await w.api("/api/auth/two-factor/get-totp-uri", "POST", { password: OWNER.password }))
+        .status,
+    ).toBe(200);
+    // A refused request is not an event: nothing was shown.
+    expect(
+      (await w.api("/api/auth/two-factor/get-totp-uri", "POST", { password: "not the password" }))
+        .status,
+    ).toBeGreaterThanOrEqual(400);
+    const verified = await w.api("/api/auth/two-factor/verify-totp", "POST", {
+      code: await totpCode(secret),
+    });
+    expect(verified.status).toBe(200);
+    w.useCookie(cookiesOf(verified));
+    const recorded = actions(await trail(w));
+    expect(recorded).toContain("settings success username");
+    expect(recorded.filter((action) => action === "settings success username")).toHaveLength(1);
+    expect(recorded).toContain("two-factor success setup started");
+    expect(recorded).toContain("two-factor success secret viewed");
+    expect(recorded.filter((action) => action === "two-factor success secret viewed")).toHaveLength(
+      1,
+    );
+    expect(recorded).toContain("two-factor success enabled");
+    const text = JSON.stringify(await trail(w));
+    expect(text).not.toContain(secret);
+    expect(text).not.toContain("someone");
+  });
+
   it("records a locked step-up", async () => {
     const w = world();
     await w.setup();

@@ -12,6 +12,13 @@ const SAMPLES = [
   pageAt("zh-CN", "/docs/quickstart"),
 ];
 
+// The toggle's picture is a sun at scale 1 and a moon at scale 1.7 (apps/site ThemeToggle.tsx).
+const glyphScale = (page: import("@playwright/test").Page) =>
+  bar(page, "en").theme.evaluate((button) => {
+    const body = button.querySelector("circle[mask]");
+    return body === null ? NaN : new DOMMatrix(getComputedStyle(body).transform).a;
+  });
+
 const stored = (page: import("@playwright/test").Page) =>
   page.evaluate((key) => localStorage.getItem(key), STORAGE.appearance);
 
@@ -169,6 +176,51 @@ test.describe("a mode the visitor chose", () => {
     });
   }
 
+  for (const mode of ["light", "dark"] as const) {
+    test(`draws the toggle for ${mode} in the HTML alone, whatever the browser prefers`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: mode === "light" ? "dark" : "light" });
+      await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
+        key: STORAGE.appearance,
+        value: mode,
+      });
+      await page.route("**/assets/*.js", (route) => route.abort());
+      await page.goto("/docs/quickstart", { waitUntil: "load" });
+      expect(await glyphScale(page)).toBeCloseTo(mode === "light" ? 1 : 1.7, 2);
+    });
+
+    test(`draws the toggle for ${mode} on every frame of the load, with no animation`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: mode === "light" ? "dark" : "light" });
+      await page.addInitScript(
+        ({ key, value }) => {
+          localStorage.setItem(key, value);
+          const scales: number[] = [];
+          Object.defineProperty(window, "glyphScales", { value: scales });
+          const look = () => {
+            const body = document.querySelector("button circle[mask]");
+            if (body !== null) {
+              const scale = new DOMMatrix(getComputedStyle(body).transform).a;
+              if (scales.at(-1) !== scale) scales.push(scale);
+            }
+            requestAnimationFrame(look);
+          };
+          look();
+        },
+        { key: STORAGE.appearance, value: mode },
+      );
+      for (const path of ["/docs/quickstart", "/zh"]) {
+        await page.goto(path, { waitUntil: "load" });
+        await page.waitForTimeout(1200);
+        const scales: number[] = await page.evaluate(() => Reflect.get(window, "glyphScales"));
+        expect(scales.length, path).toBeGreaterThan(0);
+        expect(new Set(scales).size, `${path} drew ${scales.join(" then ")}`).toBe(1);
+      }
+    });
+  }
+
   test("is ignored when it is no mode", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.addInitScript((key) => localStorage.setItem(key, "sepia"), STORAGE.appearance);
@@ -183,6 +235,44 @@ test.describe("a mode the visitor chose", () => {
     await page.goto("/docs");
     await bar(page, "en").theme.click();
     expect(await page.evaluate(() => Object.keys(localStorage))).toContain("davloom-appearance");
+  });
+});
+
+test.describe("a second tab", () => {
+  test("takes the mode that the first tab chose, and its toggle goes on from there", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/docs/quickstart");
+    const other = await page.context().newPage();
+    await other.emulateMedia({ colorScheme: "light" });
+    await other.goto("/docs/quickstart");
+    expect(await isDark(other)).toBe(false);
+    await bar(page, "en").theme.click();
+    await expect.poll(() => isDark(page)).toBe(true);
+    await expect.poll(() => isDark(other)).toBe(true);
+    await expect(other.locator("html")).toHaveAttribute("data-theme", "dark");
+    // The toggle of the second tab starts from what it shows, so one click turns it light.
+    await bar(other, "en").theme.click();
+    await expect.poll(() => isDark(other)).toBe(false);
+    await expect.poll(() => isDark(page)).toBe(false);
+    expect(await stored(other)).toBe("light");
+  });
+
+  test("keeps what it shows when the search opens after the first tab chose", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/docs/quickstart");
+    const other = await page.context().newPage();
+    await other.emulateMedia({ colorScheme: "light" });
+    await other.goto("/docs/quickstart");
+    await bar(page, "en").theme.click();
+    await expect.poll(() => isDark(page)).toBe(true);
+    await expect.poll(() => isDark(other)).toBe(true);
+    await other.keyboard.press("Control+k");
+    await expect(other.getByRole("dialog")).toBeVisible();
+    await other.keyboard.press("Escape");
+    await bar(other, "en").theme.click();
+    await expect.poll(() => isDark(other)).toBe(false);
   });
 });
 

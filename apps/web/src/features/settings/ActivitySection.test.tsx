@@ -57,6 +57,8 @@ describe("describeEvent", () => {
     [{ action: "step-up", outcome: "locked" }, "Locked verification"],
     [{ action: "password" }, "Changed the password"],
     [{ action: "email" }, "Changed the email"],
+    [{ action: "two-factor", target: "setup started" }, "Started setting up two-step verification"],
+    [{ action: "two-factor", target: "secret viewed" }, "Viewed the two-step verification secret"],
     [{ action: "two-factor", target: "enabled" }, "Turned on two-step verification"],
     [{ action: "two-factor", target: "disabled" }, "Turned off two-step verification"],
     [{ action: "two-factor", target: "backup codes" }, "Made new backup codes"],

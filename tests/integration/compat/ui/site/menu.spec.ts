@@ -77,6 +77,22 @@ test.describe("on a phone", () => {
         await expect(panel(page, locale)).toBeHidden();
         await expect(bar(page, locale).menu).toHaveAttribute("aria-expanded", "false");
       });
+
+      test("closes when a link to the page that is open is followed", async ({ page }) => {
+        const here = pageAt(locale, "/docs/quickstart");
+        await page.goto(here.path);
+        await bar(page, locale).menu.tap();
+        await panel(page, locale)
+          .getByRole("link", { name: COPY[locale]["nav.quickstart"], exact: true })
+          .first()
+          .tap();
+        await expect(page).toHaveURL(here.path);
+        await expect(panel(page, locale)).toBeHidden();
+        await expect(bar(page, locale).menu).toHaveAttribute("aria-expanded", "false");
+        // The menu opens again afterwards.
+        await bar(page, locale).menu.tap();
+        await expect(panel(page, locale)).toBeVisible();
+      });
     });
   }
 
