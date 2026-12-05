@@ -4,6 +4,7 @@ const STEPS: [name: string, command: string[]][] = [
   ["lint", ["bun", "--bun", "run", "lint"]],
   ["format", ["bun", "--bun", "run", "format:check"]],
   ["pinned dependencies", ["bun", "scripts/check-pinned-deps.ts"]],
+  ["migrations", ["bun", "scripts/check-migrations.ts"]],
   ["generated theme", ["bun", "--bun", "run", "--filter", "@davloom/ui", "check:theme"]],
   ["typecheck", ["bun", "--bun", "run", "typecheck"]],
   ["unit tests", ["bun", "--bun", "run", "test"]],
