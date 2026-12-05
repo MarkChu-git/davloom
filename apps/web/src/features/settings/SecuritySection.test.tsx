@@ -160,6 +160,16 @@ describe("the authenticator step", () => {
     expect(screen.queryByText("Two-step verification is on.")).toBeNull();
   });
 
+  it("still shows the backup codes when Cancel closed the step while the code was checked", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const { dialog } = await scanStep(() => new Promise<Response>((resolve) => (answer = resolve)));
+    await userEvent.type(within(dialog).getByLabelText("Authenticator code"), "123456{Enter}");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    answer(json({ token: "t" }));
+    expect(await screen.findByRole("alertdialog", { name: "Backup codes" })).toBeTruthy();
+  });
+
   it("closes on Cancel and leaves two-step verification off", async () => {
     const { dialog } = await scanStep(() => json({ token: "t" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));

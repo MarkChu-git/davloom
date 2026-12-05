@@ -270,7 +270,9 @@ const ConfirmAuthenticator = ({
       return;
     }
     if (!verify.isPending) {
-      verify.mutate(code, { onSuccess: onConfirmed });
+      // Not `mutate` with a callback: Cancel unmounts this step, which drops the callback, and the
+      // backup codes would never be shown for a two-step verification that is already on.
+      verify.mutateAsync(code).then(onConfirmed, () => undefined);
     }
   };
   return (

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectChinese } from "../../test/chinese";
 import { json, renderPage, type Handler } from "../../test/render";
 import { passkeyApi, stubPasskeys } from "../../test/webauthn";
+import { keys, meQuery } from "../api/queries";
 import { SignInPage } from "./SignInPage";
 
 afterEach(() => {
@@ -174,6 +175,25 @@ describe("SignInPage", () => {
       expect(await sent?.json()).toEqual({ ...body, password: "correct horse" });
     },
   );
+
+  it("drops the failed read of the session that ended, so the Dashboard does not bounce back", async () => {
+    let signedIn = false;
+    const { client, router } = await showForm({
+      "GET /api/me": () => (signedIn ? json(ME) : SIGNED_OUT()),
+      "POST /api/auth/sign-in/username": () => {
+        signedIn = true;
+        return json({ token: "t", user: {} });
+      },
+    });
+    // The Dashboard's read of /api/me failed with 401 when the session ended, and nothing
+    // observes it any more.
+    await client.fetchQuery(meQuery).catch(() => undefined);
+    expect(client.getQueryState(keys.me)?.status).toBe("error");
+    await fill("owner", "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(router.state.location.href).toBe("/"));
+    expect(client.getQueryState(keys.me)?.status).not.toBe("error");
+  });
 
   it.each([
     [json({ error: { code: "unauthorized" } }, 401), "The username or the password is wrong."],
