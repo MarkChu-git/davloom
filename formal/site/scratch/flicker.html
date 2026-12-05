@@ -1,0 +1,67 @@
+<!doctype html><meta charset="utf-8" />
+<style>
+  html,
+  body {
+    margin: 0;
+    background: #fff;
+  }
+  #box {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 300px;
+    width: 400px;
+    overflow: hidden;
+  }
+  canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+<div id="box"></div>
+<script>
+  const mode = new URLSearchParams(location.search).get("mode"); // "bug": no redraw in RO while loop runs; "fix": always draw
+  const box = document.getElementById("box");
+  const canvas = document.createElement("canvas");
+  box.appendChild(canvas);
+  const gl = canvas.getContext("webgl2", {
+    alpha: true,
+    premultipliedAlpha: true,
+    antialias: false,
+  });
+  let frameId = 0,
+    width = 0,
+    n = 0;
+  function draw() {
+    gl.clearColor(1, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  } // opaque red
+  function tick() {
+    frameId = 0;
+    draw();
+    n++;
+    frameId = requestAnimationFrame(tick);
+  }
+  function resize(w) {
+    if (canvas.width !== w) canvas.width = w;
+    width = w;
+    gl.viewport(0, 0, w, canvas.height);
+    if (frameId === 0 || mode === "fix") draw();
+  }
+  new ResizeObserver((es) => {
+    const e = es[es.length - 1];
+    resize(Math.round(e.contentRect.width));
+  }).observe(box);
+  frameId = requestAnimationFrame(tick);
+  // make the box change size on every frame from a rAF scheduled BEFORE tick runs (layout changes -> RO after rAF)
+  let k = 0;
+  function wiggle() {
+    box.style.width = (k++ % 2 ? 400 : 401) + "px";
+    requestAnimationFrame(wiggle);
+  }
+  requestAnimationFrame(wiggle);
+  window.__ready = true;
+</script>

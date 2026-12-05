@@ -1,0 +1,45 @@
+# Formal models
+
+TLA+ models of the state machines that the code carries without naming them, checked with TLC.
+Each folder has its own README with the model list, the properties, the mutants that prove each
+property can fail, the replays that reproduce a finding against the real code, and the commands to
+run it again.
+
+| Folder | What it models |
+| --- | --- |
+| `webdav/` | locks, conditional writes, MOVE/COPY and tree removal, and the R2/S3 move journal |
+| `auth/` | owner creation, sessions, step-up, API keys and their scope, the audit log |
+| `storage/` | mounts, backends, Durable Object lifetime, key scope against mount removal |
+| `dashboard/` | the Dashboard's step-up dialog, sign-in, key creation and selection |
+| `delivery/` | CI, tags, release and deploy, migrations and the order they run in |
+| `site/` | the marketing site: language redirect, appearance, search, menu, hero light, build |
+
+## Findings
+
+A finding is a schedule the model allows and the code allows too, shown by a replay or a test
+against the real code. Findings are open until a pull request fixes them.
+
+- **WebDAV**: a PUT streams its body after the lock check, so a lock granted in between is
+  overwritten; `If-None-Match: *` and `If-Match` on PUT are check-then-write; `removeTree` deletes
+  a lock granted in between; MOVE or COPY over an existing destination leaves locks under the
+  replaced one; the R2/S3 move journal can overwrite a concurrent edit when it resumes.
+- **Auth**: a half-created owner (user row without its account row) leaves the instance unable to
+  sign up or in; a key can be created for a mount that is being removed; a username change and
+  2FA enrollment are not audited; key metadata that is valid JSON but not an object yields a
+  read-only key on every mount.
+- **Storage**: a stale move journal can merge into a recreated destination; a dead Durable Object
+  after `removeBackend` can race a new mount.
+- **Dashboard**: the step-up dialog hangs until reload when it unmounts while pending; a second
+  sign-in is needed after the session expires; a key's secret is never shown when the form is
+  cancelled while the request is pending; stale ticks stay in the selection; Cancel followed by a
+  new `show()` closes the wrong dialog.
+- **Delivery**: `deploy.yml` does not compare `GITHUB_SHA` with the tip of `main`, so an old re-run
+  can deploy old code over a newer schema; destructive migrations are not guarded; any `v*` tag on
+  any commit publishes.
+- **Site**: the language redirect keeps a fragment that does not exist in the other language; a
+  Ctrl-click on the language switcher is redirected back; a stored theme shows the wrong glyph and
+  then animates; a resize can draw one blank hero frame; the phone menu stays open on a link to the
+  current page; a theme change in another tab is not applied.
+
+Accepted, with the reason in each README: revocation lag of up to 30 s across isolates, a password
+change that keeps other sessions, writes in flight while a mount is removed, same-name uploads.
