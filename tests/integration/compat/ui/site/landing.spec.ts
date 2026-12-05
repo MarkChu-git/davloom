@@ -187,7 +187,7 @@ test.describe("its pictures follow the color mode", () => {
     test.use({ colorScheme: "dark" });
     test("dark follows the browser", async ({ page }) => {
       await page.goto("/");
-      expect(await files(page, "en")).toContain("files-dark");
+      await expect.poll(() => files(page, "en")).toContain("files-dark");
     });
   });
 
@@ -195,7 +195,7 @@ test.describe("its pictures follow the color mode", () => {
     test.use({ colorScheme: "light" });
     test("light follows the browser", async ({ page }) => {
       await page.goto("/");
-      expect(await files(page, "en")).toContain("files-light");
+      await expect.poll(() => files(page, "en")).toContain("files-light");
     });
   });
 
@@ -210,7 +210,7 @@ test.describe("its pictures follow the color mode", () => {
       );
       await page.goto(pageAt(locale, "/").path);
       expect(await isDark(page)).toBe(true);
-      expect(await files(page, locale)).toContain("files-dark");
+      await expect.poll(() => files(page, locale)).toContain("files-dark");
       await bar(page, locale).theme.click();
       await expect.poll(() => files(page, locale)).toContain("files-light");
     });

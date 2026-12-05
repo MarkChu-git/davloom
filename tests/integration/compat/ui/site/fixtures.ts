@@ -66,7 +66,7 @@ export const test = base.extend<{
     { auto: true },
   ],
   problems: [
-    async ({ page, expected }, use) => {
+    async ({ page, expected, browserName }, use) => {
       const found: string[] = [];
       const pending: Promise<void>[] = [];
       page.on("console", (message) => {
@@ -110,7 +110,11 @@ export const test = base.extend<{
       });
       page.on("pageerror", (error) => {
         // WebKit throws the load event itself when a part of the page is dropped for the same reason.
-        if (error.message !== "[object Event]") found.push(`pageerror: ${error.message}`);
+        if (error.message === "[object Event]") return;
+        // Firefox, with a part of the page dropped as above, hydrates a boundary on the client
+        // instead (React error 422); a mismatch of the HTML itself shows in the other browsers too.
+        if (browserName === "firefox" && /React error #422/.test(error.message)) return;
+        found.push(`pageerror: ${error.message}`);
       });
       page.on("requestfailed", (request) => {
         const reason = request.failure()?.errorText ?? "";
