@@ -131,7 +131,7 @@ const lockText = (t: Translator, lock: EntryLock): string => {
 };
 
 /** One name in quotes, or a count of items. */
-export const describeNames = (t: Translator, names: readonly string[]): string =>
+const describeNames = (t: Translator, names: readonly string[]): string =>
   names.length === 1
     ? t("files.quoted", { name: names[0] ?? "" })
     : t("count.items", { count: names.length });

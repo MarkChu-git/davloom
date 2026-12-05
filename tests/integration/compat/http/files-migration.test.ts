@@ -1,6 +1,7 @@
 import { migrate } from "@davloom/migrate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startDavloom, stringField, type Davloom } from "./davloom";
+import { stringField } from "../shared/json";
+import { startDavloom, type Davloom } from "./davloom";
 
 // Moving a Mount's files to another backend on a real Worker (PRD §7 Data Migration): copy them
 // with the migration tool to a Mount of the new backend, point the Mount at that backend, and

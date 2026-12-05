@@ -3,14 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ListPage } from "@davloom/storage/object-store";
 import { createS3Client, createS3Driver } from "@davloom/storage/s3";
-import {
-  SECRET,
-  OFFLINE_VARS,
-  startDavloom,
-  startWorkersServer,
-  stringField,
-  type Davloom,
-} from "./davloom";
+import { SECRET, OFFLINE_VARS, startDavloom, startWorkersServer, type Davloom } from "./davloom";
+import { stringField } from "../shared/json";
 import { startS3Proxy, type S3Proxy } from "./s3-proxy";
 import { ACCESS_KEY, hasDocker, SECRET_KEY, startSelfHostedServer } from "./selfhosted";
 import { startBunServer } from "./servers";

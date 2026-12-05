@@ -49,19 +49,20 @@ export const configuredOrigin = (value: string | undefined): string | undefined 
 /** The header that Davloom's Bun server sets to the client's address, replacing any it was sent. */
 export const CLIENT_IP_HEADER = "x-davloom-client-ip";
 
+const enabledUnlessOff = (value: string | undefined): boolean =>
+  !["0", "false", "off", "no"].includes((value ?? "").trim().toLowerCase());
+
 /**
  * Whether DAVLOOM_AUTH_RATE_LIMIT leaves Better Auth's rate limit on: it is on unless the variable
  * says `0`, `false`, `off` or `no`.
  */
-export const rateLimitFrom = (value: string | undefined): boolean =>
-  !["0", "false", "off", "no"].includes((value ?? "").trim().toLowerCase());
+export const rateLimitFrom = enabledUnlessOff;
 
 /**
  * Whether DAVLOOM_CHECK_LEAKED_PASSWORDS leaves the leaked-password check on: it is on unless the
- * variable says `0`, `false` or `off`, for a deployment that cannot reach the internet.
+ * variable says `0`, `false`, `off` or `no`, for a deployment that cannot reach the internet.
  */
-export const leakedPasswordCheckFrom = (value: string | undefined): boolean =>
-  !["0", "false", "off", "no"].includes((value ?? "").trim().toLowerCase());
+export const leakedPasswordCheckFrom = enabledUnlessOff;
 
 /** The shortest password Davloom accepts, on registration and on a change. */
 export const MIN_PASSWORD_LENGTH = 12;
@@ -248,7 +249,6 @@ export const createAuth = ({
       }),
     ],
   });
-  // Davloom's own count of failed proofs of presence, which identity.ts shares.
   const betterAuthHandler = auth.handler;
   const handler = async (request: Request): Promise<Response> => {
     try {

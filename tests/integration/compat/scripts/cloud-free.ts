@@ -14,6 +14,7 @@ import { resolve } from "node:path";
 import { Schema } from "effect";
 import { PROBE_TOKEN_HEADER } from "../probe/token-guard";
 import { decodeJson } from "../shared/json";
+import { pollUntil } from "../shared/poll";
 
 const WORKER_NAME = "davloom-probe";
 const HEALTH_PATH = "/api/health";
@@ -90,17 +91,18 @@ const listDatabaseIds = (): Map<string, string> => {
 };
 
 const waitForHealth = async (url: string, token: string) => {
-  const deadline = Date.now() + PROPAGATION_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    const response = await fetch(`${url}${HEALTH_PATH}`, {
-      headers: { [PROBE_TOKEN_HEADER]: token },
-    }).catch(() => null);
-    if (response?.status === 200) {
-      return;
-    }
-    await Bun.sleep(PROPAGATION_POLL_MS);
+  const answered = await pollUntil(
+    async () => {
+      const response = await fetch(`${url}${HEALTH_PATH}`, {
+        headers: { [PROBE_TOKEN_HEADER]: token },
+      }).catch(() => null);
+      return response?.status === 200;
+    },
+    { timeoutMs: PROPAGATION_TIMEOUT_MS, intervalMs: PROPAGATION_POLL_MS },
+  );
+  if (!answered) {
+    throw new Error(`The Worker did not answer at ${url} in time`);
   }
-  throw new Error(`The Worker did not answer at ${url} in time`);
 };
 
 const deploy = async () => {

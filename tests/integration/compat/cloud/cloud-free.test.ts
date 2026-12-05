@@ -9,9 +9,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { startWorkerdServer, type Server } from "../http/servers";
 import { PROBE_TOKEN_HEADER } from "../probe/token-guard";
 import { mergeHeaders } from "../shared/headers";
+import { pollUntil } from "../shared/poll";
 import { decodeJson, readJson } from "../shared/json";
 import { countBy, distributionOf } from "./stats";
-import { pollUntil, startTail, type Tail, type TailEvent } from "./tail";
+import { startTail, type Tail, type TailEvent } from "./tail";
 
 const ApiKey = Schema.Struct({ key: Schema.String });
 const Echo = Schema.Struct({

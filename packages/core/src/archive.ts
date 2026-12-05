@@ -1,7 +1,7 @@
 import { exportHasOwner, planImport, type ImportEntry } from "@davloom/laws";
 import { Context, Data, Effect, Redacted } from "effect";
 import { checkS3Config } from "./backend-config";
-import { CredentialCipher } from "./credentials";
+import { CredentialCipher, toBase64 } from "./credentials";
 import { InstanceConfig, Records, RegistrationClosed, requireSetupToken } from "./instance";
 import { redactedError } from "./redact";
 import { parseScope } from "./scope";
@@ -57,8 +57,8 @@ export class ArchiveInvalid extends Data.TaggedError("ArchiveInvalid")<{
   readonly reason: string;
 }> {}
 
-export const ARCHIVE_FORMAT = "davloom-export";
-export const ARCHIVE_VERSION = 1;
+const ARCHIVE_FORMAT = "davloom-export";
+const ARCHIVE_VERSION = 1;
 const KEY_PREFIX = "dvx_";
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
@@ -73,14 +73,6 @@ export interface ArchiveFile {
   readonly data: string;
 }
 
-const SLICE = 0x8000;
-const toBase64 = (bytes: Uint8Array): string => {
-  let binary = "";
-  for (let start = 0; start < bytes.length; start += SLICE) {
-    binary += String.fromCharCode(...bytes.subarray(start, start + SLICE));
-  }
-  return btoa(binary);
-};
 const fromBase64 = (text: string): Uint8Array<ArrayBuffer> | null => {
   try {
     return Uint8Array.from(atob(text), (character) => character.charCodeAt(0));

@@ -54,6 +54,12 @@ export const MAX_UPLOAD_BYTES = 5 * 1024 ** 3 - 5 * 1024 ** 2;
 /** Keys per batch delete, the most S3 and R2 take in one request. */
 export const DELETE_BATCH = 1000;
 
+/**
+ * The metadata entry that keeps a file's creation time, in milliseconds as decimal text. It is
+ * stored in the bucket, so the name is part of the format: a test pins its text.
+ */
+export const CREATED_METADATA = "davloom-created";
+
 /** Copies in flight at once while copying or moving a collection. */
 const PARALLEL_COPIES = 8;
 

@@ -12,7 +12,12 @@ import {
 import { Upload } from "@aws-sdk/lib-storage";
 import { fail, ok, type StorageFailure, type StorageResult } from "@davloom/core";
 import { FetchHttpHandler } from "@smithy/fetch-http-handler";
-import { DELETE_BATCH, type ObjectInfo, type ObjectStoreDriver } from "./object-store";
+import {
+  CREATED_METADATA,
+  DELETE_BATCH,
+  type ObjectInfo,
+  type ObjectStoreDriver,
+} from "./object-store";
 import { classifyObjectError, type ObjectErrorCode } from "@davloom/laws";
 
 // The S3 driver of the object-store adapter, on the AWS SDK's S3Client (Decision 6 of
@@ -39,9 +44,6 @@ export interface S3DriverOptions {
   /** Bytes per part of an upload whose length is not known; at least 5 MiB. */
   readonly partSize?: number;
 }
-
-/** The metadata entry that keeps a file's creation time, in milliseconds as decimal text. */
-export const CREATED_METADATA = "davloom-created";
 
 export const createS3Client = (config: S3Config): S3Client =>
   new S3Client({

@@ -1,4 +1,4 @@
-import { type ActionEffect } from "@davloom/laws";
+import type { ActionEffect } from "@davloom/laws";
 
 // Which verification each management action asks for (PRD §6). Every route of the management API,
 // and every path of Better Auth that the Dashboard may reach, names the effect of its action here;

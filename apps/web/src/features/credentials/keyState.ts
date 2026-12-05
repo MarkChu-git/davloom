@@ -1,4 +1,5 @@
 import type { ApiKey } from "../api/queries";
+import { isDotSegment } from "../files/paths";
 import type { Translator } from "../i18n/translate";
 
 export type KeyState = "active" | "expired" | "disabled";
@@ -41,7 +42,7 @@ export const scopeOf = (
     .split("/")
     .map((name) => name.trim())
     .filter((name) => name !== "");
-  if (names.some((name) => name === "." || name === "..")) {
+  if (names.some(isDotSegment)) {
     return { problem: t("keys.folderDots") };
   }
   return { paths: [`/${[mount, ...names].join("/")}`] };

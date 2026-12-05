@@ -15,9 +15,4 @@ export {
   type AuthOptions,
 } from "./auth";
 export { parseBasicCredentials, type BasicCredentials } from "./basic-auth";
-export {
-  createIdentity,
-  type KeyMetadata,
-  type Registration,
-  type Reverification,
-} from "./identity";
+export { createIdentity, type Reverification } from "./identity";

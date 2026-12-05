@@ -10,8 +10,8 @@ import {
   signInOwner,
   startDavloom,
   startWorkersServer,
-  stringField,
 } from "./davloom";
+import { stringField } from "../shared/json";
 import { startBunServer, type Server } from "./servers";
 
 // Moving an instance with its export (PRD §7 Data Migration): from Workers with D1 to Bun with

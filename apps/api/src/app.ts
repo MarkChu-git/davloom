@@ -31,7 +31,7 @@ import {
   type Records,
   type Identity,
   type StorageOpener,
-  type InstanceConfig,
+  InstanceConfig,
   type CredentialCipher,
   checkBackends,
   davPathOf,
@@ -50,6 +50,8 @@ import {
   type AuditEntry,
   type AuditLog,
   type RefusedCredential,
+  redactedError,
+  redactedStack,
 } from "@davloom/core";
 import {
   decodeBody,
@@ -62,11 +64,6 @@ import {
   type RouteContract,
   type RouteName,
 } from "@davloom/schema";
-import {
-  InstanceConfig as InstanceConfigService,
-  redactedError,
-  redactedStack,
-} from "@davloom/core";
 import { buildInfo } from "./build-info";
 import { crossSiteRefusal } from "./same-origin";
 import { authorizeScoped, rootAnswer, verificationLevel, type ActionEffect } from "@davloom/laws";
@@ -496,9 +493,14 @@ export const createApp = ({
     }
     return await handler(request);
   };
-  const invalidate = () => {
-    namespace = undefined;
-  };
+  /** Drops the namespace cache, as a change to a Mount or backend needs, and records the event. */
+  const changeNamespace = (request: Request, entry: AuditEntry) =>
+    Effect.andThen(
+      Effect.sync(() => {
+        namespace = undefined;
+      }),
+      audit(request, entry),
+    );
 
   /**
    * Refuses an action that needs step-up verification when the session has not proved presence
@@ -642,10 +644,10 @@ export const createApp = ({
               setupToken: body.setupToken ?? "",
             }).pipe(
               Effect.tap(() =>
-                Effect.andThen(
-                  Effect.sync(invalidate),
-                  audit(request, { action: "registration", target: body.username?.trim() }),
-                ),
+                changeNamespace(request, {
+                  action: "registration",
+                  target: body.username?.trim(),
+                }),
               ),
               // Once the owner exists, a refused registration is anyone's request and costs no write:
               // the audit trail is not a way to spend the instance's daily write quota.
@@ -668,9 +670,7 @@ export const createApp = ({
               file: body.file,
               setupToken: body.setupToken ?? "",
             }).pipe(
-              Effect.tap(() =>
-                Effect.andThen(Effect.sync(invalidate), audit(request, { action: "import" })),
-              ),
+              Effect.tap(() => changeNamespace(request, { action: "import" })),
               Effect.tapError((error) =>
                 error._tag === "SetupTokenInvalid" || error._tag === "ArchiveInvalid"
                   ? audit(request, { action: "import", outcome: "failure" })
@@ -810,11 +810,7 @@ export const createApp = ({
                 backendId: body.backendId ?? "",
                 root: body.root ?? "",
               }),
-              () =>
-                Effect.andThen(
-                  Effect.sync(invalidate),
-                  audit(request, { action: "mount.create", target: body.name }),
-                ),
+              () => changeNamespace(request, { action: "mount.create", target: body.name }),
             ),
           ),
         ),
@@ -831,13 +827,10 @@ export const createApp = ({
                   ? renameMount(params.id, body.name ?? "")
                   : retargetMount(params.id, { backendId: body.backendId, root: body.root ?? "" }),
                 () =>
-                  Effect.andThen(
-                    Effect.sync(invalidate),
-                    audit(req, {
-                      action: "mount.edit",
-                      target: body.backendId === undefined ? body.name : params.id,
-                    }),
-                  ),
+                  changeNamespace(req, {
+                    action: "mount.edit",
+                    target: body.backendId === undefined ? body.name : params.id,
+                  }),
               ),
             ),
           )({ request }),
@@ -846,10 +839,7 @@ export const createApp = ({
       .delete("/api/mounts/:id", ({ params, request }) =>
         authed("DELETE /api/mounts/:id", (_, req) =>
           Effect.tap(removeMount(params.id), () =>
-            Effect.andThen(
-              Effect.sync(invalidate),
-              audit(req, { action: "mount.remove", target: params.id }),
-            ),
+            changeNamespace(req, { action: "mount.remove", target: params.id }),
           ),
         )({ request }),
       )
@@ -876,11 +866,7 @@ export const createApp = ({
                   config: body.config,
                   secretKey: body.secretKey ?? "",
                 }),
-                () =>
-                  Effect.andThen(
-                    Effect.sync(invalidate),
-                    audit(req, { action: "backend.edit", target: body.name?.trim() }),
-                  ),
+                () => changeNamespace(req, { action: "backend.edit", target: body.name?.trim() }),
               ),
             ),
           )({ request }),
@@ -889,10 +875,7 @@ export const createApp = ({
       .delete("/api/backends/:id", ({ params, request }) =>
         authed("DELETE /api/backends/:id", (_, req) =>
           Effect.tap(removeBackend(params.id), () =>
-            Effect.andThen(
-              Effect.sync(invalidate),
-              audit(req, { action: "backend.remove", target: params.id }),
-            ),
+            changeNamespace(req, { action: "backend.remove", target: params.id }),
           ),
         )({ request }),
       )
@@ -914,7 +897,7 @@ export const createApp = ({
       .get(
         "/api/instance",
         authed("GET /api/instance", (_, request) =>
-          Effect.map(InstanceConfigService, (config) => ({
+          Effect.map(InstanceConfig, (config) => ({
             ...buildInfo(),
             ...(built?.instance.about?.(request) ?? {
               runtime: "Unknown",

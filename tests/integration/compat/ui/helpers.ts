@@ -1,8 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-// What the Dashboard's page specs share: how to find what a page shows, the clock and the
-// clipboard a state needs, an answer of the API changed on its way, and the check that a page does
-// not scroll sideways.
+// What the Dashboard's page specs share: how to find what a page shows, the clipboard a state needs,
+// an answer of the API changed on its way, and the check that a page does not scroll sideways.
 
 /** The Files address of a folder, and of a file's details in it. */
 export const filesAt = (folder: string, file?: string): string => {
@@ -82,15 +81,6 @@ export const blockClipboard = (page: Page) =>
     navigator.clipboard.writeText = () =>
       Promise.reject(new DOMException("Copying is blocked here.", "NotAllowedError"));
   });
-
-const CLOCK_START = new Date("2026-11-16T12:00:00Z");
-
-/** Gives the page a clock the test can stop. Installed alone, it keeps running. */
-export const installClock = (page: Page) => page.clock.install({ time: CLOCK_START });
-
-/** Stops the page's timers, so a passing state stays while the scan reads it. */
-export const stopTimers = (page: Page) =>
-  page.clock.pauseAt(new Date(CLOCK_START.getTime() + 60_000));
 
 /** The box of an element that must be on screen. */
 export const boxOf = async (target: Locator) => {

@@ -244,12 +244,12 @@ describe("apiKeys", () => {
   it.each([
     ["a JSON object", '{"access":"read-only"}', { access: "read-only" }],
     ["a JSON array", "[1,2]", [1, 2]],
+    // Text that cannot be read as an object comes back as it is, so the services refuse the key.
     [
       "JSON stringified twice",
       JSON.stringify(JSON.stringify({ access: "read-write" })),
-      { access: "read-write" },
+      JSON.stringify(JSON.stringify({ access: "read-write" })),
     ],
-    // Text that is not JSON comes back as it is, so the services refuse the key.
     ["a JSON string that is not JSON inside", '"read-write"', '"read-write"'],
     ["invalid JSON", "{access:", "{access:"],
     ["no metadata", null, null],

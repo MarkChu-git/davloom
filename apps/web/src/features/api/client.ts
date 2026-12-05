@@ -28,7 +28,6 @@ export class ApiError extends Error {
 
 export const isApiError = (error: unknown): error is ApiError => error instanceof ApiError;
 
-/** Whether an error says the browser has no session, or its session ended. */
 /** A 401 from the API or from WebDAV: either means the session ended. */
 export const isUnauthorized = (error: unknown): boolean =>
   (isApiError(error) || error instanceof DavError) && error.status === 401;
@@ -153,7 +152,6 @@ export const authFetchOnce = async <T>(path: string, body?: unknown): Promise<T>
   return parsed as T;
 };
 
-/** What a refused call means for the person, in a sentence. */
 /**
  * The API's own explanation, in English, where Davloom shows English; another language says what
  * the code means in its own words instead.
@@ -203,6 +201,7 @@ const refusalIn = (t: Translator, error: ApiError): string | undefined => {
   return key === undefined ? undefined : t(key);
 };
 
+/** What a refused call means for the person, in a sentence. */
 export const describeError = (t: Translator, error: unknown): string => {
   if (!isApiError(error)) {
     return t("error.unknown");

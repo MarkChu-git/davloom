@@ -12,7 +12,7 @@ import { VERIFICATION_REQUIRED, withStepUp } from "./stepUp";
 export const webdavAddress = (): string =>
   typeof location === "undefined" ? "/dav/" : `${location.origin}/dav/`;
 
-export const DASHBOARD_HEADERS = { "x-davloom-dashboard": "1" } as const;
+const DASHBOARD_HEADERS = { "x-davloom-dashboard": "1" } as const;
 
 export type EntryKind = "folder" | "file";
 
@@ -52,18 +52,22 @@ export class DavError extends Error {
   }
 }
 
-/** The code of a JSON refusal such as `{"error":{"code":"verification_required"}}`. */
+/** The code in a JSON refusal body such as `{"error":{"code":"verification_required"}}`. */
+const codeOf = (body: unknown): string | undefined => {
+  const error: unknown =
+    typeof body === "object" && body !== null ? Reflect.get(body, "error") : undefined;
+  const code: unknown =
+    typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
+  return typeof code === "string" ? code : undefined;
+};
+
+/** The code of a refused response, when it is JSON that carries one. */
 const refusalCode = async (response: Response): Promise<string | undefined> => {
   if (!(response.headers.get("content-type") ?? "").includes("json")) {
     return undefined;
   }
   try {
-    const body: unknown = await response.json();
-    const error: unknown =
-      typeof body === "object" && body !== null ? Reflect.get(body, "error") : undefined;
-    const code: unknown =
-      typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
-    return typeof code === "string" ? code : undefined;
+    return codeOf(await response.json());
   } catch {
     return undefined;
   }
@@ -292,10 +296,10 @@ export const transferEntry = async (
 };
 
 /** The owner the Dashboard names in its locks, which Finder and other clients show. */
-export const DASHBOARD_LOCK_OWNER = "Davloom Dashboard";
+const DASHBOARD_LOCK_OWNER = "Davloom Dashboard";
 
 /** The longest lock the server grants, in seconds; it shortens a longer request to its own limit. */
-export const LOCK_SECONDS = 3600;
+const LOCK_SECONDS = 3600;
 
 const LOCK_BODY = `<?xml version="1.0" encoding="utf-8"?>
 <D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype><D:owner><D:href>${DASHBOARD_LOCK_OWNER}</D:href></D:owner></D:lockinfo>`;
@@ -350,12 +354,7 @@ export const downloadFile = async (parts: readonly string[]): Promise<void> => {
 /** The error code of a refusal that XMLHttpRequest received, as `refusalCode` reads it. */
 const xhrRefusalCode = (request: XMLHttpRequest): string | undefined => {
   try {
-    const body: unknown = JSON.parse(request.responseText);
-    const error: unknown =
-      typeof body === "object" && body !== null ? Reflect.get(body, "error") : undefined;
-    const code: unknown =
-      typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
-    return typeof code === "string" ? code : undefined;
+    return codeOf(JSON.parse(request.responseText));
   } catch {
     return undefined;
   }

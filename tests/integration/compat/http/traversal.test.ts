@@ -10,7 +10,8 @@ import {
   TABLE,
 } from "../../../../packages/webdav/src/tables/traversal-cases";
 import { COLLECTIONS, FILES } from "../../../../packages/webdav/src/tables/world";
-import { basic, startDavloom, stringField, type Davloom } from "./davloom";
+import { stringField } from "../shared/json";
+import { basic, startDavloom, type Davloom } from "./davloom";
 import { build, folderAt, snapshot, TARGETS, type Folder } from "./tables";
 
 // The path traversal table of packages/webdav/src/tables/traversal.test.ts over HTTP, against each
