@@ -16,3 +16,13 @@ reason = "esbuild 0.18.20 is installed but never loaded. drizzle-kit 0.31.11, th
 id = "GHSA-g3hv-75wg-m249"
 effectiveUntil = 2027-02-23
 reason = "minimatch 10.2.6 comes only from @stryker-mutator/core 10.1.1, the npm latest, which asks for ~10.2.4. Stryker runs in development and in the mutation workflow, never in Davloom, and matches only the file globs in the repository's own Stryker config. Remove the exception once Stryker allows minimatch 11.0.1 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+effectiveUntil = 2027-03-05
+reason = "minimatch 10.2.6 comes only from @stryker-mutator/core 10.1.1, the npm latest, which asks for ~10.2.4, as for GHSA-g3hv-75wg-m249. Stryker runs in development and in the mutation workflow, never in Davloom. Remove the exception once Stryker allows minimatch 11.0.8 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-37g9-w4hg-h9qr"
+effectiveUntil = 2027-03-05
+reason = "ws 8.21.0 is the exact version that Miniflare 5.20261116.0-beta, the version the latest Wrangler pins, asks for, and no newer ws can be installed beside it. ws serves only the local Miniflare, Lighthouse and test processes of development and CI; the deployed Worker and the Bun image never load it. Remove the exception once the Wrangler that Miniflare comes from pins ws 8.23.0 or later."
