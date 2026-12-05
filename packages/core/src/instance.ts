@@ -248,8 +248,8 @@ const isUnique = (error: unknown) => {
   return false;
 };
 
-/** Runs an insert, turning a unique constraint failure into NameTaken. */
-const insert = (run: () => Promise<void>) =>
+/** Runs a write, turning a unique constraint failure into NameTaken and any other into a defect. */
+export const orNameTaken = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error }).pipe(
     Effect.catch((error) => (isUnique(error) ? Effect.fail(new NameTaken()) : Effect.die(error))),
   );
@@ -352,7 +352,7 @@ export const registerOwner = (input: {
     const cipher = yield* CredentialCipher;
     const secret = chosen.secretKey;
     const sealed = secret ? yield* cipher.seal(backendId, secret) : null;
-    yield* insert(() =>
+    yield* orNameTaken(() =>
       records.backends.create({
         id: backendId,
         name: "Default",
@@ -361,7 +361,7 @@ export const registerOwner = (input: {
         ...(sealed === null ? {} : { secretKey: sealed }),
       }),
     );
-    yield* insert(() =>
+    yield* orNameTaken(() =>
       records.mounts.create({
         id: crypto.randomUUID(),
         name: DEFAULT_MOUNT,
@@ -445,35 +445,32 @@ const accessOf = (metadata: unknown): Access =>
     ? "read-write"
     : "read-only";
 
-/** The roots a key's metadata names; null for every Mount, and for metadata that names none. */
-const scopeOf = (metadata: unknown): Scope =>
-  typeof metadata === "object" && metadata !== null && "paths" in metadata
-    ? parseScope(metadata.paths)
-    : null;
-
 /**
- * Whether stored metadata cannot be trusted to say what a key reaches: text that is not JSON, or a
- * `paths` that is not a list of roots. Such a key reaches nothing rather than everything.
+ * The roots a key's metadata limits it to, or null for every Mount. Metadata that cannot be
+ * trusted to say what a key reaches, such as text that is not JSON or a `paths` that is not a list
+ * of roots, is "broken": such a key reaches nothing rather than everything.
  */
-const brokenScope = (metadata: unknown): boolean =>
-  typeof metadata === "string" ||
-  (typeof metadata === "object" &&
-    metadata !== null &&
-    "paths" in metadata &&
-    metadata.paths !== undefined &&
-    parseScope(metadata.paths) === null);
+const keyScope = (metadata: unknown): Scope | "broken" => {
+  if (typeof metadata === "string") return "broken";
+  if (typeof metadata !== "object" || metadata === null || !("paths" in metadata)) return null;
+  const scope = parseScope(metadata.paths);
+  return scope === null && metadata.paths !== undefined ? "broken" : scope;
+};
 
-const keyView = (key: ApiKeyRecord): KeyView => ({
-  id: key.id,
-  name: key.name ?? "",
-  start: key.start,
-  access: accessOf(key.metadata),
-  paths: brokenScope(key.metadata) ? [] : (scopeOf(key.metadata)?.map(formatRoot) ?? null),
-  enabled: key.enabled,
-  expiresAt: key.expiresAt?.toISOString() ?? null,
-  createdAt: key.createdAt.toISOString(),
-  lastUsedAt: key.lastUsedAt?.toISOString() ?? null,
-});
+const keyView = (key: ApiKeyRecord): KeyView => {
+  const scope = keyScope(key.metadata);
+  return {
+    id: key.id,
+    name: key.name ?? "",
+    start: key.start,
+    access: accessOf(key.metadata),
+    paths: scope === "broken" ? [] : (scope?.map(formatRoot) ?? null),
+    enabled: key.enabled,
+    expiresAt: key.expiresAt?.toISOString() ?? null,
+    createdAt: key.createdAt.toISOString(),
+    lastUsedAt: key.lastUsedAt?.toISOString() ?? null,
+  };
+};
 
 export const listKeys = Effect.gen(function* () {
   const records = yield* Records;
@@ -646,7 +643,7 @@ export const createBackend = (input: {
       }
       const cipher = yield* CredentialCipher;
       const sealed = yield* cipher.seal(id, Redacted.make(secret));
-      yield* insert(() =>
+      yield* orNameTaken(() =>
         records.backends.create({
           id,
           name,
@@ -660,12 +657,12 @@ export const createBackend = (input: {
     if (input.kind === "r2") {
       const checked = checkR2Config(input.config);
       if (!checked.ok) return yield* Effect.fail(new InvalidInput({ field: checked.field }));
-      yield* insert(() =>
+      yield* orNameTaken(() =>
         records.backends.create({ id, name, kind: "r2", config: checked.config }),
       );
       return { id };
     }
-    yield* insert(() => records.backends.create({ id, name, kind: input.kind, config: {} }));
+    yield* orNameTaken(() => records.backends.create({ id, name, kind: input.kind, config: {} }));
     return { id };
   });
 
@@ -727,7 +724,7 @@ export const createMount = (input: { name: string; backendId: string; root: stri
       return yield* Effect.fail(new InvalidInput({ field: "name" }));
     const target = yield* checkTarget(input);
     const id = crypto.randomUUID();
-    yield* insert(() => records.mounts.create({ id, name: input.name, ...target }));
+    yield* orNameTaken(() => records.mounts.create({ id, name: input.name, ...target }));
     return { id };
   });
 
@@ -741,11 +738,10 @@ const ensureNoKeyLimitedTo = (id: string) =>
     const mount = (yield* promise(() => records.mounts.list())).find((m) => m.id === id);
     if (!mount) return;
     const keys = yield* promise(() => records.apiKeys.list());
-    const limited = keys.some(
-      (key) =>
-        brokenScope(key.metadata) ||
-        (scopeOf(key.metadata) ?? []).some((root) => root[0] === mount.name),
-    );
+    const limited = keys.some((key) => {
+      const scope = keyScope(key.metadata);
+      return scope === "broken" || (scope ?? []).some((root) => root[0] === mount.name);
+    });
     if (limited) yield* Effect.fail(new MountInUse());
   });
 
@@ -755,12 +751,7 @@ export const renameMount = (id: string, name: string) =>
     if (!isValidName(name) || name.length > 64)
       return yield* Effect.fail(new InvalidInput({ field: "name" }));
     yield* ensureNoKeyLimitedTo(id);
-    const renamed = yield* Effect.tryPromise({
-      try: () => records.mounts.rename(id, name),
-      catch: (e) => e,
-    }).pipe(
-      Effect.catch((error) => (isUnique(error) ? Effect.fail(new NameTaken()) : Effect.die(error))),
-    );
+    const renamed = yield* orNameTaken(() => records.mounts.rename(id, name));
     if (!renamed) return yield* Effect.fail(new NotFound());
     return { id };
   });
@@ -851,7 +842,8 @@ export const verifyApiKey = (key: string, now: number) =>
       (record.expiresAt !== null && record.expiresAt.getTime() <= now)
     )
       return null;
-    if (brokenScope(record.metadata)) return null;
+    const scope = keyScope(record.metadata);
+    if (scope === "broken") return null;
     if (shouldRecordUse(record.lastUsedAt, now)) {
       // The sign-in stands whether or not the record is written.
       yield* promise(() =>
@@ -863,6 +855,6 @@ export const verifyApiKey = (key: string, now: number) =>
     return {
       keyId: record.id,
       access: accessOf(record.metadata),
-      scope: scopeOf(record.metadata),
+      scope,
     } satisfies Credential;
   });

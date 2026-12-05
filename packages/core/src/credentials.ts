@@ -47,7 +47,7 @@ const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 // workerd and 638,400 on Bun 1.4.4, fewer the deeper the stack. So it gets the bytes in slices.
 const SLICE = 0x8000;
 
-const toBase64 = (bytes: Uint8Array): string => {
+export const toBase64 = (bytes: Uint8Array): string => {
   let binary = "";
   for (let start = 0; start < bytes.length; start += SLICE) {
     binary += String.fromCharCode(...bytes.subarray(start, start + SLICE));

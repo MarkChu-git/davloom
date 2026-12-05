@@ -101,11 +101,12 @@ export const workersInstance = (origin: string): Instance => {
     clientIpHeaders: ["cf-connecting-ip"],
     passkeyOrigin: configuredOrigin(env.DAVLOOM_URL),
   });
-  const operationLog = createOperationLog(db, d1Atomic(db));
-  const auditLog = createAuditLog(db, d1Atomic(db));
+  const atomic = d1Atomic(db);
+  const operationLog = createOperationLog(db, atomic);
+  const auditLog = createAuditLog(db, atomic);
   const layer = Layer.mergeAll(
     Layer.succeed(Records, repositories),
-    Layer.succeed(Archive, createArchive(db, d1Atomic(db))),
+    Layer.succeed(Archive, createArchive(db, atomic)),
     Layer.succeed(OperationLog, operationLog),
     Layer.succeed(AuditLog, auditLog),
     Layer.succeed(InstanceSettings, createSettingsStore(db)),
@@ -147,7 +148,6 @@ export const workersInstance = (origin: string): Instance => {
       },
     }),
     credentialCipherLayer(Redacted.make(secret)),
-
     Layer.succeed(InstanceConfig, {
       // R2 is offered only where the deployment has an R2 binding; enabling R2 needs a payment
       // method, so the default deployment has none.

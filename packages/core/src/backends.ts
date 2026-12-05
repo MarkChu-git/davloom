@@ -3,8 +3,8 @@ import { checkR2Config, checkS3Config } from "./backend-config";
 import { CredentialCipher } from "./credentials";
 import {
   InvalidInput,
-  NameTaken,
   NotFound,
+  orNameTaken,
   Records,
   StorageOpener,
   type BackendRecord,
@@ -12,13 +12,6 @@ import {
 import type { BackendCheck, StorageFailure } from "./storage";
 
 // Changing a backend after it was added, and asking each backend whether it answers.
-
-const isUnique = (error: unknown) => {
-  for (let current: unknown = error; current instanceof Error; current = current.cause) {
-    if (/UNIQUE constraint failed/i.test(current.message)) return true;
-  }
-  return false;
-};
 
 const findBackend = (id: string) =>
   Effect.gen(function* () {
@@ -62,11 +55,8 @@ export const updateBackend = (
       if (!checked.ok) return yield* Effect.fail(new InvalidInput({ field: checked.field }));
       config = checked.config;
     }
-    const updated = yield* Effect.tryPromise({
-      try: () => records.backends.update(id, { name, config, secretKey }),
-      catch: (error) => error,
-    }).pipe(
-      Effect.catch((error) => (isUnique(error) ? Effect.fail(new NameTaken()) : Effect.die(error))),
+    const updated = yield* orNameTaken(() =>
+      records.backends.update(id, { name, config, secretKey }),
     );
     if (!updated) return yield* Effect.fail(new NotFound());
     return { id };

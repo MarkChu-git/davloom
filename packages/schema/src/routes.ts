@@ -119,7 +119,7 @@ export const ROUTES = {
 export type RouteName = keyof typeof ROUTES;
 
 /** The contract of a route, by `METHOD pattern`; undefined for one the table does not name. */
-export const routeContract = (method: string, pattern: string): RouteContract | undefined =>
-  Object.hasOwn(ROUTES, `${method.toUpperCase()} ${pattern}`)
-    ? (ROUTES as Record<string, RouteContract>)[`${method.toUpperCase()} ${pattern}`]
-    : undefined;
+export const routeContract = (method: string, pattern: string): RouteContract | undefined => {
+  const name = `${method.toUpperCase()} ${pattern}`;
+  return Object.hasOwn(ROUTES, name) ? (ROUTES as Record<string, RouteContract>)[name] : undefined;
+};

@@ -62,7 +62,7 @@ export const AUDIT_RETENTION_MS = 90 * DAY_MS;
 export const MINUTE_MS = 60_000;
 /** Events on one page of the trail, unless the request asks for fewer. */
 export const AUDIT_PAGE = 50;
-export const AUDIT_PAGE_MAX = 100;
+const AUDIT_PAGE_MAX = 100;
 /** The longest target kept: a name of up to 64 characters fits. */
 const MAX_TARGET = 128;
 
