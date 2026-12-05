@@ -26,13 +26,21 @@ export const Screenshot = ({
   alt,
   width,
   height,
+  first = false,
 }: {
   light: string;
   dark: string;
   alt: string;
   width: number;
   height: number;
+  /** Whether it is the largest thing in the first screen: it is then fetched before all else. */
+  first?: boolean;
 }) => {
+  // A picture below the first screen waits until the visitor scrolls near it, and the one in it
+  // asks for its bytes first, so the pictures do not share the connection with the largest paint.
+  const loading = first
+    ? ({ fetchPriority: "high" } as const)
+    : ({ loading: "lazy", decoding: "async" } as const);
   const mode = useAppearanceMode();
   if (mode !== "system") {
     return (
@@ -42,13 +50,21 @@ export const Screenshot = ({
         alt={alt}
         width={width}
         height={height}
+        {...loading}
       />
     );
   }
   return (
     <picture>
       <source media="(prefers-color-scheme: dark)" srcSet={dark} />
-      <img {...stylex.props(styles.frame)} src={light} alt={alt} width={width} height={height} />
+      <img
+        {...stylex.props(styles.frame)}
+        src={light}
+        alt={alt}
+        width={width}
+        height={height}
+        {...loading}
+      />
     </picture>
   );
 };
