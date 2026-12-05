@@ -243,6 +243,17 @@ const readJournal = (
 
 // --- Keys --------------------------------------------------------------------------------------
 
+/** The next chunk with bytes in it, or null at the end. */
+const nextChunk = async (reader: {
+  read(): Promise<{ done: boolean; value?: Uint8Array | undefined }>;
+}) => {
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done || chunk.value === undefined) return null;
+    if (chunk.value.length > 0) return chunk.value;
+  }
+};
+
 /** The key of the file at `path`. */
 export const fileKey = (prefix: string, path: Path): string => `${prefix}${path.join("/")}`;
 
@@ -644,9 +655,11 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
   const objectsOf = async (
     path: Path,
     found: Probe,
-  ): Promise<readonly { readonly key: string; readonly etag: string }[]> => {
+  ): Promise<readonly { readonly key: string; readonly etag: string; readonly size: number }[]> => {
     if (found.node === "file") {
-      return [{ key: fileKey(prefix, path), etag: found.file?.etag ?? "" }];
+      return [
+        { key: fileKey(prefix, path), etag: found.file?.etag ?? "", size: found.file?.size ?? 0 },
+      ];
     }
     if (found.node !== "collection") return [];
     if (found.file) throw new Stop("hidden-objects");
@@ -658,6 +671,31 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
   /** The keys of the entry at `path` and everything under it; fails when any is hidden. */
   const keysOf = async (path: Path, found: Probe): Promise<string[]> =>
     (await objectsOf(path, found)).map((object) => object.key);
+
+  /** Whether the objects at two keys hold the same bytes. */
+  const sameBytes = async (first: string, second: string): Promise<boolean> => {
+    const [x, y] = [must(await driver.get(first)), must(await driver.get(second))];
+    const readers = [x?.body.getReader(), y?.body.getReader()];
+    try {
+      const [rx, ry] = readers;
+      if (!x || !y || !rx || !ry || x.info.size !== y.info.size) return false;
+      let bx = await nextChunk(rx);
+      let by = await nextChunk(ry);
+      while (bx !== null && by !== null) {
+        const length = Math.min(bx.length, by.length);
+        for (let index = 0; index < length; index += 1) if (bx[index] !== by[index]) return false;
+        bx = bx.length === length ? await nextChunk(rx) : bx.subarray(length);
+        by = by.length === length ? await nextChunk(ry) : by.subarray(length);
+      }
+      return bx === null && by === null;
+    } finally {
+      await Promise.all(
+        readers.map(async (reader) => {
+          await reader?.cancel().catch(() => undefined);
+        }),
+      );
+    }
+  };
 
   const removeKeys = async (keys: readonly string[]) => {
     for (let index = 0; index < keys.length; index += DELETE_BATCH) {
@@ -723,28 +761,34 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
         const pending = sourceObjects.filter(
           (object) => journal.copied.get(object.key.slice(sourceMarker.length)) !== object.etag,
         );
-        const held = new Map(
-          (await listAll(targetMarker)).map((object) => [object.key, object.etag]),
-        );
-        // An object the destination holds is already there when it has the source's own etag, or
-        // when an earlier resume was about to copy it from this very source object (a store may
-        // give a copy another etag): that one stopped after the copy. Any other is the client's.
-        const isOurs = (object: { key: string; etag: string }, there: string) =>
-          there === object.etag ||
-          journal.attempted.get(object.key.slice(sourceMarker.length)) === object.etag;
-        if (
-          pending.some((object) => {
-            const there = held.get(targetOf(object.key));
-            return there !== undefined && !isOurs(object, there);
-          })
-        ) {
-          return fail("exists");
+        const held = new Map((await listAll(targetMarker)).map((object) => [object.key, object]));
+        // An object the destination holds is already there when it has the source's own etag. An
+        // earlier resume may also have copied it, and a store may give a copy another etag; but an
+        // attempt only says "maybe": the destination may since have been written by a client, so
+        // only identical bytes make it ours. Any other object there is the client's, and the
+        // source object is kept.
+        for (const object of pending) {
+          const there = held.get(targetOf(object.key));
+          if (there === undefined || there.etag === object.etag) continue;
+          const tried = journal.attempted.get(object.key.slice(sourceMarker.length));
+          if (
+            tried !== object.etag ||
+            there.size !== object.size ||
+            !(await sameBytes(object.key, there.key))
+          ) {
+            return fail("exists");
+          }
         }
         const missing = pending.filter((object) => !held.has(targetOf(object.key)));
-        const attempted = new Map(journal.attempted);
+        // What a resume attempted stays only while its object is at the destination: one it did
+        // not get to copy, or took away again, is not there to be taken for the client's.
+        const before = new Map(
+          [...journal.attempted].filter(([name]) => held.has(`${targetMarker}${name}`)),
+        );
+        const attempted = new Map(before);
         for (const object of missing)
           attempted.set(object.key.slice(sourceMarker.length), object.etag);
-        if (missing.length > 0) {
+        if (missing.length > 0 || before.size !== journal.attempted.size) {
           // Before the first copy, so a stop between a copy and the record of it is recoverable.
           must(
             await properties.patch(
@@ -769,6 +813,9 @@ export const createObjectStoreStorage = (options: ObjectStoreOptions): StorageBa
           if (!(error instanceof Stop) || error.failure !== "name-refused") throw error;
           // The keys it held got the same source's objects again; the source is whole.
           await removeKeys(added);
+          must(
+            await properties.patch(record, [journalOf(to, [...journal.copied], [...before])], []),
+          );
           return fail(copyRefusal(false));
         }
         if (pending.length > 0) {

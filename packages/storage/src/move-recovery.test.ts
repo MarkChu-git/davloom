@@ -459,6 +459,44 @@ describe("a resume after the destination changed", () => {
     expect(await snapshot(storage)).toEqual(before);
   });
 
+  it.each([
+    ["of the same size", "lat3"],
+    ["of another size", "something else"],
+  ])(
+    "refuses, and keeps the source file, when a client wrote a file %s where a resume stopped before copying",
+    async (_, written) => {
+      const { driver, storage } = await stopped();
+      driver.copiesGetNewEtag(true);
+      await storage.write(["src", "late"], text("late"), {});
+      // The resume records that it is about to copy `late`, and stops before it does.
+      driver.failWhen((call, key) =>
+        call === "copy" && key === "dav/src/late" ? "unavailable" : null,
+      );
+      expect(await retry(storage)).toEqual(failed("unavailable"));
+      driver.failWhen(null);
+      await storage.write(["dst", "late"], text(written), {});
+      expect(await retry(storage)).toEqual(failed("exists"));
+      expect(await readText(storage, ["src", "late"])).toBe("late");
+      expect(await readText(storage, ["dst", "late"])).toBe(written);
+    },
+  );
+
+  it("forgets what a resume attempted when the store refuses a name and it takes its copies back", async () => {
+    const { driver, properties, storage } = await stopped();
+    await storage.write(["src", "late"], text("late"), {});
+    driver.refuseKeys((key) => key === "dav/dst/late");
+    expect(await retry(storage)).toEqual(failed("name-refused"));
+    driver.refuseKeys(null);
+    const recorded = await properties.store.get([["..", "davloom-moves", "src"]]);
+    const xml = recorded.ok ? (recorded.value["../davloom-moves/src"]?.[0]?.xml ?? "") : "";
+    expect(xml).toContain('"attempted":[]');
+    // A client's file written there now is not taken for the resume's.
+    driver.copiesGetNewEtag(true);
+    await storage.write(["dst", "late"], text("lat3"), {});
+    expect(await retry(storage)).toEqual(failed("exists"));
+    expect(await readText(storage, ["src", "late"])).toBe("late");
+  });
+
   it("refuses a file at the destination that no resume was about to copy, whatever its etag", async () => {
     const { driver, storage } = await stopped();
     driver.copiesGetNewEtag(true);
