@@ -22,11 +22,17 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import credentialsDark from "../assets/dashboard/credentials-dark.webp";
+import credentialsDarkSmall from "../assets/dashboard/credentials-dark-1280.webp";
 import credentialsLight from "../assets/dashboard/credentials-light.webp";
+import credentialsLightSmall from "../assets/dashboard/credentials-light-1280.webp";
 import filesDark from "../assets/dashboard/files-dark.webp";
+import filesDarkSmall from "../assets/dashboard/files-dark-1280.webp";
 import filesLight from "../assets/dashboard/files-light.webp";
+import filesLightSmall from "../assets/dashboard/files-light-1280.webp";
 import storageDark from "../assets/dashboard/storage-dark.webp";
+import storageDarkSmall from "../assets/dashboard/storage-dark-1280.webp";
 import storageLight from "../assets/dashboard/storage-light.webp";
+import storageLightSmall from "../assets/dashboard/storage-light-1280.webp";
 import { ShinyText } from "../effects/ShinyText";
 import { SpotlightCard } from "../effects/SpotlightCard";
 import { useT } from "../i18n/context";
@@ -78,6 +84,12 @@ const styles = stylex.create({
   // of the first start where the license text above does, and the last ends at the page's edge.
   footerLinks: { marginInline: `calc(${spacingVars["--spacing-3"]} * -1)` },
   stats: { paddingBlock: spacingVars["--spacing-6"] },
+  // On a phone the words fill the first screen, and the Dashboard starts at its edge, a strip of it
+  // showing: the page's first paint is the headline, and the picture is loaded behind it.
+  copy: {
+    justifyContent: "center",
+    minHeight: { default: null, "@media (max-width: 47.99rem)": "calc(100svh - 11rem)" },
+  },
   // Type that scales with the window, between what a 320px phone reads well and what a wide screen
   // can carry: a fixed size is right for one width and cramped or lost at the others. Each bound
   // is in rem, so a reader's own font size still counts.
@@ -144,7 +156,7 @@ const Hero = () => {
   const { locale } = t;
   return (
     <Container gap={8} paddingBlock={10} align="center">
-      <VStack gap={5} align="center" maxWidth="48rem">
+      <VStack gap={5} align="center" maxWidth="48rem" xstyle={styles.copy}>
         <Button
           label={t("landing.badge")}
           variant="secondary"
@@ -189,9 +201,13 @@ const Hero = () => {
         <Screenshot
           light={filesLight}
           dark={filesDark}
+          lightSmall={filesLightSmall}
+          darkSmall={filesDarkSmall}
+          sizes="(min-width: 67rem) 1024px, calc(100vw - 3rem)"
           alt={t("landing.filesAlt")}
           width={1280}
           height={720}
+          first
         />
       </VStack>
     </Container>
@@ -326,6 +342,9 @@ const Dashboard = () => {
         <Screenshot
           light={credentialsLight}
           dark={credentialsDark}
+          lightSmall={credentialsLightSmall}
+          darkSmall={credentialsDarkSmall}
+          sizes="(min-width: 48rem) 50vw, calc(100vw - 3rem)"
           alt={t("landing.dashboard.credentialsAlt")}
           width={1280}
           height={720}
@@ -333,6 +352,9 @@ const Dashboard = () => {
         <Screenshot
           light={storageLight}
           dark={storageDark}
+          lightSmall={storageLightSmall}
+          darkSmall={storageDarkSmall}
+          sizes="(min-width: 48rem) 50vw, calc(100vw - 3rem)"
           alt={t("landing.dashboard.storageAlt")}
           width={1280}
           height={720}

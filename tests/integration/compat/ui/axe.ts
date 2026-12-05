@@ -50,6 +50,16 @@ const isKnown = (rule: string, html: string): boolean =>
  * the rule, its impact and where it failed.
  */
 export const axeViolations = async (page: Page): Promise<string[]> => {
+  // A panel that is still fading or sliding in has a color and a size that are not its own yet,
+  // and WebKit is the slowest to finish; a visitor reads the page once it has settled.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+        .map((animation) => animation.finished.catch(() => null)),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page }).withTags([...AXE_TAGS]).analyze();
   return violations.flatMap((violation) =>
     violation.nodes

@@ -39,12 +39,16 @@ const loadSearchPalette = () => import("./SearchPalette");
 const SearchPalette = lazyOptional(() => loadSearchPalette().then((m) => m.SearchPalette));
 
 /** Opens the search on ⌘K or Ctrl+K, and on "/" outside a field, as the documentation sites do. */
-const useSearchShortcut = (open: () => void) => {
+const useSearchShortcut = (open: () => void, isOpen: boolean) => {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : undefined;
+      // The search's own field stays focused while the dialog fades out (a second in WebKit), but
+      // by then the visitor is no longer typing in it.
+      const leaving = !isOpen && target?.closest('[class*="astryx-command-palette"]') != null;
       const typing =
         target !== undefined &&
+        !leaving &&
         (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
       if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
@@ -62,7 +66,7 @@ const useSearchShortcut = (open: () => void) => {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [open, isOpen]);
 };
 
 /**
@@ -91,7 +95,7 @@ export const SiteShell = ({
   // The menu stays open for the page it was opened on, so a link inside it closes it by moving on.
   const [menuPath, setMenuPath] = useState<string | undefined>(undefined);
   const path = useRouterState({ select: (state) => state.location.pathname });
-  useSearchShortcut(openSearch);
+  useSearchShortcut(openSearch, isSearching);
   // Marks the page once its frame has handlers, so a test (or a script) that acts on the
   // prerendered HTML waits for this instead of clicking a button that does nothing yet.
   useEffect(() => {

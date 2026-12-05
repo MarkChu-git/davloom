@@ -51,3 +51,20 @@ describe("the hero backdrop", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe("the pictures of the Dashboard", () => {
+  it("fetches the one in the first screen first, and the others when they are near", () => {
+    vi.stubGlobal("requestIdleCallback", () => 0);
+    vi.stubGlobal("cancelIdleCallback", vi.fn());
+    const { container } = render(<Landing />);
+    const pictures = [...container.querySelectorAll("picture img")];
+    expect(pictures.length).toBeGreaterThanOrEqual(3);
+    expect(pictures[0]?.getAttribute("fetchpriority")).toBe("high");
+    expect(pictures[0]?.getAttribute("decoding")).toBe("sync");
+    expect(pictures[0]?.getAttribute("loading")).toBeNull();
+    for (const image of pictures.slice(1)) {
+      expect(image.getAttribute("loading")).toBe("lazy");
+      expect(image.getAttribute("fetchpriority")).toBeNull();
+    }
+  });
+});
