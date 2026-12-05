@@ -14,6 +14,7 @@ import ./src/mounts.bend as W
 import ./src/framing.bend as H
 import ./src/verification.bend as U
 import ./src/forwarding.bend as X
+import ./src/requests.bend as Q
 
 # The laws of Davloom's decision logic (PRD §4, Proven Domain Logic). Each law compares a shipped
 # module with a specification written here, independently of the module, from the RFC text or the
@@ -1638,3 +1639,153 @@ law forwarding_never_takes_invalid:
 law forwarding_ends:
   for h: X.Hop
   {passes(X.step(h, False{})) == False{} : Bool}
+
+# --- Request headers (RFC 4918 §9.8, §9.9, §10.2, §10.6, §10.7, RFC 9110 §13.1.5) ----------------
+
+def depth_allowed(d: Q.Depth, move: Bool) -> Bool:
+  match d:
+    case Q.DAbsent{}:
+      True{}
+    case Q.DZero{}:
+      Bool.not(move)
+    case Q.DOne{}:
+      False{}
+    case Q.DInfinity{}:
+      True{}
+    case Q.DMalformed{}:
+      False{}
+
+def depth_zero(d: Q.Depth) -> Bool:
+  match d:
+    case Q.DAbsent{}:
+      False{}
+    case Q.DZero{}:
+      True{}
+    case Q.DOne{}:
+      False{}
+    case Q.DInfinity{}:
+      False{}
+    case Q.DMalformed{}:
+      False{}
+
+def is_shallow(g: Q.Gate) -> Bool:
+  match g:
+    case Q.GRefused{}:
+      False{}
+    case Q.GDeep{}:
+      False{}
+    case Q.GShallow{}:
+      True{}
+
+# COPY accepts Depth 0 and infinity and MOVE only infinity (a missing header means infinity); a
+# header that says anything else, or an Overwrite that is neither T nor F, is a 400. A COPY with
+# Depth 0 copies the resource without its members.
+law transfer_gate_exact:
+  for overwrite_ok: Bool
+  for depth: Q.Depth
+  for move: Bool
+  {Q.transfer_gate(overwrite_ok, depth, move) == Bool.pick(Q.Gate, Bool.and(overwrite_ok, depth_allowed(depth, move)), Bool.pick(Q.Gate, depth_zero(depth), Q.GShallow{}, Q.GDeep{}), Q.GRefused{}) : Q.Gate}
+
+# A MOVE never moves only the resource: it takes its members along, or is refused.
+law move_never_shallow:
+  for overwrite_ok: Bool
+  for depth: Q.Depth
+  {is_shallow(Q.transfer_gate(overwrite_ok, depth, True{})) == False{} : Bool}
+
+# A refused Overwrite header stays refused whatever Depth says.
+law bad_overwrite_refused:
+  for depth: Q.Depth
+  for move: Bool
+  {Q.transfer_gate(False{}, depth, move) == Q.GRefused{} : Q.Gate}
+
+def spec_transfer_status(f: S.Failure) -> Nat:
+  match f:
+    case S.FExists{}:
+      412n
+    case S.FRoot{}:
+      403n
+    case S.FIntoItself{}:
+      403n
+    case S.FNotFound{}:
+      404n
+    case S.FNoParent{}:
+      409n
+    case S.FIsCollection{}:
+      405n
+    case S.FNotCollection{}:
+      409n
+    case S.FInsufficientStorage{}:
+      507n
+    case S.FTooLarge{}:
+      413n
+    case S.FSizeMismatch{}:
+      400n
+    case S.FUnavailable{}:
+      503n
+    case S.FNameRefused{}:
+      403n
+    case S.FNameRefusedReplaced{}:
+      403n
+    case S.FHiddenObjects{}:
+      409n
+    case S.FCrossBackend{}:
+      502n
+    case S.FTooMany{}:
+      403n
+
+# COPY and MOVE refuse an existing destination, which Overwrite: F does not allow, with 412, and
+# the root or a copy into itself with 403; every other failure answers as it does for any method.
+law transfer_status_exact:
+  for f: S.Failure
+  {S.transfer_status(f) == spec_transfer_status(f) : Nat}
+
+# Only a strong, single entity tag that equals the representation's validates If-Range, and an
+# HTTP date only when it equals Last-Modified exactly (RFC 9110 §13.1.5).
+law range_valid_exact:
+  for tagged: Bool
+  for wildcard: Bool
+  for single: Bool
+  for weak: Bool
+  for tag_equal: Bool
+  for date_equal: Bool
+  {Q.range_valid(tagged, wildcard, single, weak, tag_equal, date_equal) == Bool.pick(Bool, tagged, Bool.and(Bool.and(single, tag_equal), Bool.not(Bool.or(weak, wildcard))), date_equal) : Bool}
+
+# A weak tag never validates If-Range.
+law range_weak_never_valid:
+  for wildcard: Bool
+  for single: Bool
+  for tag_equal: Bool
+  for date_equal: Bool
+  {Q.range_valid(True{}, wildcard, single, True{}, tag_equal, date_equal) == False{} : Bool}
+
+# `*` never validates If-Range.
+law range_wildcard_never_valid:
+  for single: Bool
+  for weak: Bool
+  for tag_equal: Bool
+  for date_equal: Bool
+  {Q.range_valid(True{}, True{}, single, weak, tag_equal, date_equal) == False{} : Bool}
+
+# A list of several tags never validates If-Range.
+law range_list_never_valid:
+  for wildcard: Bool
+  for weak: Bool
+  for tag_equal: Bool
+  for date_equal: Bool
+  {Q.range_valid(True{}, wildcard, False{}, weak, tag_equal, date_equal) == False{} : Bool}
+
+# A request with no Timeout gets the longest timeout the server grants.
+law timeout_absent_is_max:
+  for +max: Nat
+  {Q.timeout(Q.RAbsent{}, max) == max : Nat}
+
+# So does a request for an infinite one.
+law timeout_infinite_is_max:
+  for +max: Nat
+  {Q.timeout(Q.RInfinite{}, max) == max : Nat}
+
+# `Second-n` gets the larger of one second and the smaller of n and the longest timeout.
+law timeout_seconds_exact:
+  for +n: Nat
+  for +max: Nat
+  {Q.timeout(Q.RSeconds{n}, max) == Nat.max(1n, Nat.min(n, max)) : Nat}

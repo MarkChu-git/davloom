@@ -85,6 +85,7 @@ const FINITE: Record<string, string[]> = {
   "K.IfState": ["K.NoHeader{}", "K.Malformed{}", "K.NoneTrue{}", "K.SomeTrue{}"],
   "I.Count": ["I.CNone{}", "I.COne{}", "I.CMany{}"],
   "X.Hop": ["X.HTrusted{}", "X.HUntrusted{}", "X.HInvalid{}"],
+  "Q.Depth": ["Q.DAbsent{}", "Q.DZero{}", "Q.DOne{}", "Q.DInfinity{}", "Q.DMalformed{}"],
   "U.Effect": [
     "U.EffRead{}",
     "U.EffChange{}",

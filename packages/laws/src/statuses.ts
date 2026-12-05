@@ -59,3 +59,10 @@ export const FAILURE_NAMES: readonly FailureName[] = [
 
 /** The HTTP status that answers a failure (laws failure_status_exact and failure_class_exact). */
 export const failureStatus = (failure: FailureName): number => bend.status(FAILURES[failure]);
+
+/**
+ * The HTTP status that answers a failure of COPY or MOVE (law transfer_status_exact): 412 for an
+ * existing destination, 403 for the root and a copy into itself, otherwise `failureStatus`.
+ */
+export const transferFailureStatus = (failure: FailureName): number =>
+  bend.transfer_status(FAILURES[failure]);

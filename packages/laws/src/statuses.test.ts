@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FAILURE_NAMES, failureStatus, type FailureName } from "./statuses";
+import { FAILURE_NAMES, failureStatus, transferFailureStatus, type FailureName } from "./statuses";
 
 // RFC 9110 §15 and RFC 4918 §9, transcribed independently of the Bend module.
 const EXPECTED: Record<FailureName, number> = {
@@ -41,5 +41,17 @@ describe("failure statuses", () => {
   it("names every failure once", () => {
     expect(new Set(FAILURE_NAMES).size).toBe(16);
     expect([...FAILURE_NAMES].toSorted()).toEqual(Object.keys(EXPECTED).toSorted());
+  });
+});
+
+describe("COPY and MOVE failure statuses (RFC 4918 §9.8.5, §9.9.4)", () => {
+  it.each(FAILURE_NAMES)("%s", (failure) => {
+    const expected =
+      failure === "exists"
+        ? 412
+        : failure === "root" || failure === "into-itself"
+          ? 403
+          : EXPECTED[failure];
+    expect(transferFailureStatus(failure)).toBe(expected);
   });
 });

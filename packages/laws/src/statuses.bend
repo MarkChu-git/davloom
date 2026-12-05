@@ -57,3 +57,40 @@ def status(f: Failure) -> Nat:
       502n
     case FTooMany{}:
       403n
+
+# COPY and MOVE answer a refused overwrite with 412 and the root or a copy into itself with 403
+# (RFC 4918 §9.8.5, §9.9.4); every other failure keeps its status.
+def transfer_status(f: Failure) -> Nat:
+  match f:
+    case FExists{}:
+      412n
+    case FRoot{}:
+      403n
+    case FIntoItself{}:
+      403n
+    case FNotFound{}:
+      status(f)
+    case FNoParent{}:
+      status(f)
+    case FIsCollection{}:
+      status(f)
+    case FNotCollection{}:
+      status(f)
+    case FInsufficientStorage{}:
+      status(f)
+    case FTooLarge{}:
+      status(f)
+    case FSizeMismatch{}:
+      status(f)
+    case FUnavailable{}:
+      status(f)
+    case FNameRefused{}:
+      status(f)
+    case FNameRefusedReplaced{}:
+      status(f)
+    case FHiddenObjects{}:
+      status(f)
+    case FCrossBackend{}:
+      status(f)
+    case FTooMany{}:
+      status(f)

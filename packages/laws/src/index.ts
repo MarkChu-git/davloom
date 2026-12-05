@@ -38,7 +38,16 @@ export {
   type LockScope,
   type UnlockDecision,
 } from "./locks";
-export { FAILURE_NAMES, failureStatus, type FailureName } from "./statuses";
+export { FAILURE_NAMES, failureStatus, transferFailureStatus, type FailureName } from "./statuses";
+export {
+  ifRangeValid,
+  lockTimeout,
+  transferGate,
+  type DepthHeader,
+  type RangeValidator,
+  type TimeoutRequest,
+  type TransferGate,
+} from "./requests";
 export {
   propertySource,
   readsDeadProperties,

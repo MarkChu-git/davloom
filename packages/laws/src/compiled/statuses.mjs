@@ -215,6 +215,43 @@ function $status(_f_0) {
     return (403 );
   }
 }
+
+function $transfer_status(_f_0) {
+  if (_f_0.$ === "FExists") {
+    return (412 );
+  } else if (_f_0.$ === "FRoot") {
+    return (403 );
+  } else if (_f_0.$ === "FIntoItself") {
+    return (403 );
+  } else if (_f_0.$ === "FNotFound") {
+    return $status({$: "FNotFound"});
+  } else if (_f_0.$ === "FNoParent") {
+    return $status({$: "FNoParent"});
+  } else if (_f_0.$ === "FIsCollection") {
+    return $status({$: "FIsCollection"});
+  } else if (_f_0.$ === "FNotCollection") {
+    return $status({$: "FNotCollection"});
+  } else if (_f_0.$ === "FInsufficientStorage") {
+    return $status({$: "FInsufficientStorage"});
+  } else if (_f_0.$ === "FTooLarge") {
+    return $status({$: "FTooLarge"});
+  } else if (_f_0.$ === "FSizeMismatch") {
+    return $status({$: "FSizeMismatch"});
+  } else if (_f_0.$ === "FUnavailable") {
+    return $status({$: "FUnavailable"});
+  } else if (_f_0.$ === "FNameRefused") {
+    return $status({$: "FNameRefused"});
+  } else if (_f_0.$ === "FNameRefusedReplaced") {
+    return $status({$: "FNameRefusedReplaced"});
+  } else if (_f_0.$ === "FHiddenObjects") {
+    return $status({$: "FHiddenObjects"});
+  } else if (_f_0.$ === "FCrossBackend") {
+    return $status({$: "FCrossBackend"});
+  } else {
+    return $status({$: "FTooMany"});
+  }
+}
 export default {
   "status": run_lib((a0) => run_loop($status(a0)), 1),
+  "transfer_status": run_lib((a0) => run_loop($transfer_status(a0)), 1),
 };
