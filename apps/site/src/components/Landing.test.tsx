@@ -8,23 +8,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The rays are decoration: the canvas of the light, which loads once the page has been idle. */
-const rays = (container: HTMLElement) => container.querySelector("canvas");
+/** The light is decoration: its box, which loads once the page has been idle. */
+const light = (container: HTMLElement) => container.querySelector("[data-hero-light]");
 
 describe("the hero backdrop", () => {
-  it("starts the light rays once the browser is idle", async () => {
+  it("starts the hero light once the browser is idle", async () => {
     const callbacks: (() => void)[] = [];
     const cancel = vi.fn();
     vi.stubGlobal("requestIdleCallback", (callback: () => void) => callbacks.push(callback));
     vi.stubGlobal("cancelIdleCallback", cancel);
     const { container, unmount } = render(<Landing />);
-    expect(rays(container)).toBeNull();
+    expect(light(container)).toBeNull();
     expect(callbacks).toHaveLength(1);
     await act(async () => {
       callbacks[0]?.();
     });
     expect(await screen.findByRole("heading", { level: 1 })).toBeDefined();
-    await vi.waitFor(() => expect(rays(container)).not.toBeNull());
+    await vi.waitFor(() => expect(light(container)).not.toBeNull());
     unmount();
     expect(cancel).toHaveBeenCalledTimes(1);
   });
@@ -33,11 +33,11 @@ describe("the hero backdrop", () => {
     vi.useFakeTimers();
     vi.stubGlobal("requestIdleCallback", undefined);
     const { container, unmount } = render(<Landing />);
-    expect(rays(container)).toBeNull();
+    expect(light(container)).toBeNull();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
-    await vi.waitFor(() => expect(rays(container)).not.toBeNull());
+    await vi.waitFor(() => expect(light(container)).not.toBeNull());
     unmount();
     expect(vi.getTimerCount()).toBe(0);
   });

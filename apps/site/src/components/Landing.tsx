@@ -56,7 +56,7 @@ const styles = stylex.create({
     height: "46rem",
     zIndex: -1,
     pointerEvents: "none",
-    // Two masks, both applied: the rays fade out toward the Dashboard, and they dim behind the
+    // Two masks, both applied: the light fades out toward the Dashboard, and they dim behind the
     // headline so the copy keeps its contrast.
     maskImage: `${FADE_OUT}, ${DIM_BEHIND_COPY}`,
     WebkitMaskImage: `${FADE_OUT}, ${DIM_BEHIND_COPY}`,
@@ -392,10 +392,10 @@ const Footer = () => {
   );
 };
 
-// The rays are WebGL, so they load after the page is interactive and never delay its first paint.
+// The light is WebGL, so it loads after the page is interactive and never delays its first paint.
 // Cool white on the dark page, silver on the light one, where white light could not show.
-const LightRays = lazy(() =>
-  import("../effects/LightRays").then((module) => ({ default: module.LightRays })),
+const HeroLight = lazy(() =>
+  import("../effects/HeroLight").then((module) => ({ default: module.HeroLight })),
 );
 
 /** Whether the page has been idle once, so decoration that costs script time can start. */
@@ -419,13 +419,7 @@ const Backdrop = () => {
     <div aria-hidden="true" {...stylex.props(styles.backdrop)}>
       {isIdle ? (
         <Suspense fallback={null}>
-          <LightRays
-            raysColor="#f2f4ff"
-            lightColor="#6b7385"
-            lightMode="auto"
-            rayLength={1.6}
-            intensity={1.5}
-          />
+          <HeroLight color="#f2f4ff" lightColor="#6b7385" reach={1.6} strength={1.5} />
         </Suspense>
       ) : null}
     </div>

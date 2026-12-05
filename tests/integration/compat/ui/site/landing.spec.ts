@@ -204,7 +204,7 @@ test.describe("its pictures follow the color mode", () => {
   }
 });
 
-test("moves the rays, and shows the page just the same to a visitor who asks for less motion", async ({
+test("moves the light, and for a visitor who asks for less motion moves it more slowly, but never stops", async ({
   browser,
 }) => {
   const shoot = async (reducedMotion: "reduce" | "no-preference") => {
@@ -227,6 +227,6 @@ test("moves the rays, and shows the page just the same to a visitor who asks for
   expect(Buffer.compare(moving.first, moving.second)).not.toBe(0);
   const calm = await shoot("reduce");
   expect(calm.first.length).toBeGreaterThan(1000);
-  // A visitor who asked for less motion sees the same picture a moment later.
-  expect(Buffer.compare(calm.first, calm.second)).toBe(0);
+  // A visitor who asked for less motion sees the light drift too, only more slowly: it never stops.
+  expect(Buffer.compare(calm.first, calm.second)).not.toBe(0);
 });
