@@ -17,9 +17,14 @@ import {
   ifState,
   lockGate,
   propertySource,
+  ifRangeValid,
+  lockTimeout,
   readsDeadProperties,
   resolveRange,
+  transferFailureStatus,
+  transferGate,
   type Check,
+  type DepthHeader,
   type IfClause,
   type IfState,
 } from "@davloom/laws";
@@ -30,6 +35,7 @@ import {
   parseOverwrite,
   parseRange,
   toSeconds,
+  type Depth,
   type EntityTag,
 } from "./headers";
 import {
@@ -258,16 +264,19 @@ interface IfResult {
   readonly state: IfState;
 }
 
+/** The first usable value of a Timeout header: `Infinite` or `Second-n`; the lock law decides the rest. */
 const parseTimeout = (header: string | null, max: number): number => {
-  if (header === null) return max;
-  for (const part of header.split(",")) {
+  for (const part of header?.split(",") ?? []) {
     const value = part.trim();
-    if (/^infinite$/i.test(value)) return max;
+    if (/^infinite$/i.test(value)) return lockTimeout("infinite", max);
     const match = /^second-(\d+)$/i.exec(value);
-    if (match) return Math.max(1, Math.min(Number(match[1]), max));
+    if (match) return lockTimeout(Number(match[1]), max);
   }
-  return max;
+  return lockTimeout("absent", max);
 };
+
+const depthOf = (depth: Depth | null | undefined): DepthHeader =>
+  depth === undefined ? "absent" : depth === null ? "malformed" : depth;
 
 const preconditions = (request: Request, entry: Entry | null, read: boolean) => {
   const header = (name: string) => request.headers.get(name);
@@ -479,9 +488,15 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
         ifRange.trim().startsWith('"') || ifRange.trim().startsWith("W/")
           ? parseEntityTags(ifRange)
           : null;
-      const valid = tags
-        ? tags !== "*" && tags.length === 1 && !tags[0]?.weak && tags[0]?.tag === entry.etag
-        : parseHttpDate(ifRange) === toSeconds(entry.modified) * 1000;
+      const listed = Array.isArray(tags) ? tags : [];
+      const valid = ifRangeValid({
+        tagged: tags !== null,
+        wildcard: tags === "*",
+        single: listed.length === 1,
+        weak: listed[0]?.weak === true,
+        tagEqual: listed[0]?.tag === entry.etag,
+        dateEqual: parseHttpDate(ifRange) === toSeconds(entry.modified) * 1000,
+      });
       if (!valid) range = null;
     }
     let status = 200;
@@ -585,9 +600,9 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
     if (!destination || destination.kind === "invalid") return empty(400);
     if (destination.kind === "foreign") return empty(502);
     const overwrite = parseOverwrite(request.headers.get("overwrite"));
-    if (overwrite === null) return empty(400);
     const depth = parseDepth(request.headers.get("depth"));
-    if (depth === null || depth === "1" || (move && depth === "0")) return empty(400);
+    const gate = transferGate(overwrite !== null, depthOf(depth), move);
+    if (gate === "refused") return empty(400);
     const to = destination.path;
     if (
       options.authorize &&
@@ -612,12 +627,14 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
       if (blocked) return blocked;
     }
     const result = move
-      ? await storage.move(path, to, { overwrite })
-      : await storage.copy(path, to, { overwrite, shallow: depth === "0" });
+      ? await storage.move(path, to, { overwrite: overwrite === true })
+      : await storage.copy(path, to, {
+          overwrite: overwrite === true,
+          shallow: gate === "shallow",
+        });
     if (!result.ok) {
-      if (result.failure === "exists") return empty(412);
-      if (result.failure === "root" || result.failure === "into-itself") return empty(403);
-      return failed(result.failure);
+      const status = transferFailureStatus(result.failure);
+      return status === failureStatus(result.failure) ? failed(result.failure) : empty(status);
     }
     if (move) await locks?.removeTree(path);
     return empty(result.value.replaced ? 204 : 201);

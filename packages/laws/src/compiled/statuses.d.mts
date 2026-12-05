@@ -18,5 +18,8 @@ export type BendFailure =
   | Ctor<"FCrossBackend">
   | Ctor<"FTooMany">;
 
-declare const module: { status(failure: BendFailure): number };
+declare const module: {
+  status(failure: BendFailure): number;
+  transfer_status(failure: BendFailure): number;
+};
 export default module;

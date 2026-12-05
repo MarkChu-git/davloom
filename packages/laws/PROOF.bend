@@ -15,6 +15,7 @@ import ./src/mounts.bend as W
 import ./src/framing.bend as H
 import ./src/verification.bend as U
 import ./src/forwarding.bend as X
+import ./src/requests.bend as Q
 
 # Lemmas the hand-written proofs share.
 
@@ -8779,4 +8780,635 @@ def L.forwarding_ends(h):
     case X.HUntrusted{}:
       {==}
     case X.HInvalid{}:
+      {==}
+
+def L.transfer_gate_exact(overwrite_ok, depth, move):
+  match overwrite_ok:
+    case False{}:
+      match depth:
+        case Q.DAbsent{}:
+          match move:
+            case False{}:
+              {==}
+            case True{}:
+              {==}
+        case Q.DZero{}:
+          match move:
+            case False{}:
+              {==}
+            case True{}:
+              {==}
+        case Q.DOne{}:
+          match move:
+            case False{}:
+              {==}
+            case True{}:
+              {==}
+        case Q.DInfinity{}:
+          match move:
+            case False{}:
+              {==}
+            case True{}:
+              {==}
+        case Q.DMalformed{}:
+          match move:
+            case False{}:
+              {==}
+            case True{}:
+              {==}
+    case True{}:
+      match depth:
+        case Q.DAbsent{}:
+          match move:
+            case False{}:
+              {==}
+            case True{}:
+              {==}
+        case Q.DZero{}:
+          match move:
+            case False{}:
+              {==}
+            case True{}:
+              {==}
+        case Q.DOne{}:
+          match move:
+            case False{}:
+              {==}
+            case True{}:
+              {==}
+        case Q.DInfinity{}:
+          match move:
+            case False{}:
+              {==}
+            case True{}:
+              {==}
+        case Q.DMalformed{}:
+          match move:
+            case False{}:
+              {==}
+            case True{}:
+              {==}
+
+def L.move_never_shallow(overwrite_ok, depth):
+  match overwrite_ok:
+    case False{}:
+      match depth:
+        case Q.DAbsent{}:
+          {==}
+        case Q.DZero{}:
+          {==}
+        case Q.DOne{}:
+          {==}
+        case Q.DInfinity{}:
+          {==}
+        case Q.DMalformed{}:
+          {==}
+    case True{}:
+      match depth:
+        case Q.DAbsent{}:
+          {==}
+        case Q.DZero{}:
+          {==}
+        case Q.DOne{}:
+          {==}
+        case Q.DInfinity{}:
+          {==}
+        case Q.DMalformed{}:
+          {==}
+
+def L.bad_overwrite_refused(depth, move):
+  match depth:
+    case Q.DAbsent{}:
+      match move:
+        case False{}:
+          {==}
+        case True{}:
+          {==}
+    case Q.DZero{}:
+      match move:
+        case False{}:
+          {==}
+        case True{}:
+          {==}
+    case Q.DOne{}:
+      match move:
+        case False{}:
+          {==}
+        case True{}:
+          {==}
+    case Q.DInfinity{}:
+      match move:
+        case False{}:
+          {==}
+        case True{}:
+          {==}
+    case Q.DMalformed{}:
+      match move:
+        case False{}:
+          {==}
+        case True{}:
+          {==}
+
+def L.transfer_status_exact(f):
+  match f:
+    case S.FNotFound{}:
+      {==}
+    case S.FNoParent{}:
+      {==}
+    case S.FExists{}:
+      {==}
+    case S.FIsCollection{}:
+      {==}
+    case S.FNotCollection{}:
+      {==}
+    case S.FIntoItself{}:
+      {==}
+    case S.FRoot{}:
+      {==}
+    case S.FInsufficientStorage{}:
+      {==}
+    case S.FTooLarge{}:
+      {==}
+    case S.FSizeMismatch{}:
+      {==}
+    case S.FUnavailable{}:
+      {==}
+    case S.FNameRefused{}:
+      {==}
+    case S.FNameRefusedReplaced{}:
+      {==}
+    case S.FHiddenObjects{}:
+      {==}
+    case S.FCrossBackend{}:
+      {==}
+    case S.FTooMany{}:
+      {==}
+
+def L.range_valid_exact(tagged, wildcard, single, weak, tag_equal, date_equal):
+  match tagged:
+    case False{}:
+      match wildcard:
+        case False{}:
+          match single:
+            case False{}:
+              match weak:
+                case False{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                case True{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+            case True{}:
+              match weak:
+                case False{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                case True{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+        case True{}:
+          match single:
+            case False{}:
+              match weak:
+                case False{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                case True{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+            case True{}:
+              match weak:
+                case False{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                case True{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+    case True{}:
+      match wildcard:
+        case False{}:
+          match single:
+            case False{}:
+              match weak:
+                case False{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                case True{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+            case True{}:
+              match weak:
+                case False{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                case True{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+        case True{}:
+          match single:
+            case False{}:
+              match weak:
+                case False{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                case True{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+            case True{}:
+              match weak:
+                case False{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                case True{}:
+                  match tag_equal:
+                    case False{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+                    case True{}:
+                      match date_equal:
+                        case False{}:
+                          {==}
+                        case True{}:
+                          {==}
+
+def L.range_weak_never_valid(wildcard, single, tag_equal, date_equal):
+  match wildcard:
+    case False{}:
+      match single:
+        case False{}:
+          match tag_equal:
+            case False{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+            case True{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+        case True{}:
+          match tag_equal:
+            case False{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+            case True{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+    case True{}:
+      match single:
+        case False{}:
+          match tag_equal:
+            case False{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+            case True{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+        case True{}:
+          match tag_equal:
+            case False{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+            case True{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+
+def L.range_wildcard_never_valid(single, weak, tag_equal, date_equal):
+  match single:
+    case False{}:
+      match weak:
+        case False{}:
+          match tag_equal:
+            case False{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+            case True{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+        case True{}:
+          match tag_equal:
+            case False{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+            case True{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+    case True{}:
+      match weak:
+        case False{}:
+          match tag_equal:
+            case False{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+            case True{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+        case True{}:
+          match tag_equal:
+            case False{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+            case True{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+
+def L.range_list_never_valid(wildcard, weak, tag_equal, date_equal):
+  match wildcard:
+    case False{}:
+      match weak:
+        case False{}:
+          match tag_equal:
+            case False{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+            case True{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+        case True{}:
+          match tag_equal:
+            case False{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+            case True{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+    case True{}:
+      match weak:
+        case False{}:
+          match tag_equal:
+            case False{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+            case True{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+        case True{}:
+          match tag_equal:
+            case False{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+            case True{}:
+              match date_equal:
+                case False{}:
+                  {==}
+                case True{}:
+                  {==}
+
+def L.timeout_absent_is_max(max):
+  match max:
+    case 0n:
+      {==}
+    case 1n+p:
+      {==}
+
+def L.timeout_infinite_is_max(max):
+  match max:
+    case 0n:
+      {==}
+    case 1n+p:
+      {==}
+
+def L.timeout_seconds_exact(n, max):
+  match n max:
+    case 0n 0n:
+      {==}
+    case 0n 1n+mp:
+      {==}
+    case 1n+np 0n:
+      {==}
+    case 1n+np 1n+mp:
       {==}
