@@ -120,7 +120,8 @@ test.describe("closing it", () => {
 
   test("keeps the page where it was", async ({ page }) => {
     await page.goto("/docs/deployment/docker");
-    await page.mouse.wheel(0, 900);
+    // Mobile WebKit has no mouse wheel; the page scrolls the same way from its own script.
+    await page.evaluate(() => window.scrollTo(0, 900));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
     const before = await page.evaluate(() => window.scrollY);
     await page.keyboard.press("/");

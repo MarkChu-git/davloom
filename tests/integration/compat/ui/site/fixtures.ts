@@ -22,7 +22,10 @@ const afterHydration = (page: Page) => {
     // Firefox drops a navigation that starts while the one before it is still settling; the person
     // would just load the page again.
     const response = await goto(url, options).catch((error: unknown) => {
-      if (!/NS_BINDING_ABORTED|<unknown error>/.test(String(error))) throw error;
+      if (
+        !/NS_BINDING_ABORTED|<unknown error>|interrupted by another navigation/.test(String(error))
+      )
+        throw error;
       return goto(url, options);
     });
     if (options?.waitUntil === undefined) await ready();
@@ -103,7 +106,9 @@ export const test = base.extend<{
           !reason.includes("ERR_ABORTED") &&
           reason !== "NS_BINDING_ABORTED" &&
           reason !== "<unknown error>" &&
-          reason !== "cancelled"
+          reason !== "cancelled" &&
+          // WebKit's word for it.
+          reason !== "Load request cancelled"
         ) {
           found.push(`requestfailed: ${request.url()} ${reason}`);
         }
