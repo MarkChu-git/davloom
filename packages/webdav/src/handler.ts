@@ -47,7 +47,7 @@ import {
   type LockScope,
   type LockStore,
 } from "./locks";
-import { contentTypeFor } from "./mime";
+import { contentTypeFor, runsInBrowser } from "./mime";
 import { hrefOf, parseDavPath, parseDestination } from "./paths";
 import {
   childElements,
@@ -537,14 +537,26 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
     const ifResult = await evaluateIf(request, url, path);
     if ("response" in ifResult) return ifResult.response;
     if (entry.kind === "collection") return empty(405, { allow: methods });
+    // What the browser does with a file is not the stored content's to decide: it may not guess a
+    // type of its own, and a type that can run script on this origin is downloaded, never shown.
+    const contentType = contentTypeFor(nameOf(path), entry.contentType);
+    const hardening: Record<string, string> = {
+      "x-content-type-options": "nosniff",
+      ...(runsInBrowser(contentType) ? { "content-disposition": "attachment" } : {}),
+    };
     const verdict = preconditions(request, entry, true);
-    if (verdict !== "pass") return preconditionResponse(verdict, entry);
+    if (verdict !== "pass") {
+      const answer = preconditionResponse(verdict, entry);
+      for (const [name, value] of Object.entries(hardening)) answer.headers.set(name, value);
+      return answer;
+    }
 
     const headers: Record<string, string> = {
       etag: quoteTag(entry.etag),
       "last-modified": httpDate(entry.modified),
-      "content-type": contentTypeFor(nameOf(path), entry.contentType),
+      "content-type": contentType,
       "accept-ranges": "bytes",
+      ...hardening,
     };
     let range = parseRange(request.headers.get("range"));
     const ifRange = request.headers.get("if-range");
@@ -569,7 +581,11 @@ export const createWebDavHandler = (options: WebDavOptions): WebDavHandler => {
     if (range) {
       const resolved = resolveRange(range, entry.size);
       if (resolved === "unsatisfiable") {
-        return empty(416, { "content-range": `bytes */${entry.size}`, etag: headers.etag ?? "" });
+        return empty(416, {
+          "content-range": `bytes */${entry.size}`,
+          etag: headers.etag ?? "",
+          ...hardening,
+        });
       }
       byteRange = resolved;
       status = 206;
