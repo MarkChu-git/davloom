@@ -79,7 +79,17 @@ export const runSmoke = async (options: SmokeOptions): Promise<SmokeResult> => {
   await check("the Dashboard loads", async () => {
     const response = await send("/", { anonymous: true });
     await expectStatus(response, 200);
-    if (!(await response.text()).includes("<html")) throw new CheckFailed("no HTML page");
+    const type = response.headers.get("content-type") ?? "";
+    // A page served as a download (application/octet-stream) shows a 200 and no page.
+    if (!type.startsWith("text/html")) throw new CheckFailed(`page served as ${type || "no type"}`);
+    const page = await response.text();
+    if (!page.includes("<html")) throw new CheckFailed("no HTML page");
+    const script = /(?:src|href)="(\/assets\/[^"]+\.js)"/.exec(page)?.[1];
+    if (script === undefined) throw new CheckFailed("the page names no script");
+    const scriptType = (await send(script, { anonymous: true })).headers.get("content-type") ?? "";
+    if (!scriptType.includes("javascript")) {
+      throw new CheckFailed(`${script} served as ${scriptType || "no type"}`);
+    }
   });
 
   await check("registration is closed", async () => {
