@@ -2,3 +2,22 @@
 # it never changes and browsers may keep it for a year; every other file is checked on each visit.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Each file's type is named here, so a deploy that uploads assets without their types (as one
+# through the API does) still serves pages as pages and scripts as scripts. A page has no
+# extension in its address (/docs), so every path is a page until a rule below names its
+# extension; the `!` line drops the page type for that kind.
+/*
+  Content-Type: text/html; charset=utf-8
+/*.js
+  ! Content-Type
+  Content-Type: text/javascript; charset=utf-8
+/*.css
+  ! Content-Type
+  Content-Type: text/css; charset=utf-8
+/*.svg
+  ! Content-Type
+  Content-Type: image/svg+xml
+/*.txt
+  ! Content-Type
+  Content-Type: text/plain; charset=utf-8
