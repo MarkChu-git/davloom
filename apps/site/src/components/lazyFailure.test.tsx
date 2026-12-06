@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The chunks of the two lazy parts cannot be fetched, as after a deploy that replaced them.
-vi.mock("../effects/HeroLight", () => {
+vi.mock("../effects/HeroRays", () => {
   throw new Error("Failed to fetch dynamically imported module");
 });
 

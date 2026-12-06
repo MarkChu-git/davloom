@@ -416,8 +416,7 @@ const Footer = () => {
 };
 
 // The light is WebGL, so it loads after the page is interactive and never delays its first paint.
-// Cool white on the dark page, silver on the light one, where white light could not show.
-const HeroLight = lazyOptional(() => import("../effects/HeroLight").then((m) => m.HeroLight));
+const HeroRays = lazyOptional(() => import("../effects/HeroRays").then((m) => m.HeroRays));
 
 /** Whether the page has been idle once, so decoration that costs script time can start. */
 const useIdle = (): boolean => {
@@ -440,7 +439,7 @@ const Backdrop = () => {
     <div aria-hidden="true" {...stylex.props(styles.backdrop)}>
       {isIdle ? (
         <Suspense fallback={null}>
-          <HeroLight color="#f2f4ff" lightColor="#6b7385" reach={1.6} strength={1.5} />
+          <HeroRays />
         </Suspense>
       ) : null}
     </div>

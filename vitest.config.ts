@@ -80,7 +80,14 @@ export default defineConfig({
       provider: "istanbul",
       // Every package, so a package whose files no test loads still appears in the report.
       include: ["apps/*/src/**/*.{ts,tsx}", "packages/*/src/**/*.{ts,tsx}"],
-      exclude: ["**/*.test.{ts,tsx}", "**/*.d.ts", "**/*.gen.ts"],
+      exclude: [
+        "**/*.test.{ts,tsx}",
+        "**/*.d.ts",
+        "**/*.gen.ts",
+        // React Bits' LightRays as published (apps/site/THIRD_PARTY.md): a smoke test runs it, but its
+        // branches are the upstream's, not ours to pin.
+        "apps/site/src/effects/LightRays.tsx",
+      ],
       // "nested" gives each package one total row, the coverage its thresholds are checked against.
       // Vitest hides fully covered files when it detects an AI agent; list every file everywhere.
       // json-summary writes coverage/coverage-summary.json, which scripts/coverage-summary.ts

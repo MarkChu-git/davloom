@@ -1,5 +1,7 @@
 # Model checking the website's implicit state machines (apps/site)
 
+> **Out of date for the hero.** On 2026-12-06 `HeroLight.tsx` was replaced by React Bits' `LightRays` (`apps/site/src/effects/LightRays.tsx`, as published). The HeroLight models and findings below describe the old component, not the code now in the site.
+
 TLA+ models of the state machines that the website's code never names: the redirect of the
 inline language script, the first-paint colour mode, the search palette, the phone menu, the
 WebGL hero light, and the build. Each model says which lines it follows and what it leaves
