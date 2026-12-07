@@ -11,14 +11,14 @@ import { davloomTheme } from "@davloom/ui/themes/davloom";
 const syntax = defineSyntaxTheme({
   name: "davloom-site-code",
   tokens: {
-    keyword: ["#cf222e", "#ff7b72"],
+    keyword: ["#c9202c", "#ff7b72"],
     string: ["#0a3069", "#a5d6ff"],
     comment: ["#59636e", "#8b949e"],
     number: ["#0550ae", "#79c0ff"],
     function: ["#6639ba", "#d2a8ff"],
     type: ["#953800", "#ffa657"],
     variable: ["#24292f", "#e6edf3"],
-    operator: ["#cf222e", "#ff7b72"],
+    operator: ["#c9202c", "#ff7b72"],
     constant: ["#0550ae", "#79c0ff"],
     tag: ["#116329", "#7ee787"],
     attribute: ["#0550ae", "#79c0ff"],

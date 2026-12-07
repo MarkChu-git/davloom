@@ -174,14 +174,14 @@
     --font-family-body: "Geist Variable", "Noto Sans SC Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", Roboto, Helvetica, Arial, sans-serif;
     --font-family-heading: "Geist Variable", "Noto Sans SC Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", Roboto, Helvetica, Arial, sans-serif;
     --font-family-code: "Geist Mono Variable", "SF Mono", Monaco, Consolas, monospace;
-    --color-syntax-keyword: light-dark(#cf222e, #ff7b72);
+    --color-syntax-keyword: light-dark(#c9202c, #ff7b72);
     --color-syntax-string: light-dark(#0a3069, #a5d6ff);
     --color-syntax-comment: light-dark(#59636e, #8b949e);
     --color-syntax-number: light-dark(#0550ae, #79c0ff);
     --color-syntax-function: light-dark(#6639ba, #d2a8ff);
     --color-syntax-type: light-dark(#953800, #ffa657);
     --color-syntax-variable: light-dark(#24292f, #e6edf3);
-    --color-syntax-operator: light-dark(#cf222e, #ff7b72);
+    --color-syntax-operator: light-dark(#c9202c, #ff7b72);
     --color-syntax-constant: light-dark(#0550ae, #79c0ff);
     --color-syntax-tag: light-dark(#116329, #7ee787);
     --color-syntax-attribute: light-dark(#0550ae, #79c0ff);
