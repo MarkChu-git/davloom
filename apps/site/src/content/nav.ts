@@ -240,6 +240,8 @@ interface DocHeading {
   readonly id: string;
   readonly text: string;
   readonly level: number;
+  /** Where the heading's line is in the file, counted from 0. */
+  readonly line: number;
 }
 
 /**
@@ -261,7 +263,7 @@ export const headingsOf = (markdown: string): DocHeading[] => {
   const seen = new Map<string, number>();
   const headings: DocHeading[] = [];
   let fence: string | undefined;
-  for (const line of markdown.split("\n")) {
+  for (const [number, line] of markdown.split("\n").entries()) {
     const opening = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
     if (opening !== undefined) {
       if (fence === undefined) fence = opening;
@@ -279,6 +281,7 @@ export const headingsOf = (markdown: string): DocHeading[] => {
       id: count === 0 ? base : `${base}-${count}`,
       text,
       level: match[1]?.length ?? 1,
+      line: number,
     });
   }
   return headings;

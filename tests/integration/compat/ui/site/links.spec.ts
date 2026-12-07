@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "./fixtures";
 import { DIST, GITHUB, PAGES, withoutZh } from "./site";
@@ -40,7 +40,12 @@ test.describe("a link on a page", () => {
         const path = hash === -1 ? href : href.slice(0, hash);
         const fragment = hash === -1 ? undefined : href.slice(hash + 1);
         const target = path === "" ? entry.path : path === "/" ? "/" : path.replace(/\/$/, "");
-        if (!KNOWN.has(target) && !SHIPPED.includes(target)) {
+        // A docs page ships its Markdown beside it, at its address with `.md` added.
+        const markdownOf =
+          target.endsWith(".md") &&
+          KNOWN.has(target.slice(0, -3)) &&
+          existsSync(resolve(DIST, target.slice(1)));
+        if (!KNOWN.has(target) && !SHIPPED.includes(target) && !markdownOf) {
           broken.push(`${href}: no such page`);
           continue;
         }

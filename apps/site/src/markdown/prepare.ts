@@ -5,6 +5,8 @@
 // still reads well: fences, GitHub's own `> [!NOTE]` alerts, and `:::name` containers, which show
 // there as plain lines.
 
+import { headingsOf } from "../content/nav";
+
 /** The language of the fence that stands where a block was; its body is the block's number. */
 export const SLOT_LANGUAGE = "davloomslot";
 
@@ -210,9 +212,34 @@ const dedent = (lines: readonly string[], indent: number): string =>
     .map((line) => line.slice(Math.min(indent, line.length - line.trimStart().length)))
     .join("\n");
 
+/**
+ * What marks the end of a heading's text and holds its anchor, between two of these: invisible, so
+ * a heading that keeps it by mistake still reads the same.
+ */
+export const ANCHOR_MARK = "\u2063";
+
+/**
+ * Writes the anchor `headingsOf` gives each heading at the end of its line. The renderer numbers the
+ * headings of each of its instances on its own, and a step, a tab or a callout is an instance of
+ * its own, so two of them that need the same anchor, as every Chinese heading does, would share it
+ * and later headings would drift off the numbers the table of contents and the links hold.
+ */
+const anchored = (source: string): string => {
+  const lines = source.split("\n");
+  for (const heading of headingsOf(source)) {
+    const line = lines[heading.line] ?? "";
+    if (line.includes(ANCHOR_MARK)) continue;
+    lines[heading.line] = line.replace(
+      /(?:\s+#+)?\s*$/,
+      ` ${ANCHOR_MARK}${heading.id}${ANCHOR_MARK}`,
+    );
+  }
+  return lines.join("\n");
+};
+
 /** Finds the blocks of a page and swaps each for a slot fence. */
 export const prepare = (source: string): Prepared => {
-  const lines = source.split("\n");
+  const lines = anchored(source).split("\n");
   const out: string[] = [];
   const blocks: Block[] = [];
   // Where the last code block that names a tab is, so that the next one that does joins it.
