@@ -1,6 +1,7 @@
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { createContext, use, useMemo, type ReactNode } from "react";
 import { CODE_LANGUAGES, DocCode } from "../components/DocCode";
+import { Graph } from "../diagram/Graph";
 import { Accordions } from "./Accordions";
 import { CardGrid } from "./CardGrid";
 import { Callout, isCalloutKind } from "./Callout";
@@ -15,17 +16,20 @@ import { ZoomImage } from "./ZoomImage";
 import { parseCards, parseFiles, splitSteps } from "./structure";
 
 /** A fenced block of a page, with what its info string asked for. */
-const CodeView = ({ spec }: { spec: CodeSpec }) => (
-  <DocCode
-    code={spec.code}
-    language={spec.lang === "" ? undefined : spec.lang}
-    title={spec.title}
-    lines={spec.lines}
-    lineNumbers={spec.lineNumbers}
-    diff={spec.diff}
-    wrap={spec.wrap}
-  />
-);
+const CodeView = ({ spec }: { spec: CodeSpec }) =>
+  spec.lang === "dot" || spec.lang === "graphviz" ? (
+    <Graph source={spec.code} label={spec.title} />
+  ) : (
+    <DocCode
+      code={spec.code}
+      language={spec.lang === "" ? undefined : spec.lang}
+      title={spec.title}
+      lines={spec.lines}
+      lineNumbers={spec.lineNumbers}
+      diff={spec.diff}
+      wrap={spec.wrap}
+    />
+  );
 
 /** The directives inside a container's body, by name: `tab`s in `tabs`, `accordion`s in `accordions`. */
 const childrenNamed = (body: string, name: string) => {
