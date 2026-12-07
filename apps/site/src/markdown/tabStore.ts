@@ -11,19 +11,20 @@ const memory = new Map<string, string>();
 
 const read = (group: string): string | null => {
   try {
-    return localStorage.getItem(PREFIX + group);
+    // A browser that reads but cannot write (a full quota, some private windows) has the choice only in `memory`.
+    return localStorage.getItem(PREFIX + group) ?? memory.get(group) ?? null;
   } catch {
-    // Storage is off (a private window, a blocked frame): the choice then lasts as long as the page.
+    // Storage is off (a blocked frame): the choice then lasts as long as the page.
     return memory.get(group) ?? null;
   }
 };
 
 const write = (group: string, value: string): void => {
-  memory.set(group, value);
   try {
     localStorage.setItem(PREFIX + group, value);
+    memory.delete(group);
   } catch {
-    // Kept in `memory` above.
+    memory.set(group, value);
   }
   for (const listener of listeners) listener();
 };
