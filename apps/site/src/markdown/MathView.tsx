@@ -1,5 +1,5 @@
-import temml from "temml";
 import * as stylex from "@stylexjs/stylex";
+import { mathEngine } from "./math";
 
 const styles = stylex.create({
   block: { display: "block", overflowX: "auto", marginBlock: "1rem", textAlign: "center" },
@@ -11,6 +11,10 @@ const styles = stylex.create({
  * text and the reason, in red, instead of failing the page.
  */
 export const MathView = ({ value, display }: { value: string; display: "inline" | "block" }) => {
+  const temml = mathEngine();
+  // Before a route has loaded the engine, the formula shows as it was written.
+  if (temml === undefined)
+    return <code>{display === "block" ? `$$${value}$$` : `$${value}$`}</code>;
   const html = temml.renderToString(value, {
     displayMode: display === "block",
     throwOnError: false,

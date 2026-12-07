@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../i18n/context";
 import { DocMarkdown } from "./DocMarkdown";
+import { loadMath } from "./math";
 import { PageHeadings } from "./pageContext";
 
 afterEach(cleanup);
@@ -292,7 +293,17 @@ describe("a container the site has no component for", () => {
   });
 });
 
+describe("math before a route has loaded the engine", () => {
+  it("shows the formula as it was written", () => {
+    show("Inline $x^2$ here");
+    expect(document.querySelector("math")).toBeNull();
+    expect(screen.getByText("$x^2$").tagName).toBe("CODE");
+  });
+});
+
 describe("math", () => {
+  beforeAll(loadMath);
+
   it("draws a formula between dollar signs as MathML, inline and as a block", () => {
     show("Inline $x^2$ and\n\n$$\n\\frac{a}{b}\n$$");
     expect(document.querySelectorAll("math")).toHaveLength(2);
