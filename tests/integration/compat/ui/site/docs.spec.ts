@@ -140,16 +140,16 @@ test.describe("the outline", () => {
   }) => {
     await page.goto("/docs/deployment/docker");
     const links = outline(page, "en").getByRole("link");
-    await expect(outline(page, "en").locator("a[data-active]")).toHaveCount(1);
+    await expect(outline(page, "en").locator('a[aria-current="true"]')).toHaveCount(1);
     for (const text of ["Behind a reverse proxy", "Settings", "With RustFS"]) {
       await links.filter({ hasText: text }).click();
-      await expect(links.filter({ hasText: text })).toHaveAttribute("data-active", /.+/);
-      await expect(outline(page, "en").locator("a[data-active]")).toHaveCount(1);
+      await expect(links.filter({ hasText: text })).toHaveAttribute("aria-current", "true");
+      await expect(outline(page, "en").locator('a[aria-current="true"]')).toHaveCount(1);
     }
     // The last headings cannot reach the top of the window: the last one is marked at the end.
     await page.keyboard.press("End");
-    await expect(links.filter({ hasText: "Smoke test" })).toHaveAttribute("data-active", /.+/);
-    await expect(outline(page, "en").locator("a[data-active]")).toHaveCount(1);
+    await expect(links.filter({ hasText: "Smoke test" })).toHaveAttribute("aria-current", "true");
+    await expect(outline(page, "en").locator('a[aria-current="true"]')).toHaveCount(1);
   });
 
   test("scrolls to the heading of an address that carries one", async ({ page }) => {
@@ -190,11 +190,15 @@ test.describe("code", () => {
     const blocks = page.locator("pre");
     const count = await blocks.count();
     expect(count).toBeGreaterThanOrEqual(5);
+    // A block has one button, in the bar above its code or beside it, and it says "Copied" a moment
+    // after a click: the nth button is the nth block's, whatever it says.
+    const buttons = page.getByRole("button", { name: /^(Copy code|Copied)$/ });
+    await expect(buttons).toHaveCount(count);
     for (let index = 0; index < count; index += 1) {
       const block = blocks.nth(index);
       const shown = ((await block.locator("code").first().textContent()) ?? "").replace(/\n$/, "");
       await block.scrollIntoViewIfNeeded();
-      await block.getByRole("button", { name: "Copy code" }).click();
+      await buttons.nth(index).click();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       // The block's text node keeps its lines apart with elements, so it is the words that match;
       // the copy itself must hold the lines.

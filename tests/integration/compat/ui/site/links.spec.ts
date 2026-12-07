@@ -120,3 +120,23 @@ test.describe("each language", () => {
     });
   }
 });
+
+// A stylesheet that a component imports becomes a chunk of its own, and the build puts every StyleX
+// rule of the site into that chunk: a page that does not load it loses the styles of its own
+// components. So each page must link a stylesheet that holds those rules.
+test.describe("the styles of a page", () => {
+  for (const entry of PAGES) {
+    test(`${entry.path} links the StyleX rules of the site`, () => {
+      const file = resolve(DIST, entry.path === "/" ? "index.html" : `${entry.path.slice(1)}.html`);
+      const html = readFileSync(file, "utf8");
+      const sheets = [...html.matchAll(/rel="stylesheet"[^>]*href="([^"]+\.css)"/g)].map(
+        (match) => match[1] ?? "",
+      );
+      expect(sheets.length).toBeGreaterThan(0);
+      const css = sheets
+        .map((sheet) => readFileSync(resolve(DIST, sheet.slice(1)), "utf8"))
+        .join("");
+      expect(css).toContain("@layer priority");
+    });
+  }
+});

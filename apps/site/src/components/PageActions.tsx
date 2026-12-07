@@ -2,12 +2,9 @@ import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { HStack } from "@astryxdesign/core/Layout";
 import { Check, Copy, FileText } from "lucide-react";
-import { useEffect, useState } from "react";
 import { assistantUrl, markdownPath, type DocPage } from "../content/nav";
 import { useT } from "../i18n/context";
-
-/** How long "Copied" stays on the button. */
-const COPIED_MS = 2000;
+import { useCopied } from "./useCopied";
 
 /**
  * What a reader can do with the text of a page: copy it as Markdown, open it as a file, or hand it
@@ -16,19 +13,7 @@ const COPIED_MS = 2000;
 export const PageActions = ({ page, markdown }: { page: DocPage; markdown: string }) => {
   const t = useT();
   const { locale } = t;
-  const [isCopied, setIsCopied] = useState(false);
-  useEffect(() => {
-    if (!isCopied) return undefined;
-    const timer = setTimeout(() => setIsCopied(false), COPIED_MS);
-    return () => clearTimeout(timer);
-  }, [isCopied]);
-  const copy = () => {
-    navigator.clipboard.writeText(markdown).then(
-      () => setIsCopied(true),
-      // A browser that refuses the clipboard leaves the button as it was.
-      () => undefined,
-    );
-  };
+  const [isCopied, copy] = useCopied(markdown);
   return (
     <HStack gap={2} align="center" wrap="wrap" role="group" aria-label={t("doc.actions")}>
       <Button

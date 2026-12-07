@@ -3,6 +3,9 @@
 @import "@fontsource-variable/geist/index.css";
 @import "@fontsource-variable/geist-mono/index.css";
 @import "../theme/site.css";
+/* A stylesheet imported by a component would be a chunk of its own, and the build would put every
+   StyleX rule of the site into that chunk, away from the pages that do not load it. */
+@import "../effects/BranchedMenu.css";
 
 /* The document sits outside every component, so it takes its colors from the theme here. */
 body {

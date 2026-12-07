@@ -27,6 +27,7 @@ import { DocMarkdown } from "../markdown/DocMarkdown";
 import { PageHeadings } from "../markdown/pageContext";
 import { PageActions } from "./PageActions";
 import { Pager } from "./Pager";
+import { TocRail } from "./TocRail";
 import { docsNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";
 
@@ -62,7 +63,8 @@ const styles = stylex.create({
   bar: { justifyContent: "space-between", flexWrap: "wrap" },
   rail: {
     position: "sticky",
-    top: spacingVars["--spacing-8"],
+    // Clear of the bar at the top of the window, as a heading lands (see the list below).
+    top: "5rem",
     width: "14rem",
     flexShrink: 0,
     display: { default: "block", [OUTLINE_BREAKPOINT]: "none" },
@@ -148,14 +150,9 @@ export const DocView = ({ page }: { page: DocPage }) => {
           <Text type="label" color="secondary">
             {t("doc.onThisPage")}
           </Text>
-          <Outline
-            items={items.filter((item) => item.level > 1)}
-            label={t("doc.onThisPage")}
-            // A heading lands 80px below the top of the window, clear of the bar; the outline marks
-            // the one at that line, so the section a link goes to is the one it marks.
-            offset={80}
-            density="compact"
-          />
+          {/* A heading lands 80px below the top of the window, clear of the bar; the list lights the
+              one at that line, so the section a link goes to is the one it marks. */}
+          <TocRail items={items} offset={80} label={t("doc.onThisPage")} />
         </VStack>
       </HStack>
     </SiteShell>
