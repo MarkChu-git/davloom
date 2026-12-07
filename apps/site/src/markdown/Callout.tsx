@@ -26,7 +26,7 @@ const KINDS = {
 export type CalloutKind = keyof typeof KINDS;
 
 /** Whether a container's name is one of the callouts. */
-export const isCalloutKind = (name: string): name is CalloutKind => name in KINDS;
+export const isCalloutKind = (name: string): name is CalloutKind => Object.hasOwn(KINDS, name);
 
 const styles = stylex.create({
   callout: { marginBlock: spacingVars["--spacing-4"] },
