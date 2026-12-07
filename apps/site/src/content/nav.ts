@@ -99,6 +99,17 @@ export const DOC_GROUPS: readonly DocGroup[] = [
     ],
   },
   {
+    title: "Contributing",
+    pages: [
+      {
+        slug: "writing",
+        file: "apps/site/content/writing.md",
+        label: "Writing the docs",
+        description: "The blocks a page can hold: callouts, cards, tabs, steps, code and diagrams.",
+      },
+    ],
+  },
+  {
     title: "Reference",
     pages: [
       {
@@ -122,6 +133,10 @@ export const DOC_PAGES: readonly DocPage[] = DOC_GROUPS.flatMap((group) => group
 /** The address of a page, in a language. */
 export const docPath = (page: DocPage, locale: Locale = DEFAULT_LOCALE): string =>
   withLocale(page.slug === "" ? "/docs" : `/docs/${page.slug}`, locale);
+
+/** Where the Markdown of a page is served, in a language: `/docs.md`, `/zh/docs/quickstart.md`. */
+export const markdownPath = (page: DocPage, locale: Locale = DEFAULT_LOCALE): string =>
+  `${docPath(page, locale)}.md`;
 
 /** The address of a page without a language: `/docs` and `/docs/quickstart`. */
 export const basePath = (page: DocPage): string => docPath(page, DEFAULT_LOCALE);
@@ -310,3 +325,29 @@ export const rewriteLinks = (
 /** Where a page's file is on GitHub, for the "Edit this page" link. */
 export const editUrl = (page: DocPage, locale: Locale = DEFAULT_LOCALE): string =>
   `${REPOSITORY_URL}/edit/main/${contentFile(page.file, locale)}`;
+
+/** Where a reader reports a problem with a page: a new issue that names the page and its address. */
+export const feedbackUrl = (
+  page: DocPage,
+  title: string,
+  locale: Locale = DEFAULT_LOCALE,
+): string => {
+  const query = new URLSearchParams({
+    title: `Docs: ${title}`,
+    body: `Page: ${SITE_URL}${docPath(page, locale)}\n\nWhat is wrong or missing?\n`,
+    labels: "documentation",
+  });
+  return `${REPOSITORY_URL}/issues/new?${query}`;
+};
+
+/** Where a reader asks an assistant about a page: it opens with a prompt that names the page. */
+export const assistantUrl = (
+  assistant: "claude" | "chatgpt",
+  page: DocPage,
+  locale: Locale = DEFAULT_LOCALE,
+): string => {
+  const prompt = `Read ${SITE_URL}${markdownPath(page, locale)} so I can ask questions about it.`;
+  return assistant === "claude"
+    ? `https://claude.ai/new?${new URLSearchParams({ q: prompt })}`
+    : `https://chatgpt.com/?${new URLSearchParams({ hints: "search", q: prompt })}`;
+};
