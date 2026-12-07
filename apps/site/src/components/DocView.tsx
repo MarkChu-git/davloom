@@ -92,7 +92,7 @@ export const DocView = ({ page }: { page: DocPage }) => {
     <SiteShell navigation={docsNavigation(page, locale)} section="docs">
       <HStack gap={10} xstyle={styles.layout}>
         <VStack gap={6} xstyle={styles.article}>
-          <HStack gap={3} align="center" xstyle={styles.bar}>
+          <HStack gap={3} align="center" wrap="wrap" xstyle={styles.bar}>
             <Breadcrumbs variant="supporting" label={t("doc.breadcrumb")}>
               <BreadcrumbItem href={withLocale("/docs", locale)}>{t("nav.docs")}</BreadcrumbItem>
               {group === undefined ? null : (

@@ -15,7 +15,7 @@ export const PageActions = ({ page, markdown }: { page: DocPage; markdown: strin
   const { locale } = t;
   const [isCopied, copy] = useCopied(markdown);
   return (
-    <HStack gap={2} align="center" role="group" aria-label={t("doc.actions")}>
+    <HStack gap={2} align="center" wrap="wrap" role="group" aria-label={t("doc.actions")}>
       <Button
         label={isCopied ? t("doc.copied") : t("doc.copyMarkdown")}
         variant="secondary"
