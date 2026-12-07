@@ -190,6 +190,40 @@ npm install --save-dev vitest
 npm install --save-dev vitest
 ```
 
+## 图表
+
+`dot` 围栏里写 Graphviz 的 DOT 语言描述的图，页面构建时就画成 SVG，所以它在页面的 HTML 里，跟随亮色和暗色，也不需要脚本。它支持 `rankdir`、分组（`subgraph cluster_…`）、`box`、`ellipse`、`diamond`、`cylinder` 和 `plaintext` 几种形状、虚线、连线标签、颜色 `accent`、`success`、`warning`、`danger` 和 `muted`，以及用 `URL` 把节点变成链接。
+
+````md
+```dot
+digraph {
+  rankdir=LR
+  client [label="Client", shape=ellipse]
+  subgraph cluster_server {
+    label="Davloom"
+    api [label="API", color=accent]
+    store [label="Storage", shape=cylinder]
+  }
+  client -> api [label="WebDAV"]
+  api -> store
+}
+```
+````
+
+```dot
+digraph {
+  rankdir=LR
+  client [label="Client", shape=ellipse]
+  subgraph cluster_server {
+    label="Davloom"
+    api [label="API", color=accent]
+    store [label="Storage", shape=cylinder]
+  }
+  client -> api [label="WebDAV"]
+  api -> store
+}
+```
+
 ## 数学公式
 
 美元符号之间的文字是 LaTeX 语法的公式，由浏览器按 MathML 绘制。单独占行的两个美元符号构成公式块。
