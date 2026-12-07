@@ -190,6 +190,24 @@ npm install --save-dev vitest
 npm install --save-dev vitest
 ```
 
+## 数学公式
+
+美元符号之间的文字是 LaTeX 语法的公式，由浏览器按 MathML 绘制。单独占行的两个美元符号构成公式块。
+
+```md
+Euler's identity is $e^{i\pi} + 1 = 0$.
+
+$$
+\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
+$$
+```
+
+欧拉恒等式是 $e^{i\pi} + 1 = 0$。
+
+$$
+\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
+$$
+
 ## 内容目录
 
 `toc` 容器会把本页的标题列成一个可展开收起的目录框。
