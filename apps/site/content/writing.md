@@ -203,6 +203,44 @@ npm install --save-dev vitest
 npm install --save-dev vitest
 ```
 
+## Diagrams
+
+A `dot` fence holds a graph in Graphviz's DOT language, drawn as SVG when the page is built, so it
+is in the page's HTML, follows the light and dark colors and needs no script. It takes
+`rankdir`, clusters (`subgraph cluster_…`), the shapes `box`, `ellipse`, `diamond`, `cylinder` and
+`plaintext`, dashed lines, edge labels, the colors `accent`, `success`, `warning`, `danger` and
+`muted`, and `URL` to make a node a link.
+
+````md
+```dot
+digraph {
+  rankdir=LR
+  client [label="Client", shape=ellipse]
+  subgraph cluster_server {
+    label="Davloom"
+    api [label="API", color=accent]
+    store [label="Storage", shape=cylinder]
+  }
+  client -> api [label="WebDAV"]
+  api -> store
+}
+```
+````
+
+```dot
+digraph {
+  rankdir=LR
+  client [label="Client", shape=ellipse]
+  subgraph cluster_server {
+    label="Davloom"
+    api [label="API", color=accent]
+    store [label="Storage", shape=cylinder]
+  }
+  client -> api [label="WebDAV"]
+  api -> store
+}
+```
+
 ## Math
 
 Text between dollar signs is a formula in LaTeX syntax, drawn by the browser as MathML. Two dollar

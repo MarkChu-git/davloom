@@ -318,3 +318,13 @@ describe("headings", () => {
     expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 });
+
+describe("diagrams", () => {
+  it("draws a dot fence as an SVG, and shows what is wrong with one it cannot read", () => {
+    show('```dot\ndigraph { a [label="Alpha"] a -> b }\n```');
+    expect(document.querySelector("svg")?.textContent).toContain("Alpha");
+    cleanup();
+    show("```graphviz\nnot a graph\n```");
+    expect(screen.getByRole("alert").textContent).toContain("cannot be drawn");
+  });
+});
