@@ -1,0 +1,361 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "../i18n/context";
+import { DocMarkdown } from "./DocMarkdown";
+import { loadMath } from "./math";
+import { PageHeadings } from "./pageContext";
+
+afterEach(cleanup);
+
+const blocked = () => {
+  throw new Error("blocked");
+};
+beforeEach(() => localStorage.clear());
+
+const show = (
+  source: string,
+  locale: "en" | "zh-CN" = "en",
+  headings = [] as { id: string; text: string; level: number }[],
+) =>
+  render(
+    <LocaleProvider locale={locale}>
+      <PageHeadings value={headings}>
+        <DocMarkdown source={source} />
+      </PageHeadings>
+    </LocaleProvider>,
+  );
+
+describe("a page with Markdown only", () => {
+  it("renders headings, text and code as before", () => {
+    show("# Title\n\nSome *text*.\n\n```bash\necho hi\n```");
+    expect(screen.getByRole("heading", { name: "Title" })).toBeTruthy();
+    expect(document.querySelector("pre")?.textContent).toContain("echo hi");
+  });
+
+  it("keeps a fence the preparation could not take, such as one in a quote", () => {
+    show("> ```bash\n> echo quoted\n> ```");
+    expect(document.querySelector("pre")?.textContent).toContain("echo quoted");
+  });
+});
+
+describe("callouts", () => {
+  it("leaves a container named as an object's own property as a plain container", () => {
+    show(":::constructor\ntext\n:::\n\n:::toString\nmore\n:::");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    ["note", "Note"],
+    ["info", "Info"],
+    ["tip", "Tip"],
+    ["important", "Important"],
+    ["warning", "Warning"],
+    ["danger", "Danger"],
+    ["success", "Success"],
+  ])("draws %s with the title %s", (name, title) => {
+    show(`:::${name}\nBody **text**\n:::`);
+    expect(screen.getByText(title)).toBeTruthy();
+    expect(screen.getByText("text").tagName).toBe("STRONG");
+  });
+
+  it("takes a title from the page and a GitHub alert as the same thing", () => {
+    show(':::warning{title="Mind the gap"}\nx\n:::\n\n> [!CAUTION]\n> Careful');
+    expect(screen.getByText("Mind the gap")).toBeTruthy();
+    expect(screen.getByText("Danger")).toBeTruthy();
+    expect(screen.getByText("Careful")).toBeTruthy();
+  });
+
+  it("says its title in the language of the page", () => {
+    show(":::tip\nx\n:::", "zh-CN");
+    expect(screen.getByText("提示")).toBeTruthy();
+  });
+});
+
+describe("cards", () => {
+  it("makes a link of each card that has one, and a plain card of one that has none", () => {
+    show(":::cards\n- [Quickstart](/docs/quickstart) — Deploy in *minutes*\n- [Plain card]\n:::");
+    const link = screen.getByRole("link", { name: "Quickstart" });
+    expect(link.getAttribute("href")).toBe("/docs/quickstart");
+    expect(screen.getByText("minutes").tagName).toBe("EM");
+    expect(screen.getByText("[Plain card]")).toBeTruthy();
+  });
+
+  it("makes a card with no description", () => {
+    show(":::cards\n- [Only a title](/x)\n:::");
+    expect(screen.getByRole("link", { name: "Only a title" })).toBeTruthy();
+  });
+});
+
+describe("tabs", () => {
+  const source =
+    ':::tabs{group=os}\n:::tab{title="macOS"}\nmac text\n:::\n:::tab{title="Linux"}\nlinux text\n:::\n:::';
+
+  it("shows the first tab and switches to another", () => {
+    show(source);
+    expect(screen.getByText("mac text")).toBeTruthy();
+    expect(screen.queryByText("linux text")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Linux" }));
+    expect(screen.getByText("linux text")).toBeTruthy();
+    expect(screen.queryByText("mac text")).toBeNull();
+  });
+
+  it("keeps the choice for the next set of tabs of the group", () => {
+    const first = show(source);
+    fireEvent.click(screen.getByRole("tab", { name: "Linux" }));
+    first.unmount();
+    show(source);
+    expect(screen.getByText("linux text")).toBeTruthy();
+    expect(localStorage.getItem("davloom.tabs.os")).toBe("Linux");
+  });
+
+  it("opens two sets of one group on the same tab at once", () => {
+    show(`${source}\n\n${source}`);
+    fireEvent.click(screen.getAllByRole("tab", { name: "Linux" }).at(0) ?? document.body);
+    expect(screen.getAllByText("linux text")).toHaveLength(2);
+  });
+
+  it("ignores a stored choice that names no tab", () => {
+    localStorage.setItem("davloom.tabs.os", "Plan 9");
+    show(source);
+    expect(screen.getByText("mac text")).toBeTruthy();
+  });
+
+  it("still works when the browser keeps no storage", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+    show(source);
+    fireEvent.click(screen.getByRole("tab", { name: "Linux" }));
+    expect(screen.getByText("linux text")).toBeTruthy();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps the choice when the browser reads storage but cannot write to it", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+    show(source);
+    fireEvent.click(screen.getByRole("tab", { name: "Linux" }));
+    expect(screen.getByText("linux text")).toBeTruthy();
+    expect(screen.queryByText("mac text")).toBeNull();
+    vi.restoreAllMocks();
+    // Storage works again: the next choice is stored, and the page's own choice is forgotten.
+    fireEvent.click(screen.getByRole("tab", { name: "macOS" }));
+    expect(localStorage.getItem("davloom.tabs.os")).toBe("macOS");
+  });
+
+  it("follows a change made in another window", () => {
+    show(source);
+    localStorage.setItem("davloom.tabs.os", "Linux");
+    fireEvent(window, new StorageEvent("storage", { key: "davloom.tabs.os" }));
+    expect(screen.getByText("linux text")).toBeTruthy();
+    fireEvent(window, new StorageEvent("storage", { key: "other" }));
+  });
+
+  it("is the first tab in the page the server writes, which knows no choice", () => {
+    localStorage.setItem("davloom.tabs.os", "Linux");
+    const html = renderToString(
+      <LocaleProvider locale="en">
+        <DocMarkdown source={source} />
+      </LocaleProvider>,
+    );
+    expect(html).toContain("mac text");
+    expect(html).not.toContain("linux text");
+  });
+
+  it("names the tabs of a set that gives no titles, and groups it by them", () => {
+    show(":::tabs\n:::tab\none\n:::\n:::tab\ntwo\n:::\n:::");
+    expect(screen.getByRole("tab", { name: "Tab 1" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Tab 2" })).toBeTruthy();
+  });
+});
+
+describe("code", () => {
+  it("shows a title, numbered lines and a marked line", () => {
+    show('```ts title="a.ts" showLineNumbers {2}\nconst a = 1;\nconst b = 2;\n```');
+    expect(screen.getByText(/a\.ts/)).toBeTruthy();
+    expect(document.querySelectorAll("[data-line]")).toHaveLength(2);
+  });
+
+  it("draws a diff from the marker comments", () => {
+    show("```ts\nold // [!code --]\nnew // [!code ++]\n```");
+    expect(document.querySelector('[data-diff="removed"]')?.textContent).toContain("old");
+    expect(document.querySelector('[data-diff="added"]')?.textContent).toContain("new");
+  });
+
+  it("puts consecutive blocks with a tab in tabs", () => {
+    show('```bash tab="npm"\nnpm i a\n```\n\n```bash tab="bun"\nbun add a\n```');
+    expect(document.querySelector("pre")?.textContent).toContain("npm i a");
+    fireEvent.click(screen.getByRole("tab", { name: "bun" }));
+    expect(document.querySelector("pre")?.textContent).toContain("bun add a");
+  });
+
+  it("shows an npm command in four package managers and remembers the pick", () => {
+    show("```npm\nnpm install foo\n```");
+    for (const manager of ["npm", "pnpm", "yarn", "bun"]) {
+      expect(screen.getByRole("tab", { name: manager })).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole("tab", { name: "bun" }));
+    expect(document.querySelector("pre")?.textContent).toContain("bun add foo");
+  });
+});
+
+describe("steps", () => {
+  it("numbers the steps and keeps the text above them", () => {
+    show(
+      ":::steps\nBefore the steps.\n\n### Install\n\nRun it.\n\n```bash\nbun i\n```\n\n### Sign in\n\nOpen it.\n:::",
+    );
+    expect(screen.getByText("Before the steps.")).toBeTruthy();
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(
+      within(items[0] ?? document.body).getByRole("heading", { name: /Install/ }),
+    ).toBeTruthy();
+    expect(items[0]?.querySelector("pre")?.textContent).toContain("bun i");
+    expect(within(items[1] ?? document.body).getByText("Open it.")).toBeTruthy();
+  });
+
+  it("gives each heading the anchor the page's table of contents holds, in a step too", () => {
+    show("## 甲\n\n:::steps\n### 乙\n\n### 丙\n:::\n\n:::tip\n## 丁\n:::\n\n## 戊", "zh-CN");
+    const ids = screen.getAllByRole("heading").map((heading) => heading.id);
+    expect(ids).toEqual(["section", "section-1", "section-2", "section-3", "section-4"]);
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "甲",
+      "乙",
+      "丙",
+      "丁",
+      "戊",
+    ]);
+  });
+
+  it("works with no text above the steps", () => {
+    show(":::steps\n### Only\n\nx\n:::");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+});
+
+describe("accordions", () => {
+  const items =
+    ':::accordions\n:::accordion{title="First" open}\nfirst body\n:::\n:::accordion{title="Second"}\nsecond body\n:::\n:::';
+
+  it("opens the ones marked open and toggles the others", () => {
+    show(items);
+    expect(screen.getByText("first body")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Second" }).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Second" }));
+    expect(screen.getByRole("button", { name: "Second" }).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+  });
+
+  it("holds one open at a time when asked", () => {
+    show(items.replace(":::accordions", ":::accordions{type=single}"));
+    fireEvent.click(screen.getByRole("button", { name: "Second" }));
+    expect(screen.getByRole("button", { name: "First" }).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+  });
+
+  it("makes a section of one accordion alone, with a title when it has none", () => {
+    show(":::accordion\nalone\n:::");
+    expect(screen.getByRole("button", { name: "Section 1" })).toBeTruthy();
+  });
+});
+
+describe("a file tree", () => {
+  it("draws folders and files", () => {
+    show(":::files\n- src/\n  - index.ts\n  - util/\n    - `a.ts`\n- **README.md**\n- empty/\n:::");
+    const lists = document.querySelectorAll("ul");
+    expect(lists.length).toBeGreaterThan(1);
+    expect(screen.getByText("index.ts")).toBeTruthy();
+    expect(screen.getByText(/a\.ts/)).toBeTruthy();
+    expect(screen.getByText("README.md")).toBeTruthy();
+  });
+});
+
+describe("the table of contents of the page", () => {
+  it("lists the headings below the title and links to each", () => {
+    show(":::toc\n:::", "en", [
+      { id: "page", text: "Page", level: 1 },
+      { id: "one", text: "One", level: 2 },
+      { id: "deep", text: "Deep", level: 3 },
+    ]);
+    expect(screen.getByRole("link", { name: "One" }).getAttribute("href")).toBe("#one");
+    expect(screen.getByRole("link", { name: "Deep" }).getAttribute("href")).toBe("#deep");
+    expect(screen.queryByRole("link", { name: "Page" })).toBeNull();
+  });
+});
+
+describe("a container the site has no component for", () => {
+  it("shows what is in it", () => {
+    show(":::mystery\nstill **here**\n:::");
+    expect(screen.getByText("here").tagName).toBe("STRONG");
+  });
+});
+
+describe("math before a route has loaded the engine", () => {
+  it("shows the formula as it was written", () => {
+    show("Inline $x^2$ here");
+    expect(document.querySelector("math")).toBeNull();
+    expect(screen.getByText("$x^2$").tagName).toBe("CODE");
+  });
+});
+
+describe("math", () => {
+  beforeAll(loadMath);
+
+  it("draws a formula between dollar signs as MathML, inline and as a block", () => {
+    show("Inline $x^2$ and\n\n$$\n\\frac{a}{b}\n$$");
+    expect(document.querySelectorAll("math")).toHaveLength(2);
+    expect(document.querySelector('math[display="block"]')).not.toBeNull();
+  });
+
+  it("shows a formula it cannot read instead of failing", () => {
+    show("Broken $\\notacommand$ here");
+    expect(document.querySelector("math")).not.toBeNull();
+  });
+
+  it("leaves a dollar sign that opens no formula", () => {
+    show("It costs 5 dollars.");
+    expect(document.querySelector("math")).toBeNull();
+  });
+});
+
+describe("images", () => {
+  it("opens a block image full size when it is clicked", () => {
+    show("![A diagram](https://example.com/a.png)");
+    const button = screen.getByRole("button", { name: "A diagram" });
+    expect(button.querySelector("img")?.getAttribute("src")).toBe("https://example.com/a.png");
+    fireEvent.click(button);
+    expect(screen.getAllByRole("img", { name: "A diagram" }).length).toBeGreaterThan(0);
+  });
+
+  it("gives the image its description as its own, so every image has one", () => {
+    show("![A diagram](https://example.com/a.png)");
+    expect(document.querySelector("img")?.getAttribute("alt")).toBe("A diagram");
+  });
+
+  it("leaves an image inside a link as it is, so a click follows the link", () => {
+    show("[![Deploy it](https://example.com/button.svg)](https://example.com/go)");
+    expect(screen.queryByRole("button")).toBeNull();
+    const link = screen.getByRole("link", { name: "Deploy it" });
+    expect(link.getAttribute("href")).toBe("https://example.com/go");
+    expect(link.querySelector("img")?.getAttribute("src")).toBe("https://example.com/button.svg");
+    expect(link.querySelector("img")?.getAttribute("alt")).toBe("Deploy it");
+  });
+});
+
+describe("headings", () => {
+  it("has a link to itself, in the language of the page", () => {
+    show("## A heading\n\n# Title", "zh-CN");
+    expect(screen.getByRole("heading", { name: /A heading/ }).id).toBe("a-heading");
+    expect(screen.getByRole("link", { name: "链接到本节" }).getAttribute("href")).toBe(
+      "#a-heading",
+    );
+    expect(screen.getByRole("link", { name: "链接到本节" }).className).toContain(
+      "davloom-heading-anchor",
+    );
+    // The title of the page has none.
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+});

@@ -140,16 +140,16 @@ test.describe("the outline", () => {
   }) => {
     await page.goto("/docs/deployment/docker");
     const links = outline(page, "en").getByRole("link");
-    await expect(page.locator("a.astryx-outline-item[data-active]")).toHaveCount(1);
+    await expect(outline(page, "en").locator("a[data-active]")).toHaveCount(1);
     for (const text of ["Behind a reverse proxy", "Settings", "With RustFS"]) {
       await links.filter({ hasText: text }).click();
       await expect(links.filter({ hasText: text })).toHaveAttribute("data-active", /.+/);
-      await expect(page.locator("a.astryx-outline-item[data-active]")).toHaveCount(1);
+      await expect(outline(page, "en").locator("a[data-active]")).toHaveCount(1);
     }
     // The last headings cannot reach the top of the window: the last one is marked at the end.
     await page.keyboard.press("End");
     await expect(links.filter({ hasText: "Smoke test" })).toHaveAttribute("data-active", /.+/);
-    await expect(page.locator("a.astryx-outline-item[data-active]")).toHaveCount(1);
+    await expect(outline(page, "en").locator("a[data-active]")).toHaveCount(1);
   });
 
   test("scrolls to the heading of an address that carries one", async ({ page }) => {

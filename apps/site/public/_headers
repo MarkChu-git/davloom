@@ -21,6 +21,11 @@
 /*.txt
   ! Content-Type
   Content-Type: text/plain; charset=utf-8
+# text/plain, not text/markdown: a browser shows the first and downloads the second, and "View as
+# Markdown" is for reading.
+/*.md
+  ! Content-Type
+  Content-Type: text/plain; charset=utf-8
 /*.xml
   ! Content-Type
   Content-Type: application/xml; charset=utf-8

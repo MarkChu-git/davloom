@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { allSources } from "./docs";
 import { DOC_PAGES, docPath } from "./nav";
 import { OPERATIONS, referencePath } from "../api/spec";
-import { buildIndex, operationEntries, searchIndex, type SearchEntry } from "./search";
+import {
+  buildIndex,
+  operationEntries,
+  searchIndex,
+  sectionTexts,
+  type SearchEntry,
+} from "./search";
 
 const index = buildIndex(allSources());
 const byLabel = (entries: readonly SearchEntry[]) => entries.map((entry) => entry.label);
@@ -83,5 +89,72 @@ describe("operationEntries", () => {
 
   it("keeps an operation out of the list shown before anything is typed", () => {
     expect(searchIndex(withApi, "").every((entry) => entry.kind === "page")).toBe(true);
+  });
+});
+
+describe("sectionTexts", () => {
+  it("splits at the headings and writes each section as plain words", () => {
+    const sections = sectionTexts(
+      "Lead [link](x) text.\n\n# Title\n\nIntro **bold** and `code`.\n\n## One\n\n- item a\n- item b\n\n```bash\nrun --fast\n## not a heading\n```\n\n### Two\n\n> [!NOTE]\n> :::x\n:::note{title=a}\n| a | b |\n",
+    );
+    expect(sections.map((section) => section.level)).toEqual([0, 1, 2, 3]);
+    expect(sections[0]?.text).toBe("Lead link text.");
+    expect(sections[1]?.text).toBe("Intro bold and code .");
+    expect(sections[2]?.text).toBe("item a item b run --fast ## not a heading");
+    expect(sections[3]?.text).toBe("a b");
+  });
+});
+
+describe("searching the text of the pages", () => {
+  it("finds a section by what its text says, with the words around the match", () => {
+    const results = searchIndex(index, "reverse proxy");
+    const hit = results.find((entry) => entry.detail.includes("proxy") && entry.kind === "heading");
+    expect(hit).toBeDefined();
+    const text = searchIndex(index, "chunk rows");
+    expect(text.length).toBeGreaterThan(0);
+    expect(text[0]?.detail.toLowerCase()).toContain("chunk rows");
+  });
+
+  it("ranks a match in a name before one in the text", () => {
+    const results = searchIndex(index, "docker");
+    const named = results.findIndex((entry) => entry.label.toLowerCase().includes("docker"));
+    const textual = results.findIndex((entry) => !entry.label.toLowerCase().includes("docker"));
+    expect(named).toBeLessThan(textual === -1 ? Infinity : textual);
+  });
+
+  it("takes some words from the name and some from the text", () => {
+    const results = searchIndex(index, "docker chunk");
+    expect(
+      results.every(
+        (entry) =>
+          entry.text?.toLowerCase().includes("chunk") ||
+          entry.label.toLowerCase().includes("chunk"),
+      ),
+    ).toBe(true);
+  });
+
+  it("gives a page's snippet in place of its description, and a heading's after its page", () => {
+    const entries: SearchEntry[] = [
+      {
+        id: "/p",
+        label: "Alpha",
+        detail: "A page",
+        group: "g",
+        kind: "page",
+        text: "the quick brown fox jumps over a very long fence line of text",
+      },
+      {
+        id: "/p#h",
+        label: "Beta",
+        detail: "Alpha",
+        group: "g",
+        kind: "heading",
+        text: "short fox text",
+      },
+    ];
+    const [page, heading] = searchIndex(entries, "fox");
+    expect(page?.detail).toContain("quick brown fox");
+    expect(heading?.detail).toBe("Alpha: short fox text");
+    expect(searchIndex(entries, "fence")[0]?.detail).toMatch(/^…?.*fence.*…?$/);
   });
 });

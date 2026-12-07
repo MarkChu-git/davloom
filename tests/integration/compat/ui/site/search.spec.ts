@@ -155,6 +155,9 @@ test.describe("finding", () => {
           new RegExp(`${target.href.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")}(#.*)?$`),
         );
         await expect(dialog(page, locale)).toBeHidden();
+        // The page is drawn before the next one is asked for: a page with a formula waits for the
+        // formula engine, and a request cut off by the next visit is a warning in the console.
+        await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
       }
     });
   }
@@ -205,7 +208,7 @@ test.describe("finding", () => {
   }) => {
     await page.goto("/zh/docs");
     await bar(page, "zh-CN").search.click();
-    await input(page).fill("reverse proxy");
+    await input(page).fill("without docker");
     // The empty answer is the one to wait for: the list before the query had every page in it.
     await expect(results(page)).toHaveCount(0);
   });

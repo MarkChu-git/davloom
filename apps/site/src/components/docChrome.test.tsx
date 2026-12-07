@@ -1,0 +1,112 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { openSite, setUpSite } from "../testing";
+
+setUpSite();
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "clipboard");
+});
+
+describe("the frame of a page of the documentation", () => {
+  it("shows where the page is: the documentation, its group, then the page", async () => {
+    await openSite("/docs/deployment/docker");
+    const trail = screen.getByRole("navigation", { name: "Breadcrumb" });
+    const crumbs = within(trail)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent?.replace(/^\//, ""));
+    expect(crumbs).toEqual(["Docs", "Deployment", "Docker"]);
+    expect(within(trail).getByRole("link", { name: "Docs" }).getAttribute("href")).toBe("/docs");
+    expect(within(trail).getByText("Docker").closest("[aria-current]")).not.toBeNull();
+  });
+
+  it("writes the trail in Chinese, with the links in Chinese", async () => {
+    await openSite("/zh/docs/deployment/docker");
+    const trail = screen.getByRole("navigation", { name: "面包屑导航" });
+    expect(within(trail).getByRole("link", { name: "文档" }).getAttribute("href")).toBe("/zh/docs");
+  });
+
+  it("copies the Markdown of the page and says so", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await openSite("/docs/quickstart");
+    fireEvent.click(screen.getByRole("button", { name: "Copy Markdown" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Copied" })).toBeDefined());
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("# Quickstart"));
+  });
+
+  it("takes the word back after two seconds", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await openSite("/docs/quickstart");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fireEvent.click(screen.getByRole("button", { name: "Copy Markdown" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "Copied" })).toBeDefined();
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.getByRole("button", { name: "Copy Markdown" })).toBeDefined();
+  });
+
+  it("leaves the button as it was when the browser refuses the clipboard", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await openSite("/docs/quickstart");
+    fireEvent.click(screen.getByRole("button", { name: "Copy Markdown" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Copy Markdown" })).toBeDefined();
+  });
+
+  it("offers the page as a Markdown file and to two assistants", async () => {
+    await openSite("/zh/docs/quickstart");
+    fireEvent.click(screen.getByRole("button", { name: "在以下应用中打开" }));
+    const file = await screen.findByRole("menuitem", { name: "查看 Markdown" });
+    expect(file.getAttribute("href")).toBe("/zh/docs/quickstart.md");
+    const claude = screen.getByRole("menuitem", { name: "在 Claude 中打开" });
+    expect(claude.getAttribute("href")).toMatch(
+      /^https:\/\/claude\.ai\/new\?q=Read\+https%3A%2F%2Fdavloom\.hanyang\.app%2Fzh%2Fdocs%2Fquickstart\.md/,
+    );
+    expect(
+      screen.getByRole("menuitem", { name: "在 ChatGPT 中打开" }).getAttribute("href"),
+    ).toMatch(/^https:\/\/chatgpt\.com\/\?hints=search&q=Read/);
+  });
+
+  it("links to a new issue that names the page", async () => {
+    await openSite("/docs/security");
+    const href =
+      screen.getByRole("link", { name: "Report a problem with this page" }).getAttribute("href") ??
+      "";
+    const url = new URL(href);
+    expect(url.pathname).toBe("/MarkChu-git/davloom/issues/new");
+    expect(url.searchParams.get("title")).toBe("Docs: Security");
+    expect(url.searchParams.get("body")).toContain("https://davloom.hanyang.app/docs/security");
+  });
+
+  it("says when the page last changed, once the build knows", async () => {
+    vi.stubGlobal("DAVLOOM_DOC_DATES", { "docs/security.md": "2026-12-07T10:00:00+08:00" });
+    await openSite("/docs/security");
+    expect(screen.getByText("Last updated Dec 7, 2026")).toBeDefined();
+  });
+
+  it("says it in Chinese", async () => {
+    vi.stubGlobal("DAVLOOM_DOC_DATES", {
+      "apps/site/content/zh-CN/docs/security.md": "2026-12-07T10:00:00+08:00",
+    });
+    await openSite("/zh/docs/security");
+    expect(screen.getByText("最后更新于 2026年12月7日")).toBeDefined();
+  });
+
+  it("says nothing of a date it does not have", async () => {
+    await openSite("/docs/security");
+    expect(screen.queryByText(/Last updated/)).toBeNull();
+  });
+
+  it("has the table of contents above the text too, for a window with no room beside it", async () => {
+    await openSite("/docs/quickstart");
+    expect(screen.getAllByText("On this page")).toHaveLength(2);
+  });
+});

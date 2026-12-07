@@ -61,7 +61,7 @@ describe("a page of the documentation in Chinese", () => {
       expect(within(sidebar).getByRole("link", { current: "page" }).getAttribute("href")).toBe(
         path,
       );
-      expect(screen.getByText(zhCN["doc.onThisPage"])).toBeDefined();
+      expect(screen.getAllByText(zhCN["doc.onThisPage"]).length).toBeGreaterThan(0);
       const { previous, next } = neighbours(page);
       for (const [direction, neighbour] of [
         [zhCN["pager.previous"], previous],
@@ -145,7 +145,10 @@ describe("the language button", () => {
     await openSite("/docs/quickstart");
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Language" }));
-    const items = await screen.findAllByRole("menuitem");
+    // The page's own menu of actions is in the page too, so only this menu's rows count.
+    const items = (await screen.findAllByRole("menuitem")).filter((item) =>
+      ["English", "简体中文"].includes(item.textContent),
+    );
     expect(items.map((item) => item.textContent)).toEqual(["English", "简体中文"]);
     expect(items.map((item) => item.getAttribute("href"))).toEqual([
       "/docs/quickstart",

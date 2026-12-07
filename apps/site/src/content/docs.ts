@@ -90,3 +90,14 @@ export const errorCodesHref = (locale: Locale): string => {
   if (page === undefined) throw new Error("The documentation has no Management API page");
   return `${docPath(page, locale)}#${anchorIn(locale)(page, "errors")}`;
 };
+
+declare const DAVLOOM_DOC_DATES: Readonly<Record<string, string>> | undefined;
+
+/**
+ * When a page's file last changed, as the date of its last commit, which the build looks up
+ * (vite.config.ts). `undefined` where there is none, such as in the unit tests.
+ */
+export const lastUpdated = (page: DocPage, locale: Locale = "en"): string | undefined =>
+  typeof DAVLOOM_DOC_DATES === "undefined"
+    ? undefined
+    : DAVLOOM_DOC_DATES[contentFile(page.file, locale)];

@@ -20,6 +20,7 @@ export const ZH_GROUPS: Readonly<Record<string, string>> = {
   "Get started": "开始使用",
   Deployment: "部署",
   Concepts: "概念",
+  Contributing: "参与贡献",
   Reference: "参考",
 };
 
@@ -59,6 +60,10 @@ export const ZH_PAGES: Readonly<Record<string, PageText>> = {
   "docs/i18n.md": {
     label: "语言",
     description: "控制台如何在英文和简体中文之间切换。",
+  },
+  "apps/site/content/writing.md": {
+    label: "编写文档",
+    description: "页面里可以用的块：提示框、卡片、选项卡、步骤、代码和图表。",
   },
   "docs/api.md": {
     label: "管理 API",

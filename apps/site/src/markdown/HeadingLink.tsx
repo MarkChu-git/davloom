@@ -1,0 +1,63 @@
+import { Heading } from "@astryxdesign/core/Heading";
+import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
+import { Children, type ReactNode } from "react";
+import { useT } from "../i18n/context";
+import { ANCHOR_MARK } from "./prepare";
+
+// The class that styles/globals.css shows the link by, on hover of the heading.
+const ANCHOR_CLASS = "davloom-heading-anchor";
+
+const styles = stylex.create({
+  anchor: {
+    marginInlineStart: "0.4em",
+    textDecoration: "none",
+    color: colorVars["--color-text-secondary"],
+  },
+});
+
+const MARKED = new RegExp(`\\s*${ANCHOR_MARK}([^${ANCHOR_MARK}]*)${ANCHOR_MARK}$`);
+
+/** The anchor `prepare` wrote at the end of a heading's text, and the text without it. */
+const unmark = (children: ReactNode): { anchor?: string; text: ReactNode } => {
+  const parts = Children.toArray(children);
+  const last = parts.at(-1);
+  const found = typeof last === "string" ? MARKED.exec(last) : null;
+  if (typeof last !== "string" || found === null) return { text: children };
+  const head = last.slice(0, found.index);
+  return { anchor: found[1], text: [...parts.slice(0, -1), head] };
+};
+
+/**
+ * A heading with a `#` link to itself that shows on hover, as the headings of Fumadocs have. The `#`
+ * is drawn by styles/globals.css, so it is not part of the heading's text, which a search, a copy or
+ * a reader of the page takes.
+ */
+export const HeadingLink = ({
+  level,
+  id,
+  children,
+}: {
+  level: 1 | 2 | 3 | 4 | 5 | 6;
+  id?: string;
+  children: ReactNode;
+}) => {
+  const t = useT();
+  const anchor = stylex.props(styles.anchor);
+  // The renderer numbers each of its instances on its own; the anchor `prepare` wrote is the page's.
+  const marked = unmark(children);
+  const anchorId = marked.anchor ?? id;
+  return (
+    <Heading level={level} id={anchorId}>
+      {marked.text}
+      {anchorId === undefined || level === 1 ? null : (
+        <a
+          href={`#${anchorId}`}
+          aria-label={t("doc.anchor")}
+          className={`${ANCHOR_CLASS} ${anchor.className ?? ""}`}
+          style={anchor.style}
+        />
+      )}
+    </Heading>
+  );
+};
