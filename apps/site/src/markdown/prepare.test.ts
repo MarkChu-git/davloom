@@ -1,6 +1,7 @@
 import { array, assert, constantFrom, property } from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  ANCHOR_MARK,
   LINKED_IMAGE,
   PACKAGE_MANAGERS,
   SLOT_LANGUAGE,
@@ -109,9 +110,24 @@ describe("package commands", () => {
 });
 
 describe("preparing a page", () => {
-  it("leaves plain Markdown as it is", () => {
-    const source = "# Title\n\nSome *text*.\n\n- a\n- b\n";
-    expect(prepare(source)).toEqual({ markdown: source, blocks: [] });
+  it("leaves plain Markdown as it is, but for the anchor written after each heading", () => {
+    expect(prepare("Some *text*.\n\n- a\n- b\n")).toEqual({
+      markdown: "Some *text*.\n\n- a\n- b\n",
+      blocks: [],
+    });
+    expect(prepare("# Title\n\n## 安装 ##\n").markdown).toBe(
+      `# Title ${ANCHOR_MARK}title${ANCHOR_MARK}\n\n## 安装 ${ANCHOR_MARK}section${ANCHOR_MARK}\n`,
+    );
+  });
+
+  it("gives a heading inside a container the number it has on the page, once", () => {
+    const { blocks } = prepare("## 甲\n\n:::steps\n### 乙\n\n### 丙\n:::\n\n## 丁");
+    const body = blocks[0]?.kind === "directive" ? blocks[0].body : "";
+    expect(body).toBe(
+      `### 乙 ${ANCHOR_MARK}section-1${ANCHOR_MARK}\n\n### 丙 ${ANCHOR_MARK}section-2${ANCHOR_MARK}`,
+    );
+    // The body, prepared on its own as a step is, keeps the anchors it was given.
+    expect(prepare(body).markdown).toBe(body);
   });
 
   it("puts a slot where a code block was and keeps what the fence asked for", () => {

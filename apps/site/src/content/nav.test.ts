@@ -197,16 +197,16 @@ describe("headingSlug and headingsOf", () => {
       "### [Link](x.md) heading ###",
     ].join("\n");
     expect(headingsOf(markdown)).toEqual([
-      { id: "title", text: "Title", level: 1 },
-      { id: "setup", text: "Setup", level: 2 },
-      { id: "setup-1", text: "Setup", level: 2 },
-      { id: "link-heading", text: "Link heading", level: 3 },
+      { id: "title", text: "Title", level: 1, line: 0 },
+      { id: "setup", text: "Setup", level: 2, line: 4 },
+      { id: "setup-1", text: "Setup", level: 2, line: 9 },
+      { id: "link-heading", text: "Link heading", level: 3, line: 10 },
     ]);
   });
 
   it("ignores a fence that a shorter fence cannot close", () => {
     expect(headingsOf("````\n```\n## inside\n````\n## outside")).toEqual([
-      { id: "outside", text: "outside", level: 2 },
+      { id: "outside", text: "outside", level: 2, line: 4 },
     ]);
   });
 });
