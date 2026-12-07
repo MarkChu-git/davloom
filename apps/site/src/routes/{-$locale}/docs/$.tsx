@@ -1,15 +1,17 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { DocView } from "../../../components/DocView";
-import { titleOf } from "../../../content/docs";
+import { sourceOf, titleOf } from "../../../content/docs";
 import { basePath, pageBySlug } from "../../../content/nav";
 import { languageLinks, pageMeta } from "../../../i18n/head";
 import { DEFAULT_LOCALE, localeOfSegment } from "../../../i18n/locale";
 import { pageText } from "../../../i18n/messages/content";
+import { loadMathFor } from "../../../markdown/math";
 
 export const Route = createFileRoute("/{-$locale}/docs/$")({
-  loader: ({ params }) => {
+  loader: async ({ params }) => {
     const page = pageBySlug(params["_splat"] ?? "");
     if (page === undefined) throw notFound();
+    await loadMathFor(sourceOf(page, localeOfSegment(params.locale) ?? DEFAULT_LOCALE));
     return page;
   },
   head: ({ loaderData, params }) => {
