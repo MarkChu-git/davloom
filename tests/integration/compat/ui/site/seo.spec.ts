@@ -50,7 +50,7 @@ test.describe("llms.txt", () => {
     const links = [...text.matchAll(/\]\((https:[^)]+)\)/g)].map((match) => match[1] ?? "");
     expect(links.length).toBeGreaterThan(10);
     for (const link of links) {
-      const path = link.replace(SITE, "") || "/";
+      const path = link.replace(SITE, "").replace(/\.md$/, "") || "/";
       if (link.endsWith(".txt")) continue;
       expect(
         PAGES.some((page) => page.path === path),
@@ -201,7 +201,7 @@ test.describe("the head of a page", () => {
       );
       expect(await page.locator('meta[name="robots"]').count()).toBe(0);
       await expect(page.locator("html")).toHaveAttribute("lang", entry.locale);
-      expect(await page.locator("title").count()).toBe(1);
+      expect(await page.locator("head > title").count()).toBe(1);
       expect(await page.locator('link[rel="canonical"]').count()).toBe(1);
     });
   }

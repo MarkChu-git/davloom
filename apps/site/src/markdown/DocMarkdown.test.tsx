@@ -288,6 +288,20 @@ describe("images", () => {
     fireEvent.click(button);
     expect(screen.getAllByRole("img", { name: "A diagram" }).length).toBeGreaterThan(0);
   });
+
+  it("gives the image its description as its own, so every image has one", () => {
+    show("![A diagram](https://example.com/a.png)");
+    expect(document.querySelector("img")?.getAttribute("alt")).toBe("A diagram");
+  });
+
+  it("leaves an image inside a link as it is, so a click follows the link", () => {
+    show("[![Deploy it](https://example.com/button.svg)](https://example.com/go)");
+    expect(screen.queryByRole("button")).toBeNull();
+    const link = screen.getByRole("link", { name: "Deploy it" });
+    expect(link.getAttribute("href")).toBe("https://example.com/go");
+    expect(link.querySelector("img")?.getAttribute("src")).toBe("https://example.com/button.svg");
+    expect(link.querySelector("img")?.getAttribute("alt")).toBe("Deploy it");
+  });
 });
 
 describe("headings", () => {
