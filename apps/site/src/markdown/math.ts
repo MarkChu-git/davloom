@@ -1,6 +1,8 @@
 // The formula engine, loaded only for a page that has a formula: Temml is half a megabyte of
 // script, and a reader of any other page would pay to read it before the page could answer a tap.
 
+import { use } from "react";
+
 type Engine = typeof import("temml").default;
 
 let engine: Engine | undefined;
@@ -23,3 +25,19 @@ export const loadMathFor = async (markdown: string): Promise<void> => {
 
 /** The engine, or nothing before a route has loaded it. */
 export const mathEngine = (): Engine | undefined => engine;
+
+let loading: Promise<void> | undefined;
+
+/**
+ * The engine for a component that draws a formula. A browser hydrates a page whose route loader ran
+ * on the server, so the engine is not loaded yet there: this waits for it, which keeps the HTML the
+ * server wrote on the page until the engine is in, instead of drawing the formula another way.
+ */
+export const useMathEngine = (): Engine => {
+  if (engine === undefined) {
+    loading ??= loadMath();
+    use(loading);
+  }
+  if (engine === undefined) throw new Error("The formula engine did not load");
+  return engine;
+};
