@@ -16,7 +16,6 @@ import React, {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import "./BranchedMenu.css";
 
 export interface BranchedMenuChild {
   value: string;
