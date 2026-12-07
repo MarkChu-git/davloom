@@ -1,21 +1,69 @@
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { toml } from "@astryxdesign/core/CodeBlock/languages/toml";
-import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { Text } from "@astryxdesign/core/Text";
+import { colorVars, radiusVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
+import { Check, Copy, FileText } from "lucide-react";
 import { shell } from "../content/shell";
+import { useT } from "../i18n/context";
+import { languageOf, logoColor } from "./languageIcons";
+import { useCopied } from "./useCopied";
 
 /** What a fence in the documentation may name, besides the languages Astryx knows. */
 export const CODE_LANGUAGES = [shell, toml];
 
 const styles = stylex.create({
   block: { marginBlock: spacingVars["--spacing-4"] },
+  frame: {
+    marginBlock: spacingVars["--spacing-4"],
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: colorVars["--color-border"],
+    borderRadius: radiusVars["--radius-element"],
+    backgroundColor: colorVars["--color-background-muted"],
+    overflow: "hidden",
+  },
+  header: {
+    justifyContent: "space-between",
+    paddingInlineStart: spacingVars["--spacing-4"],
+    paddingInlineEnd: spacingVars["--spacing-2"],
+    paddingBlock: spacingVars["--spacing-1"],
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: colorVars["--color-border"],
+  },
+  logo: { flexShrink: 0, display: "block" },
+  name: { minWidth: 0 },
 });
+
+/** The extension of a file name, which stands for the language when the fence names none. */
+const extensionOf = (title: string | undefined): string | undefined => {
+  const dot = title?.lastIndexOf(".") ?? -1;
+  return title === undefined || dot < 0 ? undefined : title.slice(dot + 1);
+};
+
+/** A language's logo, in its own color. */
+const Logo = ({ path, hex }: { path: string; hex: string }) => (
+  <svg
+    viewBox="0 0 24 24"
+    width={16}
+    height={16}
+    aria-hidden="true"
+    focusable="false"
+    {...stylex.props(styles.logo)}
+  >
+    <path d={path} fill={logoColor(hex)} />
+  </svg>
+);
 
 /**
  * A fenced code block of the documentation. Markdown wraps the lines of its own blocks, which
  * breaks what is drawn in columns, such as the diagram of the architecture, on a phone; this one
  * scrolls sideways instead, as the documentation of other projects does. It gets the languages
- * that Markdown would have looked up for it.
+ * that Markdown would have looked up for it. A block of a language, or with a title, has a bar
+ * above the code with the language's logo, its name or the title, and the button that copies it.
  */
 export const DocCode = ({
   code,
@@ -36,19 +84,53 @@ export const DocCode = ({
   /** The lines start with `+`, `-` or a space, and are drawn as a diff. */
   diff?: boolean;
   wrap?: boolean;
-}) => (
-  <CodeBlock
-    code={code}
-    language={
-      CODE_LANGUAGES.findLast((listed) => listed.identifiers.includes(language ?? "")) ?? language
-    }
-    title={title}
-    highlightLines={lines === undefined || lines.length === 0 ? undefined : [...lines]}
-    hasLineNumbers={lineNumbers}
-    isDiff={diff}
-    isWrapped={wrap}
-    isCollapsible
-    width="100%"
-    xstyle={styles.block}
-  />
-);
+}) => {
+  const t = useT();
+  const [isCopied, copy] = useCopied(code);
+  const named = languageOf(language);
+  const icon = named?.icon ?? languageOf(extensionOf(title))?.icon;
+  const label = title ?? (diff ? `${named?.name ?? ""} diff`.trim() : named?.name);
+  const body = (
+    <CodeBlock
+      code={code}
+      language={
+        CODE_LANGUAGES.findLast((listed) => listed.identifiers.includes(language ?? "")) ?? language
+      }
+      highlightLines={lines === undefined || lines.length === 0 ? undefined : [...lines]}
+      hasLineNumbers={lineNumbers}
+      isDiff={diff}
+      isWrapped={wrap}
+      isCollapsible
+      width="100%"
+      xstyle={label === undefined ? styles.block : undefined}
+      {...(label === undefined ? {} : { container: "section", hasCopyButton: false })}
+      hasLanguageLabel={false}
+    />
+  );
+  if (label === undefined) return body;
+  return (
+    <VStack xstyle={styles.frame}>
+      <HStack align="center" gap={2} xstyle={styles.header}>
+        <HStack align="center" gap={2} xstyle={styles.name}>
+          {icon === undefined ? (
+            <FileText size={16} aria-hidden />
+          ) : (
+            <Logo path={icon.path} hex={icon.hex} />
+          )}
+          <Text type="label" color="secondary">
+            {label}
+          </Text>
+        </HStack>
+        <IconButton
+          label={isCopied ? t("code.copied") : t("code.copy")}
+          tooltip={isCopied ? t("code.copied") : t("code.copy")}
+          variant="ghost"
+          size="sm"
+          icon={isCopied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+          onClick={copy}
+        />
+      </HStack>
+      {body}
+    </VStack>
+  );
+};
