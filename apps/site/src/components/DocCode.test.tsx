@@ -95,6 +95,13 @@ describe("a fenced code block of the documentation", () => {
     expect(screen.getByRole("button", { name: "Copy code" })).toBeTruthy();
   });
 
+  it("does nothing, and does not throw, where the page has no clipboard", () => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    view({ code: "echo hi", language: "bash" });
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+    expect(screen.getByRole("button", { name: "Copy code" })).toBeTruthy();
+  });
+
   it("stays as it was when the browser refuses the clipboard", async () => {
     const writeText = vi.fn().mockRejectedValue(new Error("no"));
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });

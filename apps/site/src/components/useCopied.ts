@@ -15,6 +15,8 @@ export const useCopied = (text: string): [boolean, () => void] => {
     return () => clearTimeout(timer);
   }, [isCopied]);
   const copy = () => {
+    // A page served over plain HTTP, other than from localhost, has no clipboard to write to.
+    if (typeof navigator.clipboard?.writeText !== "function") return;
     navigator.clipboard.writeText(text).then(
       () => setIsCopied(true),
       () => undefined,

@@ -171,26 +171,15 @@ describe("TocRail", () => {
     expect(current()).toEqual(["Three"]);
   });
 
-  it("treats a heading missing from the page as at the top", () => {
+  it("does not count a heading missing from the page as reached", () => {
     place({ one: 500 });
     render(<TocRail items={ITEMS} offset={80} label="On this page" />);
-    expect(current()).toEqual(["Three"]);
+    expect(current()).toEqual(["One"]);
   });
 
   it("lists nothing, and marks nothing, for a page with no headings", () => {
     render(<TocRail items={ITEMS.slice(0, 1)} offset={80} label="On this page" />);
     expect(screen.queryAllByRole("link", { hidden: true })).toHaveLength(0);
-  });
-
-  it("draws at once for a reader who asks for less motion", () => {
-    place({ one: 10, two: 400, three: 800 });
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("reduce"),
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }));
-    render(<TocRail items={ITEMS} offset={80} label="On this page" />);
-    expect(screen.getByRole("navigation").style.getPropertyValue("--bm-draw")).toBe("1ms");
   });
 
   it("removes its listeners when it goes", () => {

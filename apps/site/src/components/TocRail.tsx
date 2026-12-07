@@ -29,10 +29,6 @@ export const currentIndex = (tops: readonly number[], line: number): number | nu
   return found;
 };
 
-const reducedMotion = (): boolean =>
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /**
  * How far a heading is from where a link to it lands it: its scroll margin and the page's scroll
  * padding, or `offset` when it has neither. At 0 or below the reader has reached it.
@@ -44,7 +40,7 @@ const px = (value: string): number => {
 
 const distanceToLanding = (id: string, offset: number): number => {
   const heading = document.getElementById(id);
-  if (heading === null) return 0;
+  if (heading === null) return Number.POSITIVE_INFINITY;
   const landing =
     px(getComputedStyle(heading).scrollMarginTop) +
     px(getComputedStyle(document.documentElement).scrollPaddingTop);
@@ -113,7 +109,6 @@ export const TocRail = ({
     shown.map((item) => item.id),
     offset,
   );
-  const calm = typeof window !== "undefined" && reducedMotion();
   return (
     <BranchedMenu
       items={treeOf(shown)}
@@ -128,8 +123,6 @@ export const TocRail = ({
       trunk={10}
       radius={8}
       fontSize={13}
-      drawDuration={calm ? 1 : 400}
-      foldDuration={calm ? 1 : 300}
     />
   );
 };
