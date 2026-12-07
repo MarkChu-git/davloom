@@ -212,6 +212,19 @@ describe("steps", () => {
     expect(within(items[1] ?? document.body).getByText("Open it.")).toBeTruthy();
   });
 
+  it("gives each heading the anchor the page's table of contents holds, in a step too", () => {
+    show("## 甲\n\n:::steps\n### 乙\n\n### 丙\n:::\n\n:::tip\n## 丁\n:::\n\n## 戊", "zh-CN");
+    const ids = screen.getAllByRole("heading").map((heading) => heading.id);
+    expect(ids).toEqual(["section", "section-1", "section-2", "section-3", "section-4"]);
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "甲",
+      "乙",
+      "丙",
+      "丁",
+      "戊",
+    ]);
+  });
+
   it("works with no text above the steps", () => {
     show(":::steps\n### Only\n\nx\n:::");
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
