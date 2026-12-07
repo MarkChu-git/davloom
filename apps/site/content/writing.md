@@ -203,6 +203,25 @@ npm install --save-dev vitest
 npm install --save-dev vitest
 ```
 
+## Math
+
+Text between dollar signs is a formula in LaTeX syntax, drawn by the browser as MathML. Two dollar
+signs on lines of their own make a block.
+
+```md
+Euler's identity is $e^{i\pi} + 1 = 0$.
+
+$$
+\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
+$$
+```
+
+Euler's identity is $e^{i\pi} + 1 = 0$.
+
+$$
+\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
+$$
+
 ## Table of contents
 
 A `toc` container lists the headings of the page, as the box that opens and closes.
