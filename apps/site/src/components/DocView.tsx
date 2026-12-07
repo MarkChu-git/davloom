@@ -1,22 +1,40 @@
+import { Breadcrumbs, BreadcrumbItem } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Markdown } from "@astryxdesign/core/Markdown";
 import { Outline, useOutlineFromMarkdown } from "@astryxdesign/core/Outline";
 import { Text } from "@astryxdesign/core/Text";
-import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import { colorVars, radiusVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { useMemo } from "react";
-import { anchorIn, sourceOf } from "../content/docs";
-import { docPath, editUrl, groupOf, neighbours, rewriteLinks, type DocPage } from "../content/nav";
+import { withLocale } from "../i18n/locale";
+import { anchorIn, lastUpdated, sourceOf } from "../content/docs";
+import {
+  docPath,
+  editUrl,
+  feedbackUrl,
+  groupOf,
+  headingsOf,
+  neighbours,
+  rewriteLinks,
+  type DocPage,
+} from "../content/nav";
+import { MessageSquareWarning } from "lucide-react";
 import { GithubMark } from "./GithubMark";
 import { useT } from "../i18n/context";
 import { groupTitle, pageText } from "../i18n/messages/content";
-import { CODE_LANGUAGES, DocCode } from "./DocCode";
+import { DocMarkdown } from "../markdown/DocMarkdown";
+import { PageHeadings } from "../markdown/pageContext";
+import { PageActions } from "./PageActions";
 import { Pager } from "./Pager";
 import { docsNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";
 
 const OUTLINE_BREAKPOINT = "@media (max-width: 1180px)";
+
+/** A day, written in the reader's language; in UTC, so the prerendered text and the browser's agree. */
+const formatDate = (iso: string, locale: string): string =>
+  new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso));
 
 const styles = stylex.create({
   layout: {
@@ -32,6 +50,16 @@ const styles = stylex.create({
   // starts at the edge of the text above it, not 12px in.
   flush: { marginInlineStart: `calc(${spacingVars["--spacing-3"]} * -1)` },
   article: { flex: 1, minWidth: 0, maxWidth: "46rem" },
+  // Under 1180px the rail has no room beside the page, so its list moves above the text.
+  folded: {
+    display: { default: "none", [OUTLINE_BREAKPOINT]: "block" },
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: colorVars["--color-border"],
+    borderRadius: radiusVars["--radius-element"],
+    paddingInline: spacingVars["--spacing-3"],
+  },
+  bar: { justifyContent: "space-between", flexWrap: "wrap" },
   rail: {
     position: "sticky",
     top: spacingVars["--spacing-8"],
@@ -50,7 +78,9 @@ export const DocView = ({ page }: { page: DocPage }) => {
     [page, locale],
   );
   const items = useOutlineFromMarkdown(markdown);
+  const headings = useMemo(() => headingsOf(markdown), [markdown]);
   const { previous, next } = neighbours(page);
+  const updated = lastUpdated(page, locale);
   const group = groupOf(page);
   const target = (other: DocPage) => ({
     label: pageText(other, locale).label,
@@ -60,17 +90,31 @@ export const DocView = ({ page }: { page: DocPage }) => {
     <SiteShell navigation={docsNavigation(page, locale)} section="docs">
       <HStack gap={10} xstyle={styles.layout}>
         <VStack gap={6} xstyle={styles.article}>
-          <Text type="supporting" color="accent">
-            {group === undefined ? undefined : groupTitle(group.title, locale)}
-          </Text>
-          <Markdown
-            contentWidth="100%"
-            codeLanguages={CODE_LANGUAGES}
-            components={{ code: DocCode }}
+          <HStack gap={3} align="center" xstyle={styles.bar}>
+            <Breadcrumbs variant="supporting" label={t("doc.breadcrumb")}>
+              <BreadcrumbItem href={withLocale("/docs", locale)}>{t("nav.docs")}</BreadcrumbItem>
+              {group === undefined ? null : (
+                <BreadcrumbItem>{groupTitle(group.title, locale)}</BreadcrumbItem>
+              )}
+              <BreadcrumbItem isCurrent>{pageText(page, locale).label}</BreadcrumbItem>
+            </Breadcrumbs>
+            <PageActions page={page} markdown={sourceOf(page, locale)} />
+          </HStack>
+          <Collapsible
+            trigger={<Text weight="semibold">{t("doc.onThisPage")}</Text>}
+            defaultIsOpen={false}
+            xstyle={styles.folded}
           >
-            {markdown}
-          </Markdown>
-          <HStack xstyle={styles.flush}>
+            <Outline
+              items={items.filter((item) => item.level > 1)}
+              label={t("doc.onThisPage")}
+              density="compact"
+            />
+          </Collapsible>
+          <PageHeadings value={headings}>
+            <DocMarkdown source={markdown} />
+          </PageHeadings>
+          <HStack xstyle={styles.flush} gap={2} wrap="wrap">
             <Button
               label={t("doc.edit")}
               variant="ghost"
@@ -80,7 +124,21 @@ export const DocView = ({ page }: { page: DocPage }) => {
               target="_blank"
               rel="noopener noreferrer"
             />
+            <Button
+              label={t("doc.feedback")}
+              variant="ghost"
+              size="sm"
+              icon={<MessageSquareWarning size={16} aria-hidden />}
+              href={feedbackUrl(page, pageText(page, locale).label, locale)}
+              target="_blank"
+              rel="noopener noreferrer"
+            />
           </HStack>
+          {updated === undefined ? null : (
+            <Text type="supporting" color="secondary">
+              {t("doc.lastUpdated", { date: formatDate(updated, locale) })}
+            </Text>
+          )}
           <Pager
             previous={previous === undefined ? undefined : target(previous)}
             next={next === undefined ? undefined : target(next)}

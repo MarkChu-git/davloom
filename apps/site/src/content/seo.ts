@@ -1,5 +1,5 @@
 import { OPERATIONS, referencePath } from "../api/spec";
-import { DOC_GROUPS, DOC_PAGES, SITE_URL, docPath, type DocPage } from "./nav";
+import { DOC_GROUPS, DOC_PAGES, SITE_URL, docPath, markdownPath, type DocPage } from "./nav";
 import { DEFAULT_LOCALE, LOCALES, withLocale } from "../i18n/locale";
 import { operationText, pageText } from "../i18n/messages/content";
 
@@ -43,8 +43,8 @@ const SUMMARY =
 
 /**
  * llms.txt, as llmstxt.org describes it: the site's name, a summary and the pages of its
- * documentation and of its API reference, each with a line on what it says, for a model that reads
- * the site.
+ * documentation, each linked to its Markdown file (`/docs/quickstart.md`), and of its API reference,
+ * each with a line on what it says, for a model that reads the site.
  */
 export const llmsTxt = (): string => {
   const sections = DOC_GROUPS.map(
@@ -53,7 +53,7 @@ export const llmsTxt = (): string => {
         .map((page) =>
           link(
             page.label,
-            docPath(page, DEFAULT_LOCALE),
+            markdownPath(page, DEFAULT_LOCALE),
             pageText(page, DEFAULT_LOCALE).description,
           ),
         )
