@@ -17,6 +17,8 @@
     "formal/**",
     // React Bits' LightRays as published (apps/site/THIRD_PARTY.md); it is not ours to rewrite.
     "apps/site/src/effects/LightRays.tsx",
+    // React Bits' BranchedMenu as published (apps/site/THIRD_PARTY.md); it is not ours to rewrite.
+    "apps/site/src/effects/BranchedMenu.tsx",
     ".claude/**",
     "packages/ui/src/themes/davloom.js",
     "packages/ui/src/themes/davloom.d.ts",

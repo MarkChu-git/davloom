@@ -87,6 +87,8 @@ export default defineConfig({
         // React Bits' LightRays as published (apps/site/THIRD_PARTY.md): a smoke test runs it, but its
         // branches are the upstream's, not ours to pin.
         "apps/site/src/effects/LightRays.tsx",
+        // React Bits' BranchedMenu as published, with the changes in the same file.
+        "apps/site/src/effects/BranchedMenu.tsx",
       ],
       // "nested" gives each package one total row, the coverage its thresholds are checked against.
       // Vitest hides fully covered files when it detects an AI agent; list every file everywhere.
