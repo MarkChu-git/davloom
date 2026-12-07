@@ -205,7 +205,7 @@ test.describe("finding", () => {
   }) => {
     await page.goto("/zh/docs");
     await bar(page, "zh-CN").search.click();
-    await input(page).fill("reverse proxy");
+    await input(page).fill("without docker");
     // The empty answer is the one to wait for: the list before the query had every page in it.
     await expect(results(page)).toHaveCount(0);
   });

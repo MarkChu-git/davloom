@@ -8,6 +8,17 @@
 /** The language of the fence that stands where a block was; its body is the block's number. */
 export const SLOT_LANGUAGE = "davloomslot";
 
+/** What ends the address of an image that is inside a link, so the renderer does not zoom it. */
+export const LINKED_IMAGE = "#davloom-linked";
+
+/** An image inside a link, `[![alt](src)](href)`, gets `LINKED_IMAGE` after its address. */
+const markLinkedImages = (line: string): string =>
+  line.replace(
+    /\[!\[([^\]]*)\]\(([^)\s#]+)((?:\s+"[^"]*")?)\)\]\(/g,
+    (_all, alt: string, src: string, title: string) =>
+      `[![${alt}](${src}${LINKED_IMAGE}${title})](`,
+  );
+
 /** A fenced code block, with what its info string asked for. */
 export interface CodeSpec {
   readonly lang: string;
@@ -302,7 +313,7 @@ export const prepare = (source: string): Prepared => {
       index = last;
       continue;
     }
-    out.push(line);
+    out.push(markLinkedImages(line));
   }
   return { markdown: out.join("\n"), blocks };
 };

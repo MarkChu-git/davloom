@@ -142,6 +142,26 @@ describe("TocRail", () => {
     expect(opened("One")).toBe("true");
   });
 
+  it("reaches a heading where its own scroll margin lands it, not at the offset", () => {
+    place({ one: -900, two: 100, three: 600 });
+    for (const id of ["one", "two", "three"])
+      document.getElementById(id)?.style.setProperty("scroll-margin-top", "160px");
+    render(<TocRail items={ITEMS} offset={80} label="On this page" />);
+    // 100px below the top is above 160px: two has been reached, three has not.
+    expect(current()).toEqual(["Two"]);
+  });
+
+  it("adds the scroll padding of the page to the margin of a heading", () => {
+    place({ one: -900, two: 100, three: 150 });
+    for (const id of ["one", "two", "three"])
+      document.getElementById(id)?.style.setProperty("scroll-margin-top", "40px");
+    document.documentElement.style.setProperty("scroll-padding-top", "120px");
+    render(<TocRail items={ITEMS} offset={80} label="On this page" />);
+    // 40 + 120 = 160: three, at 150, has been reached.
+    expect(current()).toEqual(["Three"]);
+    document.documentElement.style.removeProperty("scroll-padding-top");
+  });
+
   it("marks the last heading at the end of the page, though it never reaches the line", () => {
     place({ one: -900, two: -400, three: 300 });
     vi.stubGlobal("scrollY", 2000);

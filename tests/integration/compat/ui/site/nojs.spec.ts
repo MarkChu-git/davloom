@@ -34,10 +34,12 @@ test.describe("without JavaScript", () => {
 
   test("the links of the bar and the sidebar are real links", async ({ page }) => {
     await page.goto("/docs/quickstart", { waitUntil: "load" });
-    await expect(page.getByRole("link", { name: "Docs", exact: true })).toHaveAttribute(
-      "href",
-      "/docs",
-    );
+    // The page's own breadcrumb has a "Docs" link too: the bar's is the one in the bar.
+    await expect(
+      page
+        .getByRole("navigation", { name: "Davloom" })
+        .getByRole("link", { name: "Docs", exact: true }),
+    ).toHaveAttribute("href", "/docs");
     await expect(page.getByRole("link", { name: "API", exact: true })).toHaveAttribute(
       "href",
       "/reference",

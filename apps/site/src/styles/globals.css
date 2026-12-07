@@ -26,6 +26,9 @@ body {
 .davloom-heading-anchor {
   opacity: 0;
 }
+.davloom-heading-anchor::before {
+  content: "#";
+}
 :is(h2, h3, h4, h5, h6):hover > .davloom-heading-anchor,
 .davloom-heading-anchor:focus-visible {
   opacity: 1;

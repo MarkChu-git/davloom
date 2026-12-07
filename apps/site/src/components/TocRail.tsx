@@ -33,7 +33,25 @@ const reducedMotion = (): boolean =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** The scroll position's heading: it follows the page, as a heading lands `offset`px below the top. */
+/**
+ * How far a heading is from where a link to it lands it: its scroll margin and the page's scroll
+ * padding, or `offset` when it has neither. At 0 or below the reader has reached it.
+ */
+const px = (value: string): number => {
+  const length = Number.parseFloat(value);
+  return Number.isFinite(length) ? length : 0;
+};
+
+const distanceToLanding = (id: string, offset: number): number => {
+  const heading = document.getElementById(id);
+  if (heading === null) return 0;
+  const landing =
+    px(getComputedStyle(heading).scrollMarginTop) +
+    px(getComputedStyle(document.documentElement).scrollPaddingTop);
+  return heading.getBoundingClientRect().top - (landing > 0 ? landing : offset);
+};
+
+/** The heading the reader is at, as the page scrolls: the last one a link would have landed above. */
 export const useActiveHeading = (ids: readonly string[], offset: number): number | null => {
   const [active, setActive] = useState<number | null>(ids.length === 0 ? null : 0);
   // The list is the same while its ids are, so the scroll listener is not set again for each render.
@@ -41,14 +59,12 @@ export const useActiveHeading = (ids: readonly string[], offset: number): number
   useEffect(() => {
     const list = key === "" ? [] : key.split("\n");
     const update = () => {
-      const tops = list.map((id) => document.getElementById(id)?.getBoundingClientRect().top ?? 0);
+      const tops = list.map((id) => distanceToLanding(id, offset));
       // A page scrolled to its end marks the last heading, even when it is too near the end to reach the line.
       const atEnd =
         window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
       setActive(
-        atEnd && list.length > 0 && window.scrollY > 0
-          ? list.length - 1
-          : currentIndex(tops, offset + 1),
+        atEnd && list.length > 0 && window.scrollY > 0 ? list.length - 1 : currentIndex(tops, 1),
       );
     };
     update();

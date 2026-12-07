@@ -1,6 +1,7 @@
 import { array, assert, constantFrom, property } from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  LINKED_IMAGE,
   PACKAGE_MANAGERS,
   SLOT_LANGUAGE,
   convertCommand,
@@ -277,5 +278,31 @@ describe("preparing a page", () => {
         },
       ),
     );
+  });
+});
+
+describe("an image inside a link", () => {
+  it.each([
+    ["[![a](x.svg)](https://e.com)", `[![a](x.svg${LINKED_IMAGE})](https://e.com)`],
+    ['[![a](x.svg "T")](u)', `[![a](x.svg${LINKED_IMAGE} "T")](u)`],
+    [
+      "see [![](x.svg)](u) and [![b](y.png)](v)",
+      `see [![](x.svg${LINKED_IMAGE})](u) and [![b](y.png${LINKED_IMAGE})](v)`,
+    ],
+    ["![a](x.png)", "![a](x.png)"],
+    ["[a link](u)", "[a link](u)"],
+    ["[![a](x.svg#top)](u)", "[![a](x.svg#top)](u)"],
+  ])("%s becomes %s", (line, expected) => {
+    expect(prepare(line).markdown).toBe(expected);
+  });
+
+  it("is left alone inside a code fence", () => {
+    const source = "```md\n[![a](x.svg)](u)\n```";
+    expect(prepare(source).blocks).toEqual([
+      expect.objectContaining({
+        kind: "code",
+        spec: expect.objectContaining({ code: "[![a](x.svg)](u)" }),
+      }),
+    ]);
   });
 });
