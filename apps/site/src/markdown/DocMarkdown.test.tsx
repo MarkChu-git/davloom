@@ -39,6 +39,11 @@ describe("a page with Markdown only", () => {
 });
 
 describe("callouts", () => {
+  it("leaves a container named as an object's own property as a plain container", () => {
+    show(":::constructor\ntext\n:::\n\n:::toString\nmore\n:::");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it.each([
     ["note", "Note"],
     ["info", "Info"],
@@ -122,6 +127,18 @@ describe("tabs", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Linux" }));
     expect(screen.getByText("linux text")).toBeTruthy();
     vi.restoreAllMocks();
+  });
+
+  it("keeps the choice when the browser reads storage but cannot write to it", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+    show(source);
+    fireEvent.click(screen.getByRole("tab", { name: "Linux" }));
+    expect(screen.getByText("linux text")).toBeTruthy();
+    expect(screen.queryByText("mac text")).toBeNull();
+    vi.restoreAllMocks();
+    // Storage works again: the next choice is stored, and the page's own choice is forgotten.
+    fireEvent.click(screen.getByRole("tab", { name: "macOS" }));
+    expect(localStorage.getItem("davloom.tabs.os")).toBe("macOS");
   });
 
   it("follows a change made in another window", () => {
