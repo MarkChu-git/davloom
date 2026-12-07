@@ -2,14 +2,23 @@
 
 `apps/site` is under the AGPL-3.0-only license of the repository, except for the files below.
 
-## React Bits: LightRays
+## React Bits: LightRays and BranchedMenu
 
 `src/effects/LightRays.tsx` is the `LightRays` background of
 [React Bits](https://reactbits.dev/backgrounds/light-rays) by David Haz, as it is published, with two
 changes: the original's CSS file is two style objects in the file, and the `"use client"` line is gone.
 The page's color scheme and the choice of settings are in `HeroRays.tsx`, which is the site's own.
 
-This file stays under the license below, not the AGPL. It is used here as part of a website. The
+`src/effects/BranchedMenu.tsx` and `BranchedMenu.css` are the `BranchedMenu` component of
+[React Bits](https://reactbits.dev/components/branched-menu) by David Haz, as it is published, with
+these changes: the `"use client"` line is gone; there is no icon library (an icon is a node, and the
+sample items have none); a section or a row may be a link; the page may choose the selected row, which
+opens its section and closes the others; the landmark may have a name; the menu works without
+`ResizeObserver`; a link looks as a button does, shows where the keyboard is, and a long name is cut
+short. The page's tree of headings, its scroll position and the choice of settings are in
+`components/TocRail.tsx`, which is the site's own.
+
+These files stay under the license below, not the AGPL. It is used here as part of a website. The
 license does not let anyone sell, sublicense or redistribute the component itself, alone, in a bundle
 or as a port, so a copy of this repository is not a license to do so with this file.
 
