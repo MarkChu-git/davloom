@@ -36,6 +36,8 @@ export const zhCN: Messages = {
   "doc.actions": "页面操作",
   "doc.copyMarkdown": "复制 Markdown",
   "doc.copied": "已复制",
+  "code.copy": "复制代码",
+  "code.copied": "已复制",
   "doc.viewMarkdown": "查看 Markdown",
   "doc.openIn": "在以下应用中打开",
   "doc.openClaude": "在 Claude 中打开",

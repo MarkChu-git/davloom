@@ -34,6 +34,8 @@ export const en = {
   "doc.actions": "Page actions",
   "doc.copyMarkdown": "Copy Markdown",
   "doc.copied": "Copied",
+  "code.copy": "Copy code",
+  "code.copied": "Copied",
   "doc.viewMarkdown": "View as Markdown",
   "doc.openIn": "Open in",
   "doc.openClaude": "Open in Claude",
