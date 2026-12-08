@@ -40,6 +40,8 @@ export type Block =
   | { readonly kind: "codegroup"; readonly items: readonly CodeSpec[] }
   /** A Markdown fence marked `example`: shown as what it renders to and as the Markdown itself. */
   | { readonly kind: "example"; readonly code: string }
+  /** A `math` fence: a formula as a block, written the way Fumadocs writes one. */
+  | { readonly kind: "math"; readonly code: string }
   | {
       readonly kind: "directive";
       readonly name: string;
@@ -271,6 +273,11 @@ export const prepare = (source: string): Prepared => {
       // A word inside a quoted value, as in `title="an example"`, is not the flag.
       if (EXAMPLE_INFO.test((fence[3] ?? "").trim().replace(/"[^"]*"|'[^']*'/g, '""'))) {
         place({ kind: "example", code: body }, indent);
+        tabbed = undefined;
+        continue;
+      }
+      if (info.lang === "math") {
+        place({ kind: "math", code: body }, indent);
         tabbed = undefined;
         continue;
       }

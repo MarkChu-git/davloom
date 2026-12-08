@@ -6,6 +6,7 @@ import { languageLinks, pageMeta } from "../../../i18n/head";
 import { DEFAULT_LOCALE, localeOfSegment } from "../../../i18n/locale";
 import { pageText } from "../../../i18n/messages/content";
 import { loadMathFor } from "../../../markdown/math";
+import { mathLinks } from "../../../markdown/mathLinks";
 
 const first = pageBySlug("");
 
@@ -28,7 +29,7 @@ export const Route = createFileRoute("/{-$locale}/docs/")({
             },
             locale,
           ),
-          links: languageLinks(basePath(first), locale),
+          links: [...languageLinks(basePath(first), locale), ...mathLinks(sourceOf(first, locale))],
         };
   },
   component: () => (first === undefined ? null : <DocView page={first} />),

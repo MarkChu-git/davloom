@@ -66,6 +66,7 @@ const ExampleView = ({ code }: { code: string }) => {
 const BlockView = ({ block }: { block: Block }) => {
   if (block.kind === "code") return <CodeView spec={block.spec} />;
   if (block.kind === "example") return <ExampleView code={block.code} />;
+  if (block.kind === "math") return <MathView value={block.code} display="block" />;
   if (block.kind === "codegroup") {
     return (
       <PersistedTabs

@@ -293,26 +293,27 @@ describe("a container the site has no component for", () => {
   });
 });
 
-describe("math before a route has loaded the engine", () => {
-  it("shows the formula as it was written", () => {
-    show("Inline $x^2$ here");
-    expect(document.querySelector("math")).toBeNull();
-    expect(screen.getByText("$x^2$").tagName).toBe("CODE");
-  });
-});
-
 describe("math", () => {
   beforeAll(loadMath);
 
-  it("draws a formula between dollar signs as MathML, inline and as a block", () => {
+  it("sets a formula between dollar signs with KaTeX, inline and as a block", () => {
     show("Inline $x^2$ and\n\n$$\n\\frac{a}{b}\n$$");
+    expect(document.querySelectorAll(".katex")).toHaveLength(2);
     expect(document.querySelectorAll("math")).toHaveLength(2);
+    expect(document.querySelectorAll(".katex-display")).toHaveLength(1);
     expect(document.querySelector('math[display="block"]')).not.toBeNull();
+  });
+
+  it("sets a math fence as a block, as Fumadocs does", () => {
+    show("```math\n\\sum_{i=1}^n i\n```");
+    expect(document.querySelectorAll(".katex-display")).toHaveLength(1);
+    expect(document.querySelector("pre")).toBeNull();
   });
 
   it("shows a formula it cannot read instead of failing", () => {
     show("Broken $\\notacommand$ here");
-    expect(document.querySelector("math")).not.toBeNull();
+    expect(document.querySelector("[mathcolor]")).not.toBeNull();
+    expect(document.body.textContent).toContain("\\notacommand");
   });
 
   it("leaves a dollar sign that opens no formula", () => {

@@ -1,0 +1,3 @@
+/* KaTeX's stylesheet and fonts. Only a page that has a formula links this file, so no other page
+   downloads them; the swap build of the stylesheet shows the text before its fonts arrive. */
+@import "katex/dist/katex-swap.min.css";

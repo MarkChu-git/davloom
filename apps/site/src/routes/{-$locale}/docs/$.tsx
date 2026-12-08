@@ -6,6 +6,7 @@ import { languageLinks, pageMeta } from "../../../i18n/head";
 import { DEFAULT_LOCALE, localeOfSegment } from "../../../i18n/locale";
 import { pageText } from "../../../i18n/messages/content";
 import { loadMathFor } from "../../../markdown/math";
+import { mathLinks } from "../../../markdown/mathLinks";
 
 export const Route = createFileRoute("/{-$locale}/docs/$")({
   loader: async ({ params }) => {
@@ -27,7 +28,10 @@ export const Route = createFileRoute("/{-$locale}/docs/$")({
             },
             locale,
           ),
-          links: languageLinks(basePath(loaderData), locale),
+          links: [
+            ...languageLinks(basePath(loaderData), locale),
+            ...mathLinks(sourceOf(loaderData, locale)),
+          ],
         };
   },
   component: () => <DocView page={Route.useLoaderData()} />,
