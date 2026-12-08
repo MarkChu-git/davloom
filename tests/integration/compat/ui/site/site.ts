@@ -110,6 +110,9 @@ export const sideways = (page: Page): Promise<string[]> =>
     for (const element of document.querySelectorAll("body *")) {
       const style = getComputedStyle(element);
       if (style.display === "none" || style.visibility === "hidden") continue;
+      // What an SVG draws is clipped by the SVG itself, on purpose: KaTeX draws a long radical sign
+      // in a short box and shows the part that fits. The SVG's own box is still checked.
+      if (element instanceof SVGElement && element.tagName.toLowerCase() !== "svg") continue;
       const box = element.getBoundingClientRect();
       if (box.width <= 1 || box.height <= 1) continue;
       // A box that scrolls on purpose holds what is wider than it. One that only clips cuts the
