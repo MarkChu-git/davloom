@@ -4,6 +4,7 @@ import { HStack } from "@astryxdesign/core/Layout";
 import { Check, Copy, FileText } from "lucide-react";
 import { assistantUrl, markdownPath, type DocPage } from "../content/nav";
 import { useT } from "../i18n/context";
+import { ClaudeMark, MarkdownMark, OpenAIMark } from "./brandMarks";
 import { useCopied } from "./useCopied";
 
 /**
@@ -33,15 +34,17 @@ export const PageActions = ({ page, markdown }: { page: DocPage; markdown: strin
         placement="below"
         alignment="end"
         items={[
-          { label: t("doc.viewMarkdown"), href: markdownPath(page, locale) },
+          { label: t("doc.viewMarkdown"), icon: MarkdownMark, href: markdownPath(page, locale) },
           {
             label: t("doc.openClaude"),
+            icon: ClaudeMark,
             href: assistantUrl("claude", page, locale),
             target: "_blank",
             rel: "noopener noreferrer",
           },
           {
             label: t("doc.openChatGPT"),
+            icon: OpenAIMark,
             href: assistantUrl("chatgpt", page, locale),
             target: "_blank",
             rel: "noopener noreferrer",
