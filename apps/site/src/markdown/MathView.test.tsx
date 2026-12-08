@@ -3,6 +3,18 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+/** A page whose second formula appears when a button is pressed, as in a tab. */
+const Page = ({ View }: { View: typeof import("./MathView").MathView }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button onClick={() => setOpen(true)}>open</button>
+      {open ? <View value="y^3" display="inline" /> : null}
+      <View value="x^2" display="inline" />
+    </div>
+  );
+};
+
 afterEach(() => {
   vi.resetModules();
   document.body.innerHTML = "";
@@ -56,21 +68,11 @@ describe("a formula on a page that was prerendered", () => {
     vi.resetModules();
     const browser = await import("./math");
     const { MathView: Later } = await import("./MathView");
-    const Page = () => {
-      const [open, setOpen] = useState(false);
-      return (
-        <div>
-          <button onClick={() => setOpen(true)}>open</button>
-          {open ? <Later value="y^3" display="inline" /> : null}
-          <Later value="x^2" display="inline" />
-        </div>
-      );
-    };
     const container = document.createElement("div");
     document.body.append(container);
     container.innerHTML = `<div><button>open</button>${html}</div>`;
     await act(async () => {
-      hydrateRoot(container, <Page />);
+      hydrateRoot(container, <Page View={Later} />);
     });
     expect(browser.mathEngine()).toBeUndefined();
     await act(async () => {
