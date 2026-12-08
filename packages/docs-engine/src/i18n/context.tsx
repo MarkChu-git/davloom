@@ -44,7 +44,9 @@ export const engineTranslator = (
   locale: string,
   messages: Readonly<Partial<Record<EngineMessageKey, string>>> = NO_OVERRIDES,
 ): EngineTranslator => {
-  const catalog: EngineMessages = ENGINE_CATALOGS[locale] ?? en;
+  const catalog: EngineMessages = Object.hasOwn(ENGINE_CATALOGS, locale)
+    ? (ENGINE_CATALOGS[locale] ?? en)
+    : en;
   const t = (key: EngineMessageKey, values?: Readonly<Record<string, string | number>>): string => {
     const message = messages[key] ?? catalog[key];
     if (values === undefined) return message;

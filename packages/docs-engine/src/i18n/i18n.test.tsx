@@ -110,6 +110,13 @@ describe("the translator", () => {
     expect(engineTranslator("de")("diagram.name")).toBe("Diagram");
   });
 
+  it.each(["constructor", "toString", "__proto__", "hasOwnProperty"])(
+    "treats the language tag %j, a name every object has, as unknown",
+    (tag) => {
+      expect(engineTranslator(tag)("diagram.name")).toBe("Diagram");
+    },
+  );
+
   it("falls back to the engine's words for a key the host did not word", () => {
     const t = engineTranslator("en", { "diagram.name": "Chart" });
     expect(t("diagram.name")).toBe("Chart");
