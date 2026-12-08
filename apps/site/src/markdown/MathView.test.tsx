@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, useState } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -44,5 +44,41 @@ describe("a formula on a page that was prerendered", () => {
     expect(problems).toEqual([]);
     expect(container.innerHTML).toBe(html);
     expect(browser.mathEngine()).toBeUndefined();
+  });
+
+  it("sets a formula that appears after hydration, such as one in a tab the reader opens", async () => {
+    vi.resetModules();
+    const server = await import("./math");
+    await server.loadMath();
+    const { MathView } = await import("./MathView");
+    const html = renderToString(<MathView value="x^2" display="inline" />);
+
+    vi.resetModules();
+    const browser = await import("./math");
+    const { MathView: Later } = await import("./MathView");
+    const Page = () => {
+      const [open, setOpen] = useState(false);
+      return (
+        <div>
+          <button onClick={() => setOpen(true)}>open</button>
+          {open ? <Later value="y^3" display="inline" /> : null}
+          <Later value="x^2" display="inline" />
+        </div>
+      );
+    };
+    const container = document.createElement("div");
+    document.body.append(container);
+    container.innerHTML = `<div><button>open</button>${html}</div>`;
+    await act(async () => {
+      hydrateRoot(container, <Page />);
+    });
+    expect(browser.mathEngine()).toBeUndefined();
+    await act(async () => {
+      container.querySelector("button")?.click();
+    });
+    // Until the engine is in, the new formula shows as written; then KaTeX sets it.
+    await vi.waitFor(() => expect(container.querySelectorAll(".katex")).toHaveLength(2));
+    expect(browser.mathEngine()).toBeDefined();
+    expect(container.textContent).not.toContain("$y^3$");
   });
 });

@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
-import { mathEngine } from "./math";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { loadMath, mathEngine } from "./math";
 
 const styles = stylex.create({
   // KaTeX centers a block and spaces it from the text around it; this only lets a wide one scroll.
@@ -8,18 +9,37 @@ const styles = stylex.create({
 
 type Display = "inline" | "block";
 
+const never = () => () => {};
+
+/** Whether this render is the browser hydrating the page the server wrote. */
+const useHydrating = (): boolean =>
+  useSyncExternalStore(
+    never,
+    () => false,
+    () => true,
+  );
+
 /**
  * A formula written between dollar signs or in a `math` fence, set by KaTeX as Fumadocs does: it is
  * in the prerendered HTML, with MathML beside it for screen readers. A formula KaTeX cannot read
  * shows its text and the reason, in red, instead of failing the page.
  *
  * A route loads the engine before it draws a page that has a formula, on the server and on a visit
- * that starts in the browser. A page that arrives prerendered is hydrated without the engine, which
- * is a quarter of a megabyte a reader would wait for: the formulas the server wrote stay as they
- * are, and the engine comes only if the reader goes on to another page that has one.
+ * that starts in the browser. A prerendered page is hydrated without the engine, which is a quarter
+ * of a megabyte a reader would wait for: the formulas the server wrote stay as they are. A formula
+ * that appears later, as in a tab the reader opens, is not on the page yet, so it shows as it was
+ * written until the engine, loaded then, sets it.
  */
 export const MathView = ({ value, display }: { value: string; display: Display }) => {
+  const [hydrated] = useState(useHydrating());
+  const [, setLoaded] = useState(false);
   const engine = mathEngine();
+  useEffect(() => {
+    if (!hydrated && engine === undefined) void loadMath().then(() => setLoaded(true));
+  }, [hydrated, engine]);
+  if (engine === undefined && !hydrated) {
+    return <code>{display === "block" ? `$$${value}$$` : `$${value}$`}</code>;
+  }
   const html =
     engine?.renderToString(value, { displayMode: display === "block", throwOnError: false }) ?? "";
   return (
