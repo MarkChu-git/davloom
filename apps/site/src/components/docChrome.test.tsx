@@ -109,4 +109,21 @@ describe("the frame of a page of the documentation", () => {
     await openSite("/docs/quickstart");
     expect(screen.getAllByText("On this page")).toHaveLength(2);
   });
+
+  it("folds that table of contents into one button that opens and closes its list", async () => {
+    await openSite("/docs/quickstart");
+    const bar = screen.getByRole("button", { name: "On this page" });
+    expect(bar.getAttribute("aria-expanded")).toBe("false");
+    const list = document.getElementById(bar.getAttribute("aria-controls") ?? "");
+    if (list === null) throw new Error("the button controls nothing");
+    fireEvent.click(bar);
+    expect(bar.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .every((link) => link.getAttribute("href")?.startsWith("#")),
+    ).toBe(true);
+    fireEvent.click(bar);
+    expect(bar.getAttribute("aria-expanded")).toBe("false");
+  });
 });
