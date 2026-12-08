@@ -1,0 +1,48 @@
+# 图表和数学公式
+
+图表和公式在页面构建时绘制，所以它们已经在页面的 HTML 里。本页还演示了内容目录块。
+
+## 图表
+
+`dot` 围栏里写 Graphviz 的 DOT 语言描述的图，页面构建时就画成 SVG，所以它在页面的 HTML 里，跟随亮色和暗色，也不需要脚本。它支持 `rankdir`、分组（`subgraph cluster_…`）、`box`、`ellipse`、`diamond`、`cylinder` 和 `plaintext` 几种形状、虚线、连线标签、颜色 `accent`、`success`、`warning`、`danger` 和 `muted`，以及用 `URL` 把节点变成链接。
+
+````md example
+```dot
+digraph {
+  rankdir=LR
+  client [label="Client", shape=ellipse]
+  subgraph cluster_server {
+    label="Davloom"
+    api [label="API", color=accent]
+    store [label="Storage", shape=cylinder]
+  }
+  client -> api [label="WebDAV"]
+  api -> store
+}
+```
+````
+
+## 数学公式
+
+美元符号之间的文字是 LaTeX 语法的公式，与 Fumadocs 一样由 [KaTeX](https://katex.org) 排版。单独占行的两个美元符号构成公式块，`math` 代码块也一样。KaTeX 的样式和字体只在有公式的页面加载。
+
+````md example
+欧拉恒等式是 $e^{i\pi} + 1 = 0$。
+
+$$
+\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
+$$
+
+```math
+\sum_{k=1}^{n} k = \frac{n(n+1)}{2}
+```
+````
+
+## 内容目录
+
+`toc` 容器会把本页的标题列成一个可展开收起的目录框。
+
+```md example
+:::toc
+:::
+```

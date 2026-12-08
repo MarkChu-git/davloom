@@ -1,9 +1,10 @@
 # Writing the docs
 
 Every page of this site is a Markdown file. Besides plain Markdown (with GitHub's tables, task
-lists and strikethrough), a page can hold the blocks below. Each is written so that the file still
-reads well on GitHub: a fence, a GitHub alert or a `:::` container, which GitHub shows as plain
-lines.
+lists and strikethrough), a page can hold the blocks below, and those on the pages for
+[files and code blocks](/docs/writing/code) and for [diagrams and math](/docs/writing/diagrams).
+Each is written so that the file still reads well on GitHub: a fence, a GitHub alert or a `:::`
+container, which GitHub shows as plain lines.
 
 ## Callouts
 
@@ -82,113 +83,5 @@ Yes, on the Workers Free plan.
 No. It runs on Bun and on workerd.
 :::
 
-:::
-```
-
-## File trees
-
-A nested list in a `files` container is a tree. A name that ends in `/`, or that has items under
-it, is a folder.
-
-```md example
-:::files
-- apps/
-  - api/
-  - site/
-- packages/
-  - core/
-- package.json
-:::
-```
-
-## Code blocks
-
-The words after the language set what the block shows: `title="file.ts"`, `showLineNumbers`,
-`{1,3-5}` for lines to mark, and `wrap`. A comment ending a line can mark it too:
-`// [!code highlight]`, `// [!code ++]` and `// [!code --]` (the last two draw a diff).
-
-````md example
-```ts title="greeting.ts" showLineNumbers {2}
-const name = "Davloom";
-console.log(`Hello, ${name}`);
-```
-````
-
-````md example
-```ts title="greeting.ts"
-const name = "Davloom"; // [!code --]
-const name = "Loom"; // [!code ++]
-```
-````
-
-Blocks that follow each other and each name a `tab` share one set of tabs.
-
-````md example
-```bash tab="macOS"
-brew install rclone
-```
-
-```bash tab="Debian"
-sudo apt install rclone
-```
-````
-
-A fence of `npm` turns an npm command into the same command for pnpm, Yarn and Bun, and the tab a
-reader picks stays picked.
-
-````md example
-```npm
-npm install --save-dev vitest
-```
-````
-
-## Diagrams
-
-A `dot` fence holds a graph in Graphviz's DOT language, drawn as SVG when the page is built, so it
-is in the page's HTML, follows the light and dark colors and needs no script. It takes
-`rankdir`, clusters (`subgraph cluster_…`), the shapes `box`, `ellipse`, `diamond`, `cylinder` and
-`plaintext`, dashed lines, edge labels, the colors `accent`, `success`, `warning`, `danger` and
-`muted`, and `URL` to make a node a link.
-
-````md example
-```dot
-digraph {
-  rankdir=LR
-  client [label="Client", shape=ellipse]
-  subgraph cluster_server {
-    label="Davloom"
-    api [label="API", color=accent]
-    store [label="Storage", shape=cylinder]
-  }
-  client -> api [label="WebDAV"]
-  api -> store
-}
-```
-````
-
-## Math
-
-Text between dollar signs is a formula in LaTeX syntax, set by [KaTeX](https://katex.org), as in
-Fumadocs. Two dollar signs on lines of their own make a block, and so does a `math` fence. KaTeX's
-styles and fonts load only on a page that has a formula.
-
-````md example
-Euler's identity is $e^{i\pi} + 1 = 0$.
-
-$$
-\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
-$$
-
-```math
-\sum_{k=1}^{n} k = \frac{n(n+1)}{2}
-```
-````
-
-## Table of contents
-
-A `toc` container lists the headings of the page, as the box that opens and closes.
-
-```md example
-:::toc
 :::
 ```
