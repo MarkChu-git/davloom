@@ -67,6 +67,10 @@ const styles = stylex.create({
   foldedList: {
     maxHeight: "50vh",
     overflowY: "auto",
+    // Room inside the scroll box for the keyboard focus ring, which sits outside each link; the negative margin keeps the list as wide as before.
+    paddingInline: spacingVars["--spacing-2"],
+    marginInline: `calc(-1 * ${spacingVars["--spacing-2"]})`,
+    paddingBlockStart: spacingVars["--spacing-2"],
     paddingBlockEnd: spacingVars["--spacing-3"],
   },
   bar: { justifyContent: "space-between", flexWrap: "wrap" },
