@@ -58,7 +58,20 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderColor: colorVars["--color-border"],
     borderRadius: radiusVars["--radius-element"],
-    paddingInline: spacingVars["--spacing-3"],
+    backgroundColor: colorVars["--color-background-muted"],
+    paddingInline: spacingVars["--spacing-4"],
+  },
+  // The bar's row: tall enough to tap (44px), the label centred in it, the chevron after it.
+  foldedLabel: { minHeight: "2.75rem" },
+  // The list inside the bar: it scrolls rather than push the page down when a page has many headings.
+  foldedList: {
+    maxHeight: "50vh",
+    overflowY: "auto",
+    // Room inside the scroll box for the keyboard focus ring, which sits outside each link; the negative margin keeps the list as wide as before.
+    paddingInline: spacingVars["--spacing-2"],
+    marginInline: `calc(-1 * ${spacingVars["--spacing-2"]})`,
+    paddingBlockStart: spacingVars["--spacing-2"],
+    paddingBlockEnd: spacingVars["--spacing-3"],
   },
   bar: { justifyContent: "space-between", flexWrap: "wrap" },
   rail: {
@@ -108,15 +121,21 @@ export const DocView = ({ page }: { page: DocPage }) => {
             <PageActions page={page} markdown={sourceOf(page, locale)} />
           </HStack>
           <Collapsible
-            trigger={<Text weight="semibold">{t("doc.onThisPage")}</Text>}
+            trigger={
+              <HStack align="center" xstyle={styles.foldedLabel}>
+                <Text weight="semibold">{t("doc.onThisPage")}</Text>
+              </HStack>
+            }
             defaultIsOpen={false}
             xstyle={styles.folded}
           >
-            <Outline
-              items={items.filter((item) => item.level > 1)}
-              label={t("doc.onThisPage")}
-              density="compact"
-            />
+            <VStack xstyle={styles.foldedList}>
+              <Outline
+                items={items.filter((item) => item.level > 1)}
+                label={t("doc.onThisPage")}
+                density="compact"
+              />
+            </VStack>
           </Collapsible>
           <PageHeadings value={headings}>
             <PageLinks value={resolveLinks}>

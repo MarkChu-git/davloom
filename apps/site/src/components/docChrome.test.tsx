@@ -79,6 +79,29 @@ describe("the frame of a page of the documentation", () => {
     ).toMatch(/^https:\/\/chatgpt\.com\/\?hints=search&q=Read/);
   });
 
+  it("puts a logo before each item of the menu, hidden from assistive technology", async () => {
+    await openSite("/docs/quickstart");
+    fireEvent.click(screen.getByRole("button", { name: "Open in" }));
+    await screen.findByRole("menuitem", { name: "View as Markdown" });
+    const items = ["View as Markdown", "Open in Claude", "Open in ChatGPT"].map((name) =>
+      screen.getByRole("menuitem", { name }),
+    );
+    expect(items.map((item) => item.textContent)).toEqual([
+      "View as Markdown",
+      "Open in Claude",
+      "Open in ChatGPT",
+    ]);
+    const paths = items.map((item) => {
+      const svg = item.querySelector("svg");
+      expect(svg).not.toBeNull();
+      expect(svg?.getAttribute("aria-hidden")).toBe("true");
+      expect(svg?.getAttribute("fill")).toBe("currentColor");
+      expect(svg?.querySelector("path")?.getAttribute("d")?.length).toBeGreaterThan(100);
+      return svg?.querySelector("path")?.getAttribute("d");
+    });
+    expect(new Set(paths).size).toBe(3);
+  });
+
   it("links to a new issue that names the page", async () => {
     await openSite("/docs/security");
     const href =
@@ -112,5 +135,22 @@ describe("the frame of a page of the documentation", () => {
   it("has the table of contents above the text too, for a window with no room beside it", async () => {
     await openSite("/docs/quickstart");
     expect(screen.getAllByText("Sections on this page")).toHaveLength(2);
+  });
+
+  it("folds that table of contents into one button that opens and closes its list", async () => {
+    await openSite("/docs/quickstart");
+    const bar = screen.getByRole("button", { name: "On this page" });
+    expect(bar.getAttribute("aria-expanded")).toBe("false");
+    const list = document.getElementById(bar.getAttribute("aria-controls") ?? "");
+    if (list === null) throw new Error("the button controls nothing");
+    fireEvent.click(bar);
+    expect(bar.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .every((link) => link.getAttribute("href")?.startsWith("#")),
+    ).toBe(true);
+    fireEvent.click(bar);
+    expect(bar.getAttribute("aria-expanded")).toBe("false");
   });
 });
