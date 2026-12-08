@@ -127,7 +127,7 @@ and the Dashboard's API at `/api/*`; the WebDAV engine takes a Web standard `Req
 `Response`, and reaches storage, the database and identity only through Ports. Each runtime brings
 its Adapters: D1 and Durable Objects on Workers, SQLite and S3 on Bun. The Dashboard is a
 prerendered TanStack Start app built with Astryx. [Architecture](docs/architecture/overview.md)
-walks through the parts, and [Moving an instance](docs/deployment/migration.md) shows how to carry
+walks through the parts, and [Move an instance to another host](docs/deployment/migration.md) shows how to carry
 the records of one deployment to another.
 
 ## Develop

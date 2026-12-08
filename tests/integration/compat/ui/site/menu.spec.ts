@@ -101,7 +101,7 @@ test.describe("on a phone", () => {
     await bar(page, "en").menu.tap();
     const current = panel(page, "en").locator('[aria-current="page"]');
     // The section of the bar and the page of the sidebar.
-    await expect(current).toHaveText(["Docs", "Docker"]);
+    await expect(current).toHaveText(["Documentation", "Docker"]);
   });
 
   test("opens on the landing page with the top bar's links alone", async ({ page }) => {

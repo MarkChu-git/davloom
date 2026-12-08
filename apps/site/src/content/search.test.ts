@@ -39,7 +39,7 @@ describe("searchIndex", () => {
   it.each([
     ["docker", "Docker"],
     ["DOCKER", "Docker"],
-    ["quick", "Quickstart"],
+    ["quick", "Setup guide"],
     ["limits free", "Limits of the Free plan"],
     ["s3", "Docker"],
   ])("finds %j, with %j among the results", (query, label) => {

@@ -20,7 +20,7 @@ describe("the search", () => {
     expect(await screen.findByRole("dialog")).toBeDefined();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await user.click(screen.getByRole("button", { name: "Search" }));
+    await user.click(screen.getByRole("button", { name: "Search docs" }));
     expect(await screen.findByRole("dialog")).toBeDefined();
   });
 
@@ -46,14 +46,16 @@ describe("the landing page", () => {
   it("names the product, offers both ways to start and links the documentation", async () => {
     await openSite("/");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("WebDAV drive");
-    expect(screen.getByRole("link", { name: /get started/i }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: /set up davloom/i }).getAttribute("href")).toBe(
       "/docs/quickstart",
     );
     const deploy = screen.getAllByRole("link", { name: /deploy to cloudflare/i })[0];
     expect(deploy?.getAttribute("href")).toMatch(
       /^https:\/\/deploy\.workers\.cloudflare\.com\/\?url=/,
     );
-    expect(screen.getAllByRole("link", { name: "GitHub" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Source code on GitHub" }).length).toBeGreaterThan(
+      0,
+    );
     // The sidebar belongs to the documentation.
     expect(screen.queryByRole("navigation", { name: "Documentation" })).toBeNull();
   });
@@ -124,7 +126,7 @@ describe("the API reference", () => {
     }
     const sidebar = screen.getAllByRole("navigation", { name: "API reference" })[0]!;
     expect(within(sidebar).getByRole("link", { current: "page" }).textContent).toContain(
-      "Overview",
+      "API overview",
     );
   });
 
@@ -166,7 +168,7 @@ describe("the API reference", () => {
 
   it("says that a public route needs no session", async () => {
     await openSite("/reference/get-health");
-    expect(screen.getByText("Needs no session.")).toBeDefined();
+    expect(screen.getByText("No sign-in needed.")).toBeDefined();
   });
 
   it("shows the answers and the fields of an operation in Chinese on a Chinese page", async () => {
@@ -223,7 +225,7 @@ describe("links", () => {
   it("to another site are left to the browser", async () => {
     const user = userEvent.setup();
     const router = await openSite("/");
-    const external = screen.getAllByRole("link", { name: "GitHub" })[0]!;
+    const external = screen.getAllByRole("link", { name: "Source code on GitHub" })[0]!;
     external.addEventListener("click", (event) => event.preventDefault());
     await user.click(external);
     expect(router.state.location.pathname).toBe("/");
@@ -237,7 +239,9 @@ describe("the search", () => {
     await user.keyboard("{Control>}k{/Control}");
     const input = await screen.findByRole("combobox");
     await user.type(input, "docker");
-    await screen.findByText("Self-host on Bun with SQLite and any S3-compatible store.");
+    await screen.findByText(
+      "Run it on your own machine with Docker, keeping files in any S3-compatible store.",
+    );
     await user.keyboard("{ArrowDown}{Enter}");
     await waitFor(() => expect(router.state.location.pathname).toBe("/docs/deployment/docker"));
   });
@@ -257,7 +261,7 @@ describe("the search", () => {
     await openSite("/");
     // The bar holds a labelled button and an icon-only one; the stylesheet shows one of them.
     await user.click(screen.getAllByRole("button", { name: /search/i })[0]!);
-    expect((await screen.findAllByText("Cloudflare Workers Free")).length).toBeGreaterThan(1);
+    expect((await screen.findAllByText("Deploy on Cloudflare")).length).toBeGreaterThan(0);
   });
 
   it("opens from the one search button, which a phone's bar folds to its icon", async () => {
@@ -301,7 +305,7 @@ describe("the color mode", () => {
     const user = userEvent.setup();
     localStorage.clear();
     await openSite("/");
-    const toggle = screen.getByRole("button", { name: "Toggle color mode" });
+    const toggle = screen.getByRole("button", { name: "Switch between light and dark mode" });
     setAppearanceMode("system");
     // With no mode chosen the page follows the browser's scheme, which is light here.
     await user.click(toggle);
@@ -318,7 +322,7 @@ describe("the color mode", () => {
     setAppearanceMode("system");
     vi.spyOn(window, "matchMedia").mockImplementation(prefersDark);
     await openSite("/docs");
-    await user.click(screen.getByRole("button", { name: "Toggle color mode" }));
+    await user.click(screen.getByRole("button", { name: "Switch between light and dark mode" }));
     expect(localStorage.getItem("davloom-appearance")).toBe("light");
   });
 });
@@ -327,38 +331,40 @@ describe("the navigation menu of a phone", () => {
   it("floats over the page with the links of the bar and the sidebar, and closes on a move", async () => {
     const user = userEvent.setup();
     const router = await openSite("/docs/quickstart");
-    const open = screen.getByRole("button", { name: "Open navigation" });
+    const open = screen.getByRole("button", { name: "Open menu" });
     await user.click(open);
-    const menu = await screen.findByRole("navigation", { name: "Site" });
-    expect(within(menu).getByRole("link", { name: "API" }).getAttribute("href")).toBe("/reference");
+    const menu = await screen.findByRole("navigation", { name: "Main pages" });
+    expect(within(menu).getByRole("link", { name: "API reference" }).getAttribute("href")).toBe(
+      "/reference",
+    );
     expect(within(menu).getByRole("link", { name: "Introduction" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Close navigation" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Close menu" })).toBeDefined();
     await user.click(within(menu).getByRole("link", { name: "Introduction" }));
     await router.load();
-    expect(await screen.findByRole("button", { name: "Open navigation" })).toBeDefined();
+    expect(await screen.findByRole("button", { name: "Open menu" })).toBeDefined();
   });
 
   // formal/site NavMenu_samepage: the address does not change, so only the click can close it.
   it("closes on a link to the page that is open", async () => {
     const user = userEvent.setup();
     const router = await openSite("/docs/quickstart");
-    await user.click(screen.getByRole("button", { name: "Open navigation" }));
-    const menu = await screen.findByRole("navigation", { name: "Site" });
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    const menu = await screen.findByRole("navigation", { name: "Main pages" });
     const here = within(menu)
-      .getAllByRole("link", { name: "Quickstart" })
+      .getAllByRole("link", { name: "Setup guide" })
       .find((link) => link.getAttribute("href") === "/docs/quickstart");
     expect(here).toBeDefined();
     await user.click(here!);
     expect(router.state.location.pathname).toBe("/docs/quickstart");
-    expect(await screen.findByRole("button", { name: "Open navigation" })).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Close navigation" })).toBeNull();
+    expect(await screen.findByRole("button", { name: "Open menu" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Close menu" })).toBeNull();
   });
 
   it("has no sidebar entries on the landing page, only the links of the bar", async () => {
     const user = userEvent.setup();
     await openSite("/");
-    await user.click(screen.getByRole("button", { name: "Open navigation" }));
-    const menu = await screen.findByRole("navigation", { name: "Site" });
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    const menu = await screen.findByRole("navigation", { name: "Main pages" });
     expect(within(menu).getAllByRole("link")).toHaveLength(3);
   });
 });

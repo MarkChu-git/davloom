@@ -189,7 +189,7 @@
     "/api/verify": {
       "post": {
         "operationId": "postVerify",
-        "summary": "Proves presence again for step-up actions",
+        "summary": "Confirms it is you again before a sensitive action",
         "requestBody": {
           "required": true,
           "content": {
@@ -203,7 +203,7 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "Proves presence again for step-up actions",
+            "description": "Confirms it is you again before a sensitive action",
             "content": {
               "application/json": {
                 "schema": {
@@ -1698,7 +1698,7 @@
           },
           "verifiedAt": {
             "type": "number",
-            "description": "When the session last proved presence, in ms."
+            "description": "When the owner last confirmed their identity, in ms."
           }
         },
         "required": [

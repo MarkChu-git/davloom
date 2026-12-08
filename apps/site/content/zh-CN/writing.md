@@ -21,8 +21,8 @@
 
 ```md example
 :::cards
-- [快速开始](quickstart.md) — 部署 Davloom 并登录。
-- [连接客户端](connect.md) — 把它挂载到 Finder、资源管理器或 rclone。
+- [部署指南](quickstart.md) — 部署 Davloom 并创建账户。
+- [连接你的设备](connect.md) — 把它当作网络磁盘接入 Finder、资源管理器或 rclone。
 :::
 ```
 

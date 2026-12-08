@@ -41,65 +41,70 @@ export const DOC_GROUPS: readonly DocGroup[] = [
       {
         slug: "quickstart",
         file: "apps/site/content/quickstart.md",
-        label: "Quickstart",
-        description: "Deploy Davloom on Cloudflare Workers Free or with Docker, then sign in.",
+        label: "Setup guide",
+        description:
+          "A quickstart: deploy Davloom on Cloudflare's free plan or with Docker, then create your account.",
       },
       {
         slug: "connect",
         file: "apps/site/content/connect.md",
-        label: "Connect a client",
-        description: "Mount Davloom in Finder, Windows Explorer, rclone or Linux with an API Key.",
+        label: "Connect your device",
+        description:
+          "Open Davloom as a drive in Finder, Windows Explorer, rclone or Linux, using an API Key.",
       },
     ],
   },
   {
-    title: "Deployment",
+    title: "Install and run",
     pages: [
       {
         slug: "deployment/cloudflare",
         file: "docs/deployment/cloudflare.md",
-        label: "Cloudflare Workers Free",
-        description: "Deploy with the button or by hand, and the limits of the Free plan.",
+        label: "Deploy on Cloudflare",
+        description: "Deploy with the button or by hand, and the limits of Cloudflare's free plan.",
       },
       {
         slug: "deployment/docker",
         file: "docs/deployment/docker.md",
         label: "Docker",
-        description: "Self-host on Bun with SQLite and any S3-compatible store.",
+        description:
+          "Run it on your own machine with Docker, keeping files in any S3-compatible store.",
       },
       {
         slug: "deployment/migration",
         file: "docs/deployment/migration.md",
-        label: "Moving an instance",
-        description: "Carry an instance's records between Workers and Docker.",
+        label: "Move to another host",
+        description:
+          "Export your Davloom data from Cloudflare or Docker and import it into the other.",
       },
       {
         slug: "deployment/release",
         file: "docs/deployment/release.md",
         label: "Releases and rollback",
-        description: "How a release is tagged, published and rolled back.",
+        description:
+          "For maintainers: how a new version is tagged, published and undone if it breaks.",
       },
     ],
   },
   {
-    title: "Concepts",
+    title: "How it works",
     pages: [
       {
         slug: "architecture",
         file: "docs/architecture/overview.md",
         label: "Architecture",
-        description: "Ports, Adapters and the parts that make up Davloom.",
+        description: "How Davloom is built: its parts and how they connect.",
       },
       {
         slug: "languages",
         file: "docs/i18n.md",
-        label: "Languages",
+        label: "Dashboard languages",
         description: "How the Dashboard chooses between English and Simplified Chinese.",
       },
     ],
   },
   {
-    title: "Contributing",
+    title: "For contributors",
     pages: [
       {
         slug: "writing",
@@ -119,7 +124,7 @@ export const DOC_GROUPS: readonly DocGroup[] = [
         file: "apps/site/content/writing-diagrams.md",
         label: "Diagrams and math",
         description:
-          "Graphs drawn from DOT, formulas set by KaTeX, and the table of contents block.",
+          "Diagrams drawn from text (DOT), formulas (KaTeX) and a table of contents inside a page.",
       },
     ],
   },
@@ -129,14 +134,16 @@ export const DOC_GROUPS: readonly DocGroup[] = [
       {
         slug: "api",
         file: "docs/api.md",
-        label: "Management API",
-        description: "The Dashboard's REST API and its OpenAPI document.",
+        label: "Management API guide",
+        description:
+          "The API the Dashboard uses: how to call it, download its OpenAPI document and read its error codes.",
       },
       {
         slug: "security",
         file: "docs/security.md",
         label: "Security",
-        description: "Each security requirement, how it is met and which tests hold it.",
+        description:
+          "What Davloom does to keep your files and keys safe, and the tests that check it.",
       },
     ],
   },

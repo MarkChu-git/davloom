@@ -29,7 +29,7 @@ describe("the landing page in Chinese", () => {
   it("is in Chinese, and links the Chinese pages", async () => {
     await openSite("/zh");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("WebDAV 网盘");
-    const start = screen.getAllByRole("link", { name: "快速开始" });
+    const start = screen.getAllByRole("link", { name: "部署指南" });
     expect(start.length).toBeGreaterThan(1);
     for (const link of start) expect(link.getAttribute("href")).toBe("/zh/docs/quickstart");
     const links = screen.getAllByRole("link").map((link) => link.getAttribute("href") ?? "");
@@ -122,16 +122,16 @@ describe("the API reference in Chinese", () => {
 
   it("says in Chinese whether a route needs a session, and links the error codes", async () => {
     await openSite("/zh/reference/get-keys");
-    expect(screen.getByText(/需要会话/)).toBeDefined();
+    expect(screen.getByText(/需要先登录/)).toBeDefined();
     expect(screen.getByRole("link", { name: "身份验证" }).getAttribute("href")).toBe(
       "/zh/reference#authentication",
     );
-    expect(screen.getByRole("link", { name: "管理 API" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "管理 API 指南" }).getAttribute("href")).toBe(
       `/zh/docs/api#${chineseAnchor("api", "错误")}`,
     );
     cleanup();
     await openSite("/zh/reference/get-health");
-    expect(screen.getByText("无需会话。")).toBeDefined();
+    expect(screen.getByText("无需登录。")).toBeDefined();
   });
 
   it("marks the required fields in Chinese", async () => {
@@ -144,7 +144,7 @@ describe("the language button", () => {
   it("is one button on every page, which names the language and offers both", async () => {
     await openSite("/docs/quickstart");
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Language" }));
+    await user.click(screen.getByRole("button", { name: "Change language" }));
     // The page's own menu of actions is in the page too, so only this menu's rows count.
     const items = (await screen.findAllByRole("menuitem")).filter((item) =>
       ["English", "简体中文"].includes(item.textContent),
@@ -159,13 +159,13 @@ describe("the language button", () => {
   it("goes to the same page in the other language and remembers the choice", async () => {
     const router = await openSite("/docs/deployment/docker");
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Language" }));
+    await user.click(screen.getByRole("button", { name: "Change language" }));
     // A click on a row of the menu, as a keyboard's Enter makes one.
     fireEvent.click(await screen.findByRole("menuitem", { name: "简体中文" }));
     await waitFor(() => expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe("zh-CN"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/zh/docs/deployment/docker"));
-    await waitFor(() => expect(screen.getByRole("button", { name: "语言" })).toBeDefined());
-    await user.click(screen.getByRole("button", { name: "语言" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "切换语言" })).toBeDefined());
+    await user.click(screen.getByRole("button", { name: "切换语言" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "English" }));
     await waitFor(() => expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe("en"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/docs/deployment/docker"));
@@ -184,7 +184,7 @@ describe("the language button", () => {
   ])("remembers the language that %s opens in a new tab", async (_, open) => {
     await openSite("/docs/quickstart");
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Language" }));
+    await user.click(screen.getByRole("button", { name: "Change language" }));
     open(await screen.findByRole("menuitem", { name: "简体中文" }));
     expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe("zh-CN");
   });
@@ -192,7 +192,7 @@ describe("the language button", () => {
   it("does not take a right click for a choice", async () => {
     await openSite("/docs/quickstart");
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Language" }));
+    await user.click(screen.getByRole("button", { name: "Change language" }));
     const item = await screen.findByRole("menuitem", { name: "简体中文" });
     fireEvent(item, new MouseEvent("auxclick", { button: 2, bubbles: true, cancelable: true }));
     expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBeNull();
@@ -201,7 +201,7 @@ describe("the language button", () => {
   it("goes from the landing page to the other landing page", async () => {
     await openSite("/zh");
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "语言" }));
+    await user.click(screen.getByRole("button", { name: "切换语言" }));
     const items = await screen.findAllByRole("menuitem");
     expect(items.map((item) => item.getAttribute("href"))).toEqual(["/", "/zh"]);
   });
@@ -259,18 +259,18 @@ describe("the bar and the menu in Chinese", () => {
         .getAllByRole("link", { name })
         .map((link) => link.getAttribute("href"));
     expect(hrefs("文档")).toContain("/zh/docs");
-    expect(hrefs("API")).toContain("/zh/reference");
-    expect(hrefs("快速开始")).toContain("/zh/docs/quickstart");
+    expect(hrefs("API 参考")).toContain("/zh/reference");
+    expect(hrefs("部署指南")).toContain("/zh/docs/quickstart");
     expect(screen.getAllByRole("link", { name: /Davloom/ })[0]?.getAttribute("href")).toBe("/zh");
-    expect(screen.getByRole("button", { name: "切换颜色模式" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "搜索" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "打开导航" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "切换浅色或深色模式" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "搜索文档" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "打开菜单" })).toBeDefined();
   });
 
   it("searches the Chinese pages, and finds a heading by Chinese words", async () => {
     const router = await openSite("/zh/docs");
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "搜索" }));
+    await user.click(screen.getByRole("button", { name: "搜索文档" }));
     const input = await screen.findByRole("combobox");
     await user.type(input, "反向代理");
     await user.click(await screen.findByText("放在反向代理之后"));
@@ -281,7 +281,7 @@ describe("the bar and the menu in Chinese", () => {
   it("has nothing to show for words that match nothing", async () => {
     await openSite("/zh/docs");
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "搜索" }));
+    await user.click(screen.getByRole("button", { name: "搜索文档" }));
     await user.type(await screen.findByRole("combobox"), "qqqqzzzz");
     expect((await screen.findAllByText(zhCN["search.empty"])).length).toBeGreaterThan(0);
   });
@@ -314,8 +314,8 @@ describe("the links of a page's head", () => {
   });
 
   it.each([
-    ["/zh/docs/quickstart", "快速开始 | Davloom"],
-    ["/docs/quickstart", "Quickstart | Davloom"],
+    ["/zh/docs/quickstart", "部署指南 | Davloom"],
+    ["/docs/quickstart", "Setup guide | Davloom"],
     ["/zh", zhCN["meta.title"]],
     ["/zh/reference", "API 参考 | Davloom"],
     ["/zh/reference/get-keys", "列出密钥 | API 参考 | Davloom"],

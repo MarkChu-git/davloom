@@ -9,6 +9,7 @@ import {
 } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { useId, useMemo, type ReactNode } from "react";
+import { useT } from "../i18n/context";
 import { DotError, parseDot, type Tone } from "./dot";
 import {
   CAP,
@@ -294,12 +295,17 @@ const Markers = ({ id }: { id: string }): ReactNode =>
     </marker>
   ));
 
-const DiagramError = ({ error, source }: { error: DotError; source: string }) => (
-  <figure role="alert" {...stylex.props(styles.error)}>
-    <p {...stylex.props(styles.errorMessage)}>This diagram cannot be drawn. {error.describe()}</p>
-    <pre {...stylex.props(styles.errorSource)}>{source}</pre>
-  </figure>
-);
+const DiagramError = ({ error, source }: { error: DotError; source: string }) => {
+  const t = useT();
+  return (
+    <figure role="alert" {...stylex.props(styles.error)}>
+      <p {...stylex.props(styles.errorMessage)}>
+        {t("diagram.failed")} {error.describe()}
+      </p>
+      <pre {...stylex.props(styles.errorSource)}>{source}</pre>
+    </figure>
+  );
+};
 
 /**
  * A diagram written in the DOT subset of `parseDot`, drawn as an inline SVG while the page renders:
@@ -311,6 +317,7 @@ const DiagramError = ({ error, source }: { error: DotError; source: string }) =>
  * assistive technology.
  */
 export const Graph = ({ source, label }: { source: string; label?: string }) => {
+  const t = useT();
   const id = `dg${useId().replace(/[^A-Za-z0-9_-]/g, "_")}`;
   const drawn = useMemo(() => {
     try {
@@ -324,7 +331,7 @@ export const Graph = ({ source, label }: { source: string; label?: string }) => 
   if (!drawn.ok) return <DiagramError error={drawn.error} source={source} />;
 
   const { graph, layout } = drawn;
-  const name = graph.label ?? label ?? "Diagram";
+  const name = graph.label ?? label ?? t("diagram.name");
   const linked = layout.nodes.some((node) => node.url !== undefined);
   const natural = Math.round(layout.width);
   return (

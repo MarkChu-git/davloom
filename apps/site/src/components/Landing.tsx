@@ -401,7 +401,7 @@ const Footer = () => {
             href={withLocale("/docs", t.locale)}
           />
           <Button
-            label={t("github.label")}
+            label={t("landing.footer.source")}
             variant="ghost"
             size="sm"
             icon={<GithubMark />}

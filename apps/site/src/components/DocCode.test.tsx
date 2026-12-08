@@ -88,7 +88,7 @@ describe("a fenced code block of the documentation", () => {
       await Promise.resolve();
     });
     expect(writeText).toHaveBeenCalledWith("echo hi");
-    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copied to clipboard" })).toBeTruthy();
     act(() => {
       vi.advanceTimersByTime(2000);
     });

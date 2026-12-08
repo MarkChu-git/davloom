@@ -17,6 +17,6 @@ describe("a search that cannot be loaded", () => {
     await user.keyboard("/");
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toBeDefined());
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: "Search" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Search docs" })).toBeDefined();
   });
 });
