@@ -31,7 +31,15 @@ const useHydrating = (): boolean =>
  * written until the engine, loaded then, sets it.
  */
 export const MathView = ({ value, display }: { value: string; display: Display }) => {
-  const [hydrated] = useState(useHydrating());
+  const hydrating = useHydrating();
+  // What the server wrote here, kept only while the formula is the one it wrote: an instance that
+  // is given another formula, as when a tab shows another panel, is a late one like any other.
+  const [written] = useState(() => (hydrating ? { value, display } : undefined));
+  const hydrated =
+    typeof window !== "undefined" &&
+    written !== undefined &&
+    written.value === value &&
+    written.display === display;
   const [, setLoaded] = useState(false);
   const engine = mathEngine();
   useEffect(() => {

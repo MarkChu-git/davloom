@@ -83,4 +83,30 @@ describe("a formula on a page that was prerendered", () => {
     expect(browser.mathEngine()).toBeDefined();
     expect(container.textContent).not.toContain("$y^3$");
   });
+
+  it("sets another formula when a hydrated one is given it, as when a tab shows another panel", async () => {
+    vi.resetModules();
+    const server = await import("./math");
+    await server.loadMath();
+    const { MathView } = await import("./MathView");
+    const html = renderToString(<MathView value="aaa" display="block" />);
+
+    vi.resetModules();
+    const browser = await import("./math");
+    const { MathView: Swapped } = await import("./MathView");
+    const container = document.createElement("div");
+    document.body.append(container);
+    container.innerHTML = html;
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      root = hydrateRoot(container, <Swapped value="aaa" display="block" />);
+    });
+    expect(container.textContent).toContain("aaa");
+    await act(async () => {
+      root?.render(<Swapped value="bbb" display="block" />);
+    });
+    await vi.waitFor(() => expect(container.textContent).toContain("bbb"));
+    expect(container.textContent).not.toContain("aaa");
+    expect(browser.mathEngine()).toBeDefined();
+  });
 });
