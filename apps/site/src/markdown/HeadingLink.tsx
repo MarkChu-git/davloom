@@ -3,6 +3,7 @@ import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Children, type ReactNode } from "react";
 import { useT } from "../i18n/context";
+import { useInExample } from "./pageContext";
 import { ANCHOR_MARK } from "./prepare";
 
 // The class that styles/globals.css shows the link by, on hover of the heading.
@@ -43,9 +44,12 @@ export const HeadingLink = ({
   children: ReactNode;
 }) => {
   const t = useT();
+  const inExample = useInExample();
   const anchor = stylex.props(styles.anchor);
   // The renderer numbers each of its instances on its own; the anchor `prepare` wrote is the page's.
   const marked = unmark(children);
+  // A heading an example draws is no anchor of the page: its number would be one the page has.
+  if (inExample) return <Heading level={level}>{marked.text}</Heading>;
   const anchorId = marked.anchor ?? id;
   return (
     <Heading level={level} id={anchorId}>

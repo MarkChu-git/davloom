@@ -10,6 +10,7 @@ import { FileTree } from "./FileTree";
 import { InlineToc } from "./InlineToc";
 import { HeadingLink } from "./HeadingLink";
 import { MathView } from "./MathView";
+import { InExample, useResolveLinks } from "./pageContext";
 import { PersistedTabs } from "./PersistedTabs";
 import { prepare, SLOT_LANGUAGE, type Block, type CodeSpec, type Prepared } from "./prepare";
 import { StepList } from "./StepList";
@@ -43,11 +44,19 @@ const childrenNamed = (body: string, name: string) => {
 /** A Markdown example: its result first, and its Markdown a tab away, written once in the page. */
 const ExampleView = ({ code }: { code: string }) => {
   const t = useT();
+  const resolveLinks = useResolveLinks();
   return (
     <PersistedTabs
       group="doc-example"
       items={[
-        { label: t("doc.example.preview"), content: <DocMarkdown source={code} /> },
+        {
+          label: t("doc.example.preview"),
+          content: (
+            <InExample value>
+              <DocMarkdown source={resolveLinks(code)} />
+            </InExample>
+          ),
+        },
         { label: t("doc.example.markdown"), content: <DocCode code={code} language="md" /> },
       ]}
     />

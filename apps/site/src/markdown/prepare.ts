@@ -268,7 +268,8 @@ export const prepare = (source: string): Prepared => {
       const info = parseInfo(fence[3] ?? "");
       const body = dedent(lines.slice(index + 1, end), indent.length);
       index = end;
-      if (EXAMPLE_INFO.test((fence[3] ?? "").trim())) {
+      // A word inside a quoted value, as in `title="an example"`, is not the flag.
+      if (EXAMPLE_INFO.test((fence[3] ?? "").trim().replace(/"[^"]*"|'[^']*'/g, '""'))) {
         place({ kind: "example", code: body }, indent);
         tabbed = undefined;
         continue;

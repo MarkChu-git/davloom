@@ -338,14 +338,17 @@ describe("a Markdown example", () => {
     },
   );
 
-  it.each(["md", "md examples", "ts example", "md notexample", "example"])(
-    "leaves %s as a plain code block",
-    (info) => {
-      expect(prepare(`\`\`\`${info}\nx\n\`\`\``).blocks.map((block) => block.kind)).toEqual([
-        "code",
-      ]);
-    },
-  );
+  it.each([
+    "md",
+    "md examples",
+    "ts example",
+    "md notexample",
+    "example",
+    'md title="an example file"',
+    "md title='an example'",
+  ])("leaves %s as a plain code block", (info) => {
+    expect(prepare(`\`\`\`${info}\nx\n\`\`\``).blocks.map((block) => block.kind)).toEqual(["code"]);
+  });
 
   it("keeps a nested fence and a container line inside the example", () => {
     const body = "```ts\nconst a = 1;\n```\n\n:::note\nhi\n:::";
