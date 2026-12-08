@@ -6,7 +6,7 @@ import { Outline, useOutlineFromMarkdown } from "@astryxdesign/core/Outline";
 import { Text } from "@astryxdesign/core/Text";
 import { colorVars, radiusVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { withLocale } from "../i18n/locale";
 import { anchorIn, lastUpdated, sourceOf } from "../content/docs";
 import {
@@ -24,7 +24,7 @@ import { GithubMark } from "./GithubMark";
 import { useT } from "../i18n/context";
 import { groupTitle, pageText } from "../i18n/messages/content";
 import { DocMarkdown } from "../markdown/DocMarkdown";
-import { PageHeadings } from "../markdown/pageContext";
+import { PageHeadings, PageLinks } from "../markdown/pageContext";
 import { PageActions } from "./PageActions";
 import { Pager } from "./Pager";
 import { TocRail } from "./TocRail";
@@ -79,6 +79,11 @@ export const DocView = ({ page }: { page: DocPage }) => {
     () => rewriteLinks(page.file, sourceOf(page, locale), locale, anchorIn(locale)),
     [page, locale],
   );
+  // An example's Markdown sits in a fence, which the pass above leaves alone; its preview needs it.
+  const resolveLinks = useCallback(
+    (text: string) => rewriteLinks(page.file, text, locale, anchorIn(locale)),
+    [page, locale],
+  );
   const items = useOutlineFromMarkdown(markdown);
   const headings = useMemo(() => headingsOf(markdown), [markdown]);
   const { previous, next } = neighbours(page);
@@ -114,7 +119,9 @@ export const DocView = ({ page }: { page: DocPage }) => {
             />
           </Collapsible>
           <PageHeadings value={headings}>
-            <DocMarkdown source={markdown} />
+            <PageLinks value={resolveLinks}>
+              <DocMarkdown source={markdown} />
+            </PageLinks>
           </PageHeadings>
           <HStack xstyle={styles.flush} gap={2} wrap="wrap">
             <Button

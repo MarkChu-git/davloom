@@ -2,6 +2,7 @@ import { Markdown } from "@astryxdesign/core/Markdown";
 import { createContext, use, useMemo, type ReactNode } from "react";
 import { CODE_LANGUAGES, DocCode } from "../components/DocCode";
 import { Graph } from "../diagram/Graph";
+import { useT } from "../i18n/context";
 import { Accordions } from "./Accordions";
 import { CardGrid } from "./CardGrid";
 import { Callout, isCalloutKind } from "./Callout";
@@ -9,6 +10,7 @@ import { FileTree } from "./FileTree";
 import { InlineToc } from "./InlineToc";
 import { HeadingLink } from "./HeadingLink";
 import { MathView } from "./MathView";
+import { InExample, useResolveLinks } from "./pageContext";
 import { PersistedTabs } from "./PersistedTabs";
 import { prepare, SLOT_LANGUAGE, type Block, type CodeSpec, type Prepared } from "./prepare";
 import { StepList } from "./StepList";
@@ -39,8 +41,31 @@ const childrenNamed = (body: string, name: string) => {
   );
 };
 
+/** A Markdown example: its result first, and its Markdown a tab away, written once in the page. */
+const ExampleView = ({ code }: { code: string }) => {
+  const t = useT();
+  const resolveLinks = useResolveLinks();
+  return (
+    <PersistedTabs
+      group="doc-example"
+      items={[
+        {
+          label: t("doc.example.preview"),
+          content: (
+            <InExample value>
+              <DocMarkdown source={resolveLinks(code)} />
+            </InExample>
+          ),
+        },
+        { label: t("doc.example.markdown"), content: <DocCode code={code} language="md" /> },
+      ]}
+    />
+  );
+};
+
 const BlockView = ({ block }: { block: Block }) => {
   if (block.kind === "code") return <CodeView spec={block.spec} />;
+  if (block.kind === "example") return <ExampleView code={block.code} />;
   if (block.kind === "codegroup") {
     return (
       <PersistedTabs
