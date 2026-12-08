@@ -1,21 +1,20 @@
-// The formula engine, loaded only for a page that has a formula: Temml is half a megabyte of
-// script, and a reader of any other page would pay to read it before the page could answer a tap.
+// The formula engine, loaded only for a page that has a formula: KaTeX is a quarter of a megabyte
+// of script, and a reader of any other page would pay to read it before the page could answer a tap.
 
-import { use } from "react";
-
-type Engine = typeof import("temml").default;
+type Engine = typeof import("katex").default;
 
 let engine: Engine | undefined;
 
-/** Whether a page's Markdown holds a formula between dollar signs, as `$x$` or `$$x$$`. */
-export const hasMath = (markdown: string): boolean => /\${2}|\$[^\s$][^$\n]*\$/.test(markdown);
+/** Whether a page's Markdown holds a formula: between dollar signs, `$x$` or `$$x$$`, or in a `math` fence. */
+export const hasMath = (markdown: string): boolean =>
+  /\${2}|\$[^\s$][^$\n]*\$|^ {0,3}(?:`{3,}|~{3,})[ \t]*math(?:[ \t]|$)/m.test(markdown);
 
 /**
  * Loads the engine. A route calls it before it renders a page that has a formula, on the server
- * and in the browser alike, so the page is drawn once, with the formula in it, as it is hydrated.
+ * and on a visit that starts in the browser. A prerendered page that is hydrated does not call it.
  */
 export const loadMath = async (): Promise<void> => {
-  engine ??= (await import("temml")).default;
+  engine ??= (await import("katex")).default;
 };
 
 /** Loads the engine when the Markdown needs it. */
@@ -25,19 +24,3 @@ export const loadMathFor = async (markdown: string): Promise<void> => {
 
 /** The engine, or nothing before a route has loaded it. */
 export const mathEngine = (): Engine | undefined => engine;
-
-let loading: Promise<void> | undefined;
-
-/**
- * The engine for a component that draws a formula. A browser hydrates a page whose route loader ran
- * on the server, so the engine is not loaded yet there: this waits for it, which keeps the HTML the
- * server wrote on the page until the engine is in, instead of drawing the formula another way.
- */
-export const useMathEngine = (): Engine => {
-  if (engine === undefined) {
-    loading ??= loadMath();
-    use(loading);
-  }
-  if (engine === undefined) throw new Error("The formula engine did not load");
-  return engine;
-};

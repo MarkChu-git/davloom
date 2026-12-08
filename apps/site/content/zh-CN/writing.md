@@ -151,15 +151,19 @@ digraph {
 
 ## 数学公式
 
-美元符号之间的文字是 LaTeX 语法的公式，由浏览器按 MathML 绘制。单独占行的两个美元符号构成公式块。
+美元符号之间的文字是 LaTeX 语法的公式，与 Fumadocs 一样由 [KaTeX](https://katex.org) 排版。单独占行的两个美元符号构成公式块，`math` 代码块也一样。KaTeX 的样式和字体只在有公式的页面加载。
 
-```md example
+````md example
 欧拉恒等式是 $e^{i\pi} + 1 = 0$。
 
 $$
 \int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
 $$
+
+```math
+\sum_{k=1}^{n} k = \frac{n(n+1)}{2}
 ```
+````
 
 ## 内容目录
 

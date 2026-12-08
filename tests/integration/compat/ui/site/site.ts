@@ -110,6 +110,9 @@ export const sideways = (page: Page): Promise<string[]> =>
     for (const element of document.querySelectorAll("body *")) {
       const style = getComputedStyle(element);
       if (style.display === "none" || style.visibility === "hidden") continue;
+      // What an SVG draws is clipped by the SVG itself, on purpose: KaTeX draws a long radical sign
+      // in a short box and shows the part that fits. The SVG's own box is still checked.
+      if (element instanceof SVGElement && element.tagName.toLowerCase() !== "svg") continue;
       const box = element.getBoundingClientRect();
       if (box.width <= 1 || box.height <= 1) continue;
       // A box that scrolls on purpose holds what is wider than it. One that only clips cuts the
@@ -123,6 +126,12 @@ export const sideways = (page: Page): Promise<string[]> =>
           continue;
         }
         const clip = up.getBoundingClientRect();
+        // A box a pixel wide that clips is text for screen readers only, such as the MathML beside
+        // a formula KaTeX sets: nobody sees it, so what it holds reaches past nothing.
+        if (clip.width <= 1 && clip.height <= 1) {
+          scrolled = true;
+          continue;
+        }
         if (box.right > clip.right + 2 || box.left < clip.left - 2) {
           found.push(
             `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().slice(0, 40)}" is cut off by ${up.tagName.toLowerCase()}: ${Math.round(box.left)}..${Math.round(box.right)} in ${Math.round(clip.left)}..${Math.round(clip.right)}`,

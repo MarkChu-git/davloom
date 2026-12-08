@@ -8,6 +8,9 @@ describe("hasMath", () => {
     ["It costs 5 dollars.", false],
     ["A shell line: $ bun install", false],
     ["Pay $5 now", false],
+    ["```math\nx^2\n```", true],
+    ["Text\n\n  ~~~math\nx\n~~~", true],
+    ["```mathematica\nx\n```", false],
     ["", false],
   ])("reads %j as %j", (markdown, expected) => {
     expect(hasMath(markdown)).toBe(expected);
@@ -19,6 +22,6 @@ describe("loadMathFor", () => {
     await loadMathFor("No formula here.");
     expect(mathEngine()).toBeUndefined();
     await loadMathFor("Here is $x$.");
-    expect(mathEngine()?.renderToString("x")).toContain("<math");
+    expect(mathEngine()?.renderToString("x")).toContain("katex-mathml");
   });
 });

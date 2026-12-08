@@ -323,6 +323,21 @@ describe("an image inside a link", () => {
   });
 });
 
+describe("a math fence", () => {
+  it("becomes a block of its own, with its text kept as written", () => {
+    const { blocks, markdown } = prepare("Before\n\n```math\n\\frac{a}{b}\n```\n\nAfter");
+    expect(blocks).toEqual([{ kind: "math", code: "\\frac{a}{b}" }]);
+    expect(markdown).toContain(SLOT_LANGUAGE);
+    expect(markdown).not.toContain("frac");
+  });
+
+  it("is not made of a fence whose language only starts with math", () => {
+    expect(prepare("```mathematica\nx\n```").blocks).toEqual([
+      expect.objectContaining({ kind: "code" }),
+    ]);
+  });
+});
+
 describe("a Markdown example", () => {
   it("takes a md fence marked example as one block that holds its Markdown once", () => {
     const body = "> [!TIP]\n> Hello\n\n:::cards\n- [A](a.md)\n:::";
