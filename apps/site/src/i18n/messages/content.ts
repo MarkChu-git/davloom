@@ -63,7 +63,15 @@ export const ZH_PAGES: Readonly<Record<string, PageText>> = {
   },
   "apps/site/content/writing.md": {
     label: "编写文档",
-    description: "页面里可以用的块：提示框、卡片、选项卡、步骤、代码和图表。",
+    description: "页面里可以用的块：提示框、卡片、选项卡、步骤和折叠面板。",
+  },
+  "apps/site/content/writing-code.md": {
+    label: "文件和代码块",
+    description: "文件树，以及带标题、行号、标记行和 diff 的代码块。",
+  },
+  "apps/site/content/writing-diagrams.md": {
+    label: "图表和数学公式",
+    description: "由 DOT 绘制的图、由 KaTeX 排版的公式，以及内容目录块。",
   },
   "docs/api.md": {
     label: "管理 API",

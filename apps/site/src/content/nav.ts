@@ -105,7 +105,21 @@ export const DOC_GROUPS: readonly DocGroup[] = [
         slug: "writing",
         file: "apps/site/content/writing.md",
         label: "Writing the docs",
-        description: "The blocks a page can hold: callouts, cards, tabs, steps, code and diagrams.",
+        description: "The blocks a page can hold: callouts, cards, tabs, steps and accordions.",
+      },
+      {
+        slug: "writing/code",
+        file: "apps/site/content/writing-code.md",
+        label: "Files and code blocks",
+        description:
+          "File trees, and code blocks with a title, line numbers, marked lines and diffs.",
+      },
+      {
+        slug: "writing/diagrams",
+        file: "apps/site/content/writing-diagrams.md",
+        label: "Diagrams and math",
+        description:
+          "Graphs drawn from DOT, formulas set by KaTeX, and the table of contents block.",
       },
     ],
   },
