@@ -37,6 +37,8 @@ export const zhCN: Messages = {
   "doc.copyMarkdown": "复制 Markdown",
   "doc.copied": "已复制",
   "code.copy": "复制代码",
+  "doc.example.preview": "效果",
+  "doc.example.markdown": "源码",
   "code.copied": "已复制",
   "doc.viewMarkdown": "查看 Markdown",
   "doc.openIn": "在以下应用中打开",

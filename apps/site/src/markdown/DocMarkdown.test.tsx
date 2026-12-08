@@ -369,3 +369,33 @@ describe("diagrams", () => {
     expect(screen.getByRole("alert").textContent).toContain("cannot be drawn");
   });
 });
+
+describe("a Markdown example", () => {
+  const page = "```md example\n> [!TIP]\n> A tip.\n\n:::cards\n- [Go](go.md) — There.\n:::\n```";
+
+  it("shows what the Markdown renders to, and its Markdown on the other tab", () => {
+    show(page);
+    expect(screen.getByRole("tab", { name: "Preview" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("link", { name: /Go/ })).toBeTruthy();
+    expect(document.querySelector("pre")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Markdown" }));
+    expect(document.querySelector("pre")?.textContent).toContain(":::cards");
+    expect(screen.queryByRole("link", { name: /Go/ })).toBeNull();
+  });
+
+  it("names its tabs in the language of the page", () => {
+    show(page, "zh-CN");
+    expect(screen.getByRole("tab", { name: "效果" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "源码" })).toBeTruthy();
+  });
+
+  it("keeps the tab a reader chose for the next example", () => {
+    show(`${page}\n\n${page}`);
+    const [first] = screen.getAllByRole("tab", { name: "Markdown" });
+    if (first === undefined) throw new Error("no tab");
+    fireEvent.click(first);
+    for (const tab of screen.getAllByRole("tab", { name: "Markdown" })) {
+      expect(tab.getAttribute("aria-selected")).toBe("true");
+    }
+  });
+});

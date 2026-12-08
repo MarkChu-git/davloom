@@ -322,3 +322,41 @@ describe("an image inside a link", () => {
     ]);
   });
 });
+
+describe("a Markdown example", () => {
+  it("takes a md fence marked example as one block that holds its Markdown once", () => {
+    const body = "> [!TIP]\n> Hello\n\n:::cards\n- [A](a.md)\n:::";
+    const prepared = prepare(`Before.\n\n\`\`\`md example\n${body}\n\`\`\`\n\nAfter.`);
+    expect(prepared.blocks).toEqual([{ kind: "example", code: body }]);
+    expect(prepared.markdown).toBe(`Before.\n\n\n${slot(0)}\n\n\nAfter.`);
+  });
+
+  it.each(["md example", "markdown example", 'md title="x" example', "md   example"])(
+    "knows %s",
+    (info) => {
+      expect(prepare(`\`\`\`${info}\nx\n\`\`\``).blocks).toEqual([{ kind: "example", code: "x" }]);
+    },
+  );
+
+  it.each(["md", "md examples", "ts example", "md notexample", "example"])(
+    "leaves %s as a plain code block",
+    (info) => {
+      expect(prepare(`\`\`\`${info}\nx\n\`\`\``).blocks.map((block) => block.kind)).toEqual([
+        "code",
+      ]);
+    },
+  );
+
+  it("keeps a nested fence and a container line inside the example", () => {
+    const body = "```ts\nconst a = 1;\n```\n\n:::note\nhi\n:::";
+    const prepared = prepare(`\`\`\`\`md example\n${body}\n\`\`\`\``);
+    expect(prepared.blocks).toEqual([{ kind: "example", code: body }]);
+  });
+
+  it("does not let an example join the tabs of the code blocks around it", () => {
+    const prepared = prepare(
+      '```bash tab="a"\n1\n```\n\n```md example\nx\n```\n\n```bash tab="b"\n2\n```',
+    );
+    expect(prepared.blocks.map((block) => block.kind)).toEqual(["code", "example", "code"]);
+  });
+});

@@ -15,7 +15,16 @@ import {
 // what a translation must keep: the structure, every piece of code, and every link.
 
 const FENCE = /^(\s{0,3})(`{3,}|~{3,})[^\n]*\n([\s\S]*?)^\s{0,3}\2/gm;
-const fences = (text: string) => [...text.matchAll(FENCE)].map((match) => match[0].trim());
+// A fence marked `example` holds Markdown the page shows as what it renders to, so a translation
+// writes it in its own language; what it keeps is that the example is there, and how it is marked.
+const fences = (text: string) =>
+  [...text.matchAll(FENCE)].map((match) => {
+    const whole = match[0].trim();
+    const opening = whole.split("\n", 1)[0] ?? "";
+    return /^\S+\s+(?:\S+\s+)*example(?:\s|$)/.test(opening.replace(/^[`~]+/, ""))
+      ? opening
+      : whole;
+  });
 const withoutFences = (text: string) => text.replace(FENCE, "");
 const inlineCode = (text: string) =>
   [

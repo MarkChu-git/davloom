@@ -38,6 +38,8 @@ export interface CodeSpec {
 export type Block =
   | { readonly kind: "code"; readonly spec: CodeSpec }
   | { readonly kind: "codegroup"; readonly items: readonly CodeSpec[] }
+  /** A Markdown fence marked `example`: shown as what it renders to and as the Markdown itself. */
+  | { readonly kind: "example"; readonly code: string }
   | {
       readonly kind: "directive";
       readonly name: string;
@@ -51,6 +53,9 @@ export interface Prepared {
   readonly markdown: string;
   readonly blocks: readonly Block[];
 }
+
+/** The info string of a Markdown fence that is an example: `md example`, also `markdown example`. */
+const EXAMPLE_INFO = /^(?:md|markdown)[ \t]+(?:\S+[ \t]+)*example(?:[ \t]|$)/;
 
 const FENCE_OPEN = /^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$/;
 const DIRECTIVE_OPEN = /^:{3,}[ \t]*([a-z][a-z0-9-]*)[ \t]*(?:\{([^}]*)\})?[ \t]*$/;
@@ -263,6 +268,11 @@ export const prepare = (source: string): Prepared => {
       const info = parseInfo(fence[3] ?? "");
       const body = dedent(lines.slice(index + 1, end), indent.length);
       index = end;
+      if (EXAMPLE_INFO.test((fence[3] ?? "").trim())) {
+        place({ kind: "example", code: body }, indent);
+        tabbed = undefined;
+        continue;
+      }
       if (info.lang === "npm") {
         const { tab: _tab, ...base } = info;
         place(

@@ -35,6 +35,8 @@ export const en = {
   "doc.copyMarkdown": "Copy Markdown",
   "doc.copied": "Copied",
   "code.copy": "Copy code",
+  "doc.example.preview": "Preview",
+  "doc.example.markdown": "Markdown",
   "code.copied": "Copied",
   "doc.viewMarkdown": "View as Markdown",
   "doc.openIn": "Open in",
