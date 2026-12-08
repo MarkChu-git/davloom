@@ -99,7 +99,7 @@ export const test = base.extend<{
               // visitor moved on. A part that cannot be had still shows as a failed request or as an
               // answer of 400 or more.
               if (
-                !/error loading dynamically imported module|Importing a module script failed/.test(
+                !/error loading dynamically imported module|Importing a module script failed|Loading failed for the module with source/.test(
                   text,
                 )
               )
