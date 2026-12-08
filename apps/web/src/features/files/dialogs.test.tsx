@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DavError } from "../api/dav";
 import { renderPage } from "../../test/render";
+import { en } from "../i18n/messages/en";
 import { NameForm, TransferForm } from "./dialogs";
 
 afterEach(() => {
@@ -164,7 +165,7 @@ describe("TransferForm", () => {
 
   it("says why a folder cannot be listed", async () => {
     await renderPage(form({ from: "/gone" }));
-    expect(await screen.findByText("/gone is no longer there.")).toBeTruthy();
+    expect(await screen.findByText(en["dav.notFound"].replace("{path}", "/gone"))).toBeTruthy();
   });
 
   it("shows the reason it refused, and clears it on a move to another folder", async () => {
@@ -172,11 +173,9 @@ describe("TransferForm", () => {
     await renderPage(form({ onSubmit }));
     await folderButton("Archive");
     await userEvent.click(screen.getByRole("button", { name: "Move here" }));
-    answer("Choose another folder than the one they are in.");
-    expect(await screen.findByText("Choose another folder than the one they are in.")).toBeTruthy();
+    answer(en["destination.same"]);
+    expect(await screen.findByText(en["destination.same"])).toBeTruthy();
     await userEvent.click(await folderButton("Archive"));
-    await waitFor(() =>
-      expect(screen.queryByText("Choose another folder than the one they are in.")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByText(en["destination.same"])).toBeNull());
   });
 });

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectChinese } from "../../test/chinese";
 import { json, renderPage, type Handler } from "../../test/render";
 import { SettingsPage } from "./SettingsPage";
+import { en } from "../i18n/messages/en";
 
 afterEach(() => {
   cleanup();
@@ -196,7 +197,7 @@ describe("SettingsPage", () => {
       api: { "GET /api/me": () => json({ error: { code: "not_found" } }, 404) },
     });
     expect(await screen.findByText("Cannot read the profile")).toBeTruthy();
-    expect(screen.getByText("It is no longer there.")).toBeTruthy();
+    expect(screen.getByText(en["error.notFound"])).toBeTruthy();
   });
 
   it.each([
@@ -304,7 +305,7 @@ describe("SettingsPage", () => {
         }),
       "POST /api/auth/two-factor/verify-totp": () => json({ token: "t" }),
     });
-    expect(screen.getByText("Off")).toBeTruthy();
+    expect(screen.getByText(en["security.twoStepOff"])).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Set up" }));
     let dialog = await screen.findByRole("dialog", { name: "Set up two-step verification" });
     await userEvent.type(within(dialog).getByLabelText("Password"), "my password{Enter}");
@@ -333,7 +334,7 @@ describe("SettingsPage", () => {
         return json({ status: true });
       },
     });
-    expect(await screen.findByText("On")).toBeTruthy();
+    expect(await screen.findByText(en["security.twoStepOn"])).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Turn off" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText("Password"), "my password");
@@ -357,7 +358,7 @@ describe("SettingsPage", () => {
       (await within(dialog).findByRole<HTMLInputElement>("textbox", { name: "Backup codes" }))
         .value,
     ).toBe("1111-2222");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: en["security.codesSaved"] }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
@@ -365,7 +366,7 @@ describe("SettingsPage", () => {
     const { calls } = await showSecurity({
       "GET /api/registration": () => json({ open: false, tokenRequired: false, passkeys: false }),
     });
-    expect(await screen.findByText("Off: DAVLOOM_URL is not set")).toBeTruthy();
+    expect(await screen.findByText(en["security.passkeysOff"])).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add passkey" })).toBeNull();
     expect(calls.some((call) => call.url.includes("/passkey/"))).toBe(false);
   });
@@ -395,7 +396,7 @@ describe("SettingsPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Remove YubiKey" }));
     expect((await screen.findAllByText("Removed YubiKey.")).length).toBeGreaterThan(0);
     expect(await sentBody(calls, "/passkey/delete-passkey")).toEqual({ id: "pk1" });
-    expect(await screen.findByText("None")).toBeTruthy();
+    expect(await screen.findByText(en["security.noPasskeys"])).toBeTruthy();
   });
 
   it("switches the appearance", async () => {
@@ -421,7 +422,7 @@ describe("SettingsPage", () => {
     await renderPage(<SettingsPage section="webdav" />);
     const address = `${location.origin}/dav/`;
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Address" }).value).toBe(address);
-    expect(screen.getByRole("button", { name: "Copy address" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: en["overview.copyAddress"] })).toBeTruthy();
     expect(screen.getByText("An API key")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Credentials" }).getAttribute("href")).toBe(
       "/credentials",
@@ -494,9 +495,9 @@ describe("SettingsPage", () => {
       "WebDAV",
       "Storage",
       "Data export",
-      "About this instance",
+      en["settings.about"],
     ]);
-    await userEvent.click(within(list).getByRole("link", { name: "About this instance" }));
+    await userEvent.click(within(list).getByRole("link", { name: en["settings.about"] }));
     await waitFor(() => expect(router.state.location.href).toBe("/settings?section=about"));
   });
 

@@ -206,7 +206,7 @@ const Tiles = ({ overview }: { overview: Overview | undefined }) => {
           }
         >
           <Text type="supporting" color="secondary">
-            {t("overview.bytesOf", {
+            {t("overview.limitUsed", {
               used: t.bytes(known.used),
               capacity: t.bytes(known.capacity),
             })}
@@ -347,6 +347,7 @@ export const OverviewPage = () => {
                 />
               }
             />
+            <Text color="secondary">{t("overview.intro")}</Text>
 
             {overview.isError && data === undefined ? (
               <LoadError

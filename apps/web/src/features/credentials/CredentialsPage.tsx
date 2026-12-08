@@ -57,7 +57,7 @@ const expiryOptions = (t: Translator) => [
   { value: "30", label: t("keys.expiry.days", { count: 30 }) },
   { value: "90", label: t("keys.expiry.days", { count: 90 }) },
   { value: "365", label: t("keys.expiry.year") },
-  { value: "never", label: t("keys.never") },
+  { value: "never", label: t("keys.neverExpires") },
 ];
 
 const keyStates = (t: Translator): Record<KeyState, { tone: Tone; label: string }> => ({
@@ -73,7 +73,7 @@ const lastUsedOf = (t: Translator, key: ApiKey): string =>
   key.lastUsedAt === null ? t("keys.never") : t.relative(key.lastUsedAt);
 
 const expiresOf = (t: Translator, key: ApiKey): string =>
-  key.expiresAt === null ? t("keys.never") : t.date(key.expiresAt);
+  key.expiresAt === null ? t("keys.neverExpires") : t.date(key.expiresAt);
 
 const startOf = (key: ApiKey): string => (key.start === null ? "—" : `${key.start}…`);
 
@@ -188,6 +188,7 @@ const ShowOnce = ({
           <VStack gap={4}>
             <Text color="secondary">{t("keys.copyNow")}</Text>
             <CopyField label={t("keys.apiKey")} value={secret} copyLabel={t("keys.copyKey")} />
+            <Text color="secondary">{t("keys.signInWith")}</Text>
             <MetadataList label={{ position: "top" }}>
               <MetadataListItem label={t("overview.webdavAddress")}>
                 <Text type="code">{webdavAddress()}</Text>
@@ -268,6 +269,7 @@ const CreateKeyForm = ({
             ) : null}
             <TextInput
               label={t("field.name")}
+              description={t("keys.nameDescription")}
               value={name}
               onChange={(value) => {
                 setName(value);
@@ -282,6 +284,7 @@ const CreateKeyForm = ({
             />
             <Selector
               label={t("keys.mount")}
+              description={t("keys.mountDescription")}
               value={mount}
               onChange={(value) => {
                 setMount(value);
@@ -297,6 +300,7 @@ const CreateKeyForm = ({
             />
             <TextInput
               label={t("keys.folder")}
+              description={t("keys.folderDescription")}
               value={folder}
               onChange={(value) => {
                 setFolder(value);
@@ -316,9 +320,15 @@ const CreateKeyForm = ({
                   : { type: "error", message: folderProblem }
               }
             />
-            <Switch label={t("keys.readOnly")} value={isReadOnly} onChange={setIsReadOnly} />
+            <Switch
+              label={t("keys.readOnly")}
+              description={t("keys.readOnlyDescription")}
+              value={isReadOnly}
+              onChange={setIsReadOnly}
+            />
             <Selector
               label={t("keys.expires")}
+              description={t("keys.expiresDescription")}
               value={expiry}
               onChange={setExpiry}
               options={expiryOptions(t)}
@@ -475,6 +485,7 @@ export const CredentialsPage = () => {
                 />
               }
             />
+            <Text color="secondary">{t("keys.intro")}</Text>
             {/* Built once the page's header is on screen, in a render of its own. */}
             <AfterFirstPaint>
               <VStack ref={tableRef}>
@@ -485,6 +496,7 @@ export const CredentialsPage = () => {
                       return (
                         <EmptyState
                           title={t("keys.none")}
+                          description={t("keys.noneDescription")}
                           headingLevel={2}
                           actions={
                             <Button

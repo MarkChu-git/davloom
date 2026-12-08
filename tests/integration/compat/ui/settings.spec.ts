@@ -71,7 +71,7 @@ test("The sections on offer: every section the instance can fill, Storage among 
     "WebDAV",
     "Storage",
     "Data export",
-    "About this instance",
+    "About this Davloom",
   ]);
 });
 
@@ -144,7 +144,7 @@ test("Connecting a client: the WebDAV section shows this instance's /dav/ addres
   await expect(page.getByRole("textbox", { name: "Address", exact: true })).toHaveValue(
     `${WORKERS_ORIGIN}/dav/`,
   );
-  await shown(page.getByRole("button", { name: "Copy address" }));
+  await shown(page.getByRole("button", { name: "Copy WebDAV address" }));
   const facts = await factsOf(page);
   expect(facts).toEqual([
     { label: "Server", value: `${WORKERS_ORIGIN}/dav/` },
@@ -218,7 +218,7 @@ test("Storage: the default backend for new mounts is the saved one, and Save wai
   expect(sent).toEqual({ defaultBackendId: other.id });
 });
 
-test("About this instance: its version, how it runs, its address, its WebDAV address and the storage it runs on", async ({
+test("About this Davloom: its version, how it runs, its address, its WebDAV address and the storage it runs on", async ({
   page,
 }) => {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the API's own answer
@@ -231,19 +231,19 @@ test("About this instance: its version, how it runs, its address, its WebDAV add
     database: string;
   };
   await page.goto("/settings?section=about");
-  await shown(page.getByRole("heading", { level: 2, name: "About this instance" }));
+  await shown(page.getByRole("heading", { level: 2, name: "About this Davloom" }));
   await expect
     .poll(async () => (await factsOf(page)).map(({ label }) => label))
     .toEqual([
       "Version",
-      "Commit",
-      "Deployment",
+      "Code version (commit)",
+      "Hosting",
       "Runtime",
       "Database",
-      "Region",
+      "Server region",
       "Address",
       "WebDAV address",
-      "Storage",
+      "Storage types available",
       "Backends",
       "Mounts",
     ]);
@@ -251,17 +251,20 @@ test("About this instance: its version, how it runs, its address, its WebDAV add
     .poll(async () => (await factsOf(page)).slice(0, 8))
     .toEqual([
       { label: "Version", value: info.version },
-      { label: "Commit", value: info.commit?.slice(0, 12) ?? "Unknown" },
-      { label: "Deployment", value: info.deployment },
+      { label: "Code version (commit)", value: info.commit?.slice(0, 12) ?? "Unknown" },
+      { label: "Hosting", value: info.deployment },
       { label: "Runtime", value: info.runtime },
       { label: "Database", value: info.database },
-      { label: "Region", value: info.region ?? "Unknown" },
+      { label: "Server region", value: info.region ?? "Unknown" },
       { label: "Address", value: WORKERS_ORIGIN },
       { label: "WebDAV address", value: `${WORKERS_ORIGIN}/dav/` },
     ]);
   // Other tests add backends of other kinds, so the storage names Durable Objects among them.
   await expect
-    .poll(async () => (await factsOf(page)).find(({ label }) => label === "Storage")?.value)
+    .poll(
+      async () =>
+        (await factsOf(page)).find(({ label }) => label === "Storage types available")?.value,
+    )
     .toContain("Cloudflare Durable Objects");
 });
 

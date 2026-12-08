@@ -70,6 +70,7 @@ const Row = ({ label, value, action }: { label: string; value: string; action?: 
 /** A form in a dialog: a header, its fields and a failure, Cancel and one action. */
 const DialogForm = ({
   title,
+  help,
   failure,
   actionLabel,
   isBusy,
@@ -78,6 +79,8 @@ const DialogForm = ({
   children,
 }: {
   title: string;
+  /** One line under the title that says what the dialog is for. */
+  help?: string;
   failure?: string;
   actionLabel: string;
   isBusy: boolean;
@@ -95,6 +98,7 @@ const DialogForm = ({
             {failure === undefined ? null : (
               <Banner status="error" title={failure} container="card" />
             )}
+            {help === undefined ? null : <Text color="secondary">{help}</Text>}
             {children}
           </VStack>
         </LayoutContent>
@@ -179,11 +183,13 @@ const ChangePasswordForm = ({ onDone }: { onDone: (changed: boolean) => void }) 
 /** Asks for the password before a change of two-step verification, as Better Auth requires. */
 const PasswordStep = ({
   title,
+  help,
   actionLabel,
   run,
   onCancel,
 }: {
   title: string;
+  help: string;
   actionLabel: string;
   run: (password: string) => Promise<void>;
   onCancel: () => void;
@@ -209,6 +215,7 @@ const PasswordStep = ({
   return (
     <DialogForm
       title={title}
+      help={help}
       failure={failure}
       actionLabel={actionLabel}
       isBusy={isBusy}
@@ -233,7 +240,7 @@ const BackupCodes = ({ codes, onDone }: { codes: readonly string[]; onDone: () =
   return (
     <DialogForm
       title={t("security.backupCodes")}
-      actionLabel={t("keys.done")}
+      actionLabel={t("security.codesSaved")}
       isBusy={false}
       onAction={onDone}
     >
@@ -278,6 +285,7 @@ const ConfirmAuthenticator = ({
   return (
     <DialogForm
       title={t("security.setUpTitle")}
+      help={t("security.scanHelp")}
       failure={
         verify.isError
           ? isApiError(verify.error) && verify.error.code === "invalid_code"
@@ -348,6 +356,7 @@ const PasskeysPart = () => {
     return (
       <VStack gap={2}>
         <Heading level={3}>{t("security.passkeys")}</Heading>
+        <Text color="secondary">{t("security.passkeysHelp")}</Text>
         <Text color="secondary">{t("security.passkeysOff")}</Text>
       </VStack>
     );
@@ -380,6 +389,7 @@ const PasskeysList = () => {
           />
         ) : null}
       </HStack>
+      <Text color="secondary">{t("security.passkeysHelp")}</Text>
       <QueryState
         query={passkeys}
         title={t("security.cannotReadPasskeys")}
@@ -387,7 +397,7 @@ const PasskeysList = () => {
       >
         {(list) =>
           list.length === 0 ? (
-            <Text color="secondary">{t("about.none")}</Text>
+            <Text color="secondary">{t("security.noPasskeys")}</Text>
           ) : (
             <VStack gap={0}>
               <Divider />
@@ -439,6 +449,7 @@ const SessionsPart = ({ onSignOutHere }: { onSignOutHere: () => void }) => {
   return (
     <VStack gap={2}>
       <Heading level={3}>{t("security.sessions")}</Heading>
+      <Text color="secondary">{t("security.sessionsHelp")}</Text>
       <QueryState
         query={sessions}
         title={t("security.cannotReadSessions")}
@@ -546,6 +557,7 @@ export const SecurityContent = () => {
         return (
           <PasswordStep
             title={t("security.setUpTitle")}
+            help={t("security.enableHelp")}
             actionLabel={t("security.continue")}
             onCancel={close}
             run={async (password) => {
@@ -573,6 +585,7 @@ export const SecurityContent = () => {
         return (
           <PasswordStep
             title={t("security.newBackupCodes")}
+            help={t("security.newCodesHelp")}
             actionLabel={t("security.createCodes")}
             onCancel={close}
             run={async (password) => {
@@ -585,6 +598,7 @@ export const SecurityContent = () => {
         return (
           <PasswordStep
             title={t("security.turnOffTitle")}
+            help={t("security.disableHelp")}
             actionLabel={t("security.turnOff")}
             onCancel={close}
             run={async (password) => {
@@ -618,7 +632,7 @@ export const SecurityContent = () => {
         />
         <Row
           label={t("signIn.secondStep")}
-          value={isOn ? t("security.on") : t("keys.state.off")}
+          value={isOn ? t("security.twoStepOn") : t("security.twoStepOff")}
           action={
             isOn ? (
               <HStack gap={2}>

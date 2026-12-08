@@ -51,11 +51,20 @@ const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
 
 // A section's heading shares the line of the page's title, and its content starts a gutter below,
 // where the section list and the side navigation start theirs.
-const SectionFrame = ({ title, children }: { title: string; children: ReactNode }) => (
+const SectionFrame = ({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) => (
   <VStack gap={6}>
     <TitleLine>
       <Heading level={2}>{title}</Heading>
     </TitleLine>
+    {description === undefined ? null : <Text color="secondary">{description}</Text>}
     {children}
   </VStack>
 );
@@ -79,17 +88,23 @@ const ProfileSection = () => (
   </SectionFrame>
 );
 
-const SecuritySection = () => (
-  <SectionFrame title={useT()("settings.security")}>
-    <SecurityContent />
-  </SectionFrame>
-);
+const SecuritySection = () => {
+  const t = useT();
+  return (
+    <SectionFrame title={t("settings.security")} description={t("settings.securityIntro")}>
+      <SecurityContent />
+    </SectionFrame>
+  );
+};
 
-const ActivitySection = () => (
-  <SectionFrame title={useT()("settings.activity")}>
-    <ActivityContent />
-  </SectionFrame>
-);
+const ActivitySection = () => {
+  const t = useT();
+  return (
+    <SectionFrame title={t("settings.activity")} description={t("settings.activityIntro")}>
+      <ActivityContent />
+    </SectionFrame>
+  );
+};
 
 const AppearanceSection = () => (
   <SectionFrame title={useT()("settings.appearance")}>
@@ -103,7 +118,7 @@ const AppearanceSection = () => (
 const WebDavSection = () => {
   const t = useT();
   return (
-    <SectionFrame title={t("settings.webdav")}>
+    <SectionFrame title={t("settings.webdav")} description={t("settings.webdavIntro")}>
       <CopyField
         label={t("settings.address")}
         value={webdavAddress()}

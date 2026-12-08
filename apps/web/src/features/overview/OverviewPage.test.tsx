@@ -6,6 +6,7 @@ import { expectChinese } from "../../test/chinese";
 import { json, renderPage } from "../../test/render";
 import type { Backend, Mount, Overview } from "../api/queries";
 import { OverviewPage } from "./OverviewPage";
+import { en } from "../i18n/messages/en";
 
 handleCanceledAnimations();
 
@@ -98,8 +99,8 @@ describe("OverviewPage, tiles", () => {
       },
       tiles: {
         Stored: ["2.5 MB", "12 files in 3 folders"],
-        Mounts: ["3", "On 2 of 3 backends"],
-        "Known capacity": ["No fixed limit", "2.5 MB stored"],
+        Mounts: ["3", "Using 2 of 3 backends"],
+        [en["overview.knownCapacity"]]: ["No fixed limit", "2.5 MB stored"],
       },
     },
     {
@@ -111,8 +112,8 @@ describe("OverviewPage, tiles", () => {
       },
       tiles: {
         Stored: ["120 bytes", "1 file in 1 folder"],
-        Mounts: ["1", "On 1 of 1 backend"],
-        "Known capacity": ["25%", "100 bytes of 400 bytes"],
+        Mounts: ["1", "Using 1 of 1 backend"],
+        [en["overview.knownCapacity"]]: ["25%", "100 bytes of 400 bytes"],
       },
     },
     {
@@ -128,8 +129,8 @@ describe("OverviewPage, tiles", () => {
       },
       tiles: {
         Stored: ["0 bytes", "0 files in 0 folders"],
-        Mounts: ["0", "On 0 of 3 backends"],
-        "Known capacity": ["5%", "100 bytes of 2 kB"],
+        Mounts: ["0", "Using 0 of 3 backends"],
+        [en["overview.knownCapacity"]]: ["5%", "100 bytes of 2 kB"],
       },
     },
   ])("reads the figures of $title", async ({ overview, tiles }) => {
@@ -149,7 +150,7 @@ describe("OverviewPage, tiles", () => {
     });
     // The tiles come once the header is on screen, with placeholders for their figures.
     expect((await screen.findAllByText("Stored", { exact: true })).length).toBeGreaterThan(0);
-    for (const label of ["Mounts", "Known capacity"]) {
+    for (const label of ["Mounts", en["overview.knownCapacity"]]) {
       expect((await screen.findAllByText(label, { exact: true })).length).toBeGreaterThan(0);
     }
     expect(screen.queryByRole("img", { name: "Bytes stored on each backend" })).toBeNull();
@@ -199,7 +200,7 @@ describe("OverviewPage, panels", () => {
 
   it("says when there are no mounts yet, and links to Files", async () => {
     await show({ ...OVERVIEW, mounts: [] });
-    expect(await screen.findByText("No mounts yet. Add one on Storage & Mounts.")).toBeTruthy();
+    expect(await screen.findByText(en["overview.noMounts"])).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open Files" }).getAttribute("href")).toBe("/files");
   });
 
@@ -208,7 +209,7 @@ describe("OverviewPage, panels", () => {
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "WebDAV address" }).value).toBe(
       `${location.origin}/dav/`,
     );
-    expect(screen.getByRole("button", { name: "Copy address" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: en["overview.copyAddress"] })).toBeTruthy();
   });
 });
 
@@ -243,7 +244,7 @@ describe("OverviewPage in Chinese", () => {
     // The panels render after the tiles, one by one: wait for the last of them, for the chart's
     // code and for the failed read of the operations, so the check sees the whole page every time.
     expect(await screen.findByText("最近的操作错误")).toBeTruthy();
-    expect(await screen.findByRole("img", { name: "各后端存储的字节数" })).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "各存储后端已存储的字节数" })).toBeTruthy();
     expect(await screen.findByText("无法读取操作记录")).toBeTruthy();
     expectChinese(container, [
       "Primary",

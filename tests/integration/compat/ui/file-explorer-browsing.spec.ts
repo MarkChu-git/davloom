@@ -210,7 +210,7 @@ test(
     await page.goto(filesAt(folder, "guest.txt"));
     const details = page.locator('[aria-label="Details"]');
     await expect(details).toContainText(/Size\s+120 bytes/, { useInnerText: true });
-    await expect(details).toContainText(/Stored on\s+Default/, { useInnerText: true });
+    await expect(details).toContainText(/Backend\s+Default/, { useInnerText: true });
     await expect(details).toContainText("Network: guest");
     await expect(details).toContainText("Password: on the fridge");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -319,9 +319,14 @@ test("A listing that fails: an error says the backend is not answering, announce
   );
   await page.goto(filesAt(folder));
   await shown(onScreen(page, `Cannot list ${folder}`));
-  await shown(onScreen(page, "The storage backend is not answering."));
+  await shown(
+    onScreen(
+      page,
+      "The storage backend is not answering. Test it on Storage & Mounts, then try again.",
+    ),
+  );
   await expect(page.locator('[data-astryx-live-region="assertive"]')).toHaveText(
-    `Cannot list ${folder}. The storage backend is not answering.`,
+    `Cannot list ${folder}. The storage backend is not answering. Test it on Storage & Mounts, then try again.`,
   );
   // The folder is not shown as an empty one, and nothing in it can change.
   await expect(page.getByRole("heading", { name: "This folder is empty" })).toHaveCount(0);

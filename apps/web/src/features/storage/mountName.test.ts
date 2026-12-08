@@ -18,9 +18,9 @@ describe("mount folder names", () => {
     ["", "Enter a folder name."],
     ["/", "Enter a folder name."],
     ["a/b", "Use one folder name, without slashes."],
-    [".", "Choose another folder name."],
-    ["..", "Choose another folder name."],
-    ["/ ..", "Choose another folder name."],
+    [".", en("mount.nameDots")],
+    ["..", en("mount.nameDots")],
+    ["/ ..", en("mount.nameDots")],
     ["documents", "Another mount already uses this folder."],
     ["/ documents", "Another mount already uses this folder."],
   ])("%j gives %j", (name, problem) => {

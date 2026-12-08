@@ -17,7 +17,7 @@ describe("backendDetail", () => {
     ],
     [
       { available: false, status: { state: "failed", failure: "insufficient-storage", ms: 5 } },
-      "Main gave a full store after 5 ms.",
+      "Main reported that its storage is full after 5 ms.",
     ],
     [
       { available: false, status: { state: "failed", failure: "hidden-objects", ms: 5 } },

@@ -134,27 +134,27 @@ test("Figures from the API: the tiles read the bytes stored, the files and folde
     ).toBeVisible({ timeout: 2_000 });
     const known = knownCapacity(answer.backends);
     if (known === null) {
-      await expect(tile("Known capacity").getByText("No fixed limit")).toBeVisible({
+      await expect(tile("Storage limit").getByText("No fixed limit")).toBeVisible({
         timeout: 2_000,
       });
     } else {
       await expect(
-        tile("Known capacity").getByText(percent.format(known.used / known.capacity), {
+        tile("Storage limit").getByText(percent.format(known.used / known.capacity), {
           exact: true,
         }),
       ).toBeVisible({ timeout: 2_000 });
-      await expect(tile("Known capacity")).toContainText(
+      await expect(tile("Storage limit")).toContainText(
         `${bytes(known.used)} of ${bytes(known.capacity)}`,
         { timeout: 2_000 },
       );
       await expect(
-        tile("Known capacity").getByRole("progressbar", { name: "Known capacity used" }),
+        tile("Storage limit").getByRole("progressbar", { name: "Storage limit used" }),
       ).toBeVisible({ timeout: 2_000 });
     }
     const backendsInUse = new Set(answer.mounts.map((mount) => mount.backendId)).size;
     const backends = answer.backends.length;
     await expect(tile("Mounts")).toContainText(
-      `On ${backendsInUse} of ${count.format(backends)} ${backends === 1 ? "backend" : "backends"}`,
+      `Using ${backendsInUse} of ${count.format(backends)} ${backends === 1 ? "backend" : "backends"}`,
       { timeout: 2_000 },
     );
   }).toPass({ timeout: 30_000 });
@@ -307,14 +307,14 @@ test("Checking connections: each backend is asked again, and a notification says
 }) => {
   await page.goto("/");
   const connections = panel(page, "Connections");
-  const check = connections.getByRole("button", { name: "Check connections" });
+  const check = connections.getByRole("button", { name: "Test connections" });
   await expect(check).toBeEnabled();
   const asked = page.waitForRequest(
     (request) => request.method() === "POST" && request.url().endsWith("/api/backends/check"),
   );
   await check.click();
   await asked;
-  await shown(onScreen(page, /^Checked \d+ backends?\./));
+  await shown(onScreen(page, /^Tested \d+ backends?\./));
 });
 
 test("A connection check that finds a backend down: the notification names it and says why", async ({
@@ -343,8 +343,8 @@ test("A connection check that finds a backend down: the notification names it an
     }),
   );
   await page.goto("/");
-  await panel(page, "Connections").getByRole("button", { name: "Check connections" }).click();
-  await shown(onScreen(page, "Checked 2 backends. Offsite: timed out."));
+  await panel(page, "Connections").getByRole("button", { name: "Test connections" }).click();
+  await shown(onScreen(page, "Tested 2 backends. Offsite: timed out."));
 });
 
 test("An overview that cannot be read: the page says so, and Try again reads it again", async ({
@@ -370,7 +370,7 @@ test("Copying the address: the clipboard holds the WebDAV address and the button
   const reads = engine() === "chromium";
   if (reads) await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
-  const copy = page.getByRole("button", { name: "Copy address" });
+  const copy = page.getByRole("button", { name: "Copy WebDAV address" });
   await shown(copy);
   // Before the click the button offers to copy, and does not yet say it did.
   await expect(page.getByRole("button", { name: "Copied" })).toHaveCount(0);
@@ -389,7 +389,7 @@ test("Copying is blocked: the field says the browser blocked copying and asks th
 }) => {
   await page.goto("/");
   await blockClipboard(page);
-  await page.getByRole("button", { name: "Copy address" }).click();
+  await page.getByRole("button", { name: "Copy WebDAV address" }).click();
 
   const blocked = "This browser blocked copying here. Select the text and copy it yourself.";
   await shown(onScreen(page, blocked));

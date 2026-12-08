@@ -19,7 +19,7 @@ const EXPIRY = [
   { label: "In 30 days", days: 30 },
   { label: "In 90 days", days: 90 },
   { label: "In a year", days: 365 },
-  { label: "Never", days: null },
+  { label: "Never expires", days: null },
 ] as const;
 
 const inDays = (days: number): string =>
@@ -55,7 +55,7 @@ for (const { access, readOnly, put } of ACCESS) {
 
       await shown(page.getByRole("heading", { name: `Key “${name}” is ready` }));
       const key = await page.getByRole("textbox", { name: "API key", exact: true }).inputValue();
-      await page.getByRole("button", { name: "Done" }).click();
+      await page.getByRole("button", { name: "I have copied the key" }).click();
       const record = await keyRecord(page, name);
       await expect(record).toContainText(access);
       await expect(record).toContainText(days === null ? "Never" : inDays(days));
@@ -82,7 +82,7 @@ const MOUNT_NAMES = ["photos", "Backups 2026", "música", "日本", "a.b_c-d", "
 const REFUSED_NAMES = [
   { name: "", reason: "Enter a folder name." },
   { name: "photos/2026", reason: "Use one folder name, without slashes." },
-  { name: ".", reason: "Choose another folder name." },
+  { name: ".", reason: "A folder name cannot be . or .." },
 ] as const;
 
 const openAddForm = async (page: Page) => {

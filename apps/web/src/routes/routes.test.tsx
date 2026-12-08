@@ -8,6 +8,7 @@ import { getRouter } from "../router";
 import { Route as FilesRoute } from "./_app/_dashboard/files";
 import { Route as SettingsRoute } from "./_app/_dashboard/settings";
 import { Route as SignInRoute } from "./_app/sign-in";
+import { en } from "../features/i18n/messages/en";
 
 beforeEach(() => {
   // As in the build: `vite dev` alone serves the StyleX stylesheet and runtime the head names.
@@ -129,7 +130,7 @@ describe("the Dashboard's pages", () => {
     await userEvent.type(screen.getByLabelText("Password"), "correct horse");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(router.state.location.href).toBe("/settings?section=about"));
-    expect(await screen.findByRole("heading", { name: "About this instance" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: en["settings.about"] })).toBeTruthy();
   });
 
   it.each([
