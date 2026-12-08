@@ -75,6 +75,29 @@ describe("the frame of a page of the documentation", () => {
     ).toMatch(/^https:\/\/chatgpt\.com\/\?hints=search&q=Read/);
   });
 
+  it("puts a logo before each item of the menu, hidden from assistive technology", async () => {
+    await openSite("/docs/quickstart");
+    fireEvent.click(screen.getByRole("button", { name: "Open in" }));
+    await screen.findByRole("menuitem", { name: "View as Markdown" });
+    const items = ["View as Markdown", "Open in Claude", "Open in ChatGPT"].map((name) =>
+      screen.getByRole("menuitem", { name }),
+    );
+    expect(items.map((item) => item.textContent)).toEqual([
+      "View as Markdown",
+      "Open in Claude",
+      "Open in ChatGPT",
+    ]);
+    const paths = items.map((item) => {
+      const svg = item.querySelector("svg");
+      expect(svg).not.toBeNull();
+      expect(svg?.getAttribute("aria-hidden")).toBe("true");
+      expect(svg?.getAttribute("fill")).toBe("currentColor");
+      expect(svg?.querySelector("path")?.getAttribute("d")?.length).toBeGreaterThan(100);
+      return svg?.querySelector("path")?.getAttribute("d");
+    });
+    expect(new Set(paths).size).toBe(3);
+  });
+
   it("links to a new issue that names the page", async () => {
     await openSite("/docs/security");
     const href =
