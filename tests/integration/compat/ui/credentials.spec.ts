@@ -248,12 +248,12 @@ test("Revoking a key: the confirmation warns that access ends for good, the key 
   const confirmation = page.getByRole("alertdialog");
   await expect(confirmation).toContainText(`Revoke “${name}”?`);
   await expect(confirmation).toContainText(
-    "Apps using this key stop working at once. This cannot be undone.",
+    "Apps using this key stop working within a minute. This cannot be undone.",
   );
   await confirmation.getByRole("button", { name: "Revoke" }).click();
 
   await expect(recordOf(page, "key", name)).toHaveCount(0);
-  await shown(onScreen(page, `Revoked “${name}”. Apps using it can no longer sign in.`));
+  await shown(onScreen(page, `Revoked “${name}”. Apps using it lose access within a minute.`));
   // An isolate that checked the key in the last 30 s may still take it, so the check polls.
   await expect
     .poll(

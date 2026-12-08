@@ -131,7 +131,7 @@ export const en = {
   },
   "form.emailInvalid": "Enter an email address, such as you@example.com.",
   "verify.title": "Confirm it is you",
-  "verify.help": "Davloom asks for your password again before sensitive changes.",
+  "verify.help": "Davloom asks you to confirm it is you again before sensitive changes.",
   "verify.code": "Authenticator code",
   "verify.usePasskey": "Use a passkey",
   "verify.submit": "Confirm identity",
@@ -213,8 +213,9 @@ export const en = {
   "overview.bytesStored": "{bytes} stored",
   "overview.bytesOf": "{used} of {capacity}",
   "overview.operations": "Operations",
+  "overview.intro":
+    "How your storage is doing, and the uploads, downloads and other requests (operations) your apps made in the last 24 hours.",
   "overview.last24Hours": "Last 24 hours",
-  "overview.operationsHelp": "Uploads, downloads and other requests from your apps.",
   "overview.cannotReadOperations": "Cannot read the operations",
   "overview.failedCount": { one: "{count} failed", other: "{count} failed" },
   "overview.recentErrors": "Recent operation errors",
@@ -457,9 +458,10 @@ export const en = {
   "keys.nameMissing": "Name the key after the device or person that will use it.",
   "keys.created.toast": "Created key “{name}”.",
   "keys.revokeTitle": "Revoke “{name}”?",
-  "keys.revokeDescription": "Apps using this key stop working at once. This cannot be undone.",
+  "keys.revokeDescription":
+    "Apps using this key stop working within a minute. This cannot be undone.",
   "keys.revoke": "Revoke key",
-  "keys.revoked": "Revoked “{name}”. Apps using it can no longer sign in.",
+  "keys.revoked": "Revoked “{name}”. Apps using it lose access within a minute.",
   "keys.actionsFor": "Actions for key {name}",
   "keys.detailsFor": "Details for key {name}",
   "keys.cannotRead": "Cannot read the keys",
@@ -476,10 +478,8 @@ export const en = {
   "keys.signInWith": "To connect a device, enter these three values:",
   // Storage & Mounts.
   "storage.backends": "Backends",
-  "storage.backendsIntro":
-    "A backend is where files are actually stored: Davloom's built-in storage, or a bucket you connect. New mounts use the default one.",
-  "storage.mountsIntro":
-    "A mount is a top-level folder that apps see over WebDAV. It shows one backend, or one folder inside it.",
+  "storage.intro":
+    "A backend is where files are actually stored: Davloom's built-in storage, or a bucket you connect. A mount is a top-level folder that apps see over WebDAV, and it shows one backend or one folder inside it. New mounts use the default backend.",
   "storage.cannotReadBackends": "Cannot read the backends",
   "storage.cannotReadMounts": "Cannot read the mounts",
   "storage.noMountsDescription":
@@ -547,7 +547,7 @@ export const en = {
   "backendForm.removeDurable":
     "This deletes the backend's built-in storage. A backend that still holds files cannot be removed.",
   "backendForm.removeBucket":
-    "Your files stay in the bucket. Davloom stops using this backend and forgets the notes it keeps about those files, such as locks.",
+    "Your files stay in the bucket. Davloom stops using this backend and forgets the properties it stored for those files.",
   "backendForm.remove": "Remove backend",
   "backendForm.removedKept": "Removed “{name}”. Its objects stay in the bucket.",
   "backendForm.removed": "Removed “{name}” and its storage.",

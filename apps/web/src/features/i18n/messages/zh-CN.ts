@@ -102,7 +102,7 @@ export const zhCN: Messages = {
   "form.atMost": { other: "最多使用 {count} 个字符。" },
   "form.emailInvalid": "请输入电子邮件地址，例如 you@example.com。",
   "verify.title": "确认是你本人",
-  "verify.help": "进行敏感操作前，Davloom 会再次要求输入密码。",
+  "verify.help": "进行敏感操作前，Davloom 会再次确认是你本人。",
   "verify.code": "身份验证器验证码",
   "verify.usePasskey": "使用通行密钥",
   "verify.submit": "确认身份",
@@ -179,8 +179,8 @@ export const zhCN: Messages = {
   "overview.bytesStored": "已存储 {bytes}",
   "overview.bytesOf": "{used} / {capacity}",
   "overview.operations": "操作",
+  "overview.intro": "存储的使用情况，以及你的应用在最近 24 小时内发出的上传、下载等请求（操作）。",
   "overview.last24Hours": "过去 24 小时",
-  "overview.operationsHelp": "你的应用发出的上传、下载和其他请求。",
   "overview.cannotReadOperations": "无法读取操作记录",
   "overview.failedCount": { other: "{count} 次失败" },
   "overview.recentErrors": "最近的操作错误",
@@ -409,9 +409,9 @@ export const zhCN: Messages = {
   "keys.nameMissing": "请以将使用它的设备或人员为密钥命名。",
   "keys.created.toast": "已创建密钥“{name}”。",
   "keys.revokeTitle": "作废“{name}”？",
-  "keys.revokeDescription": "使用此密钥的应用将立即失效，且无法恢复。",
+  "keys.revokeDescription": "使用此密钥的应用将在一分钟内失效，且无法恢复。",
   "keys.revoke": "作废密钥",
-  "keys.revoked": "已作废“{name}”。使用它的应用无法再登录。",
+  "keys.revoked": "已作废“{name}”。使用它的应用将在一分钟内失去访问权限。",
   "keys.actionsFor": "密钥 {name} 的操作",
   "keys.detailsFor": "密钥 {name} 的详情",
   "keys.cannotRead": "无法读取密钥",
@@ -427,10 +427,8 @@ export const zhCN: Messages = {
   "keys.signInWith": "连接设备时，请填写这三项：",
   // Storage & Mounts.
   "storage.backends": "存储后端",
-  "storage.backendsIntro":
-    "存储后端是文件实际存放的地方：Davloom 内置的存储，或你连接的存储桶。新挂载点使用默认的那个。",
-  "storage.mountsIntro":
-    "挂载点是应用通过 WebDAV 看到的顶层文件夹。它显示一个存储后端，或其中的一个文件夹。",
+  "storage.intro":
+    "存储后端是文件真正存放的位置：Davloom 内置的存储，或你连接的存储桶。挂载是应用通过 WebDAV 看到的顶层文件夹，它显示一个存储后端，或其中的一个文件夹。新建挂载默认使用默认存储后端。",
   "storage.cannotReadBackends": "无法读取存储后端",
   "storage.cannotReadMounts": "无法读取挂载点",
   "storage.noMountsDescription":
@@ -494,7 +492,7 @@ export const zhCN: Messages = {
   "backendForm.removeUsed": { other: "{paths} 正在使用此存储后端。请先移动或移除它们。" },
   "backendForm.removeDurable": "这会删除此存储后端的内置存储。仍存有文件的存储后端无法移除。",
   "backendForm.removeBucket":
-    "你的文件仍留在存储桶中。Davloom 将不再使用此存储后端，并忘记它记录的这些文件的附加信息，例如锁。",
+    "你的文件仍留在存储桶中。Davloom 将不再使用此存储后端，并忘记它为这些文件保存的属性。",
   "backendForm.remove": "移除存储后端",
   "backendForm.removedKept": "已移除“{name}”。其中的对象仍留在存储桶中。",
   "backendForm.removed": "已移除“{name}”及其存储。",

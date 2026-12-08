@@ -97,23 +97,16 @@ const Tile = ({
 
 const Panel = ({
   title,
-  description,
   action,
   children,
 }: {
   title: string;
-  description?: string;
   action?: ReactNode;
   children: ReactNode;
 }) => (
   <Card elevation="low">
     <VStack gap={4}>
       <TitleRow title={<Heading level={2}>{title}</Heading>} actions={action} gap={3} />
-      {description === undefined ? null : (
-        <Text type="supporting" color="secondary">
-          {description}
-        </Text>
-      )}
       {children}
     </VStack>
   </Card>
@@ -238,7 +231,6 @@ const OperationsPanel = () => {
   return (
     <Panel
       title={t("overview.operations")}
-      description={t("overview.operationsHelp")}
       action={
         <Text type="supporting" color="secondary">
           {t("overview.last24Hours")}
@@ -355,6 +347,7 @@ export const OverviewPage = () => {
                 />
               }
             />
+            <Text color="secondary">{t("overview.intro")}</Text>
 
             {overview.isError && data === undefined ? (
               <LoadError

@@ -572,6 +572,8 @@ export const StoragePage = () => {
                 />
               }
             />
+            {/* In the first paint, not in a section below: text that appears late would become the page's largest paint. */}
+            <Text color="secondary">{t("storage.intro")}</Text>
             {/* Built one section at a time once the page's header is on screen. */}
             <AfterFirstPaint>
               <VStack gap={3}>
@@ -589,7 +591,6 @@ export const StoragePage = () => {
                   }
                   gap={3}
                 />
-                <Text color="secondary">{t("storage.backendsIntro")}</Text>
                 <QueryState
                   query={backendsQuery}
                   title={t("storage.cannotReadBackends")}
@@ -618,7 +619,6 @@ export const StoragePage = () => {
             <AfterFirstPaint>
               <VStack gap={3}>
                 <Heading level={2}>{t("overview.mounts")}</Heading>
-                <Text color="secondary">{t("storage.mountsIntro")}</Text>
                 <VStack ref={tableRef}>
                   <QueryState query={mountsQuery} title={t("storage.cannotReadMounts")}>
                     {(data) =>
