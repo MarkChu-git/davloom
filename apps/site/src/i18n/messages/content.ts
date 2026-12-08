@@ -101,7 +101,7 @@ export const ZH_OPERATIONS: Readonly<Record<string, OperationText>> = {
   getKeys: { title: "列出密钥", summary: "列出全部 API 密钥" },
   postKeys: { title: "创建密钥", summary: "创建 API 密钥" },
   patchKeysId: { title: "重命名密钥", summary: "重命名 API 密钥" },
-  deleteKeysId: { title: "撤销密钥", summary: "撤销 API 密钥" },
+  deleteKeysId: { title: "吊销密钥", summary: "吊销 API 密钥" },
   getBackends: { title: "列出后端", summary: "列出全部存储后端" },
   postBackends: { title: "添加后端", summary: "添加存储后端" },
   patchBackendsId: { title: "编辑后端", summary: "重命名后端，或修改其设置" },

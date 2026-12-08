@@ -81,15 +81,17 @@ describe("the frame of a page of the documentation", () => {
 
   it("puts a logo before each item of the menu, hidden from assistive technology", async () => {
     await openSite("/docs/quickstart");
-    fireEvent.click(screen.getByRole("button", { name: "Open in" }));
-    await screen.findByRole("menuitem", { name: "View as Markdown" });
-    const items = ["View as Markdown", "Open in Claude", "Open in ChatGPT"].map((name) =>
-      screen.getByRole("menuitem", { name }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI or view source" }));
+    await screen.findByRole("menuitem", { name: "View page as Markdown" });
+    const items = [
+      "View page as Markdown",
+      "Ask Claude about this page",
+      "Ask ChatGPT about this page",
+    ].map((name) => screen.getByRole("menuitem", { name }));
     expect(items.map((item) => item.textContent)).toEqual([
-      "View as Markdown",
-      "Open in Claude",
-      "Open in ChatGPT",
+      "View page as Markdown",
+      "Ask Claude about this page",
+      "Ask ChatGPT about this page",
     ]);
     const paths = items.map((item) => {
       const svg = item.querySelector("svg");
@@ -139,7 +141,7 @@ describe("the frame of a page of the documentation", () => {
 
   it("folds that table of contents into one button that opens and closes its list", async () => {
     await openSite("/docs/quickstart");
-    const bar = screen.getByRole("button", { name: "On this page" });
+    const bar = screen.getByRole("button", { name: "Sections on this page" });
     expect(bar.getAttribute("aria-expanded")).toBe("false");
     const list = document.getElementById(bar.getAttribute("aria-controls") ?? "");
     if (list === null) throw new Error("the button controls nothing");

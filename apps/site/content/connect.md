@@ -22,4 +22,4 @@ Finder also takes the bare address, `https://<your host>`: the root answers WebD
 
 ## Limit what a key can do
 
-A key is Read Only or Read / Write, and may be limited to some Mounts or folders, so a client that syncs one folder never sees the rest. Revoke a key on **Credentials** and every client using it stops at once.
+A key is Read Only or Read / Write, and may be limited to some Mounts or folders, so a client that syncs one folder never sees the rest. Revoke a key on **Credentials** and every client using it loses access within a minute.

@@ -44,7 +44,7 @@ export const ZH_API_TEXT: Readonly<Record<string, string>> = {
   "Renames a Mount, or points it at another backend": "重命名挂载点，或改指向另一个后端",
   "Renames a backend or changes its settings": "重命名后端，或修改其设置",
   "Renames an API Key": "重命名 API 密钥",
-  "Revokes an API Key": "撤销 API 密钥",
+  "Revokes an API Key": "吊销 API 密钥",
   "Roots such as /files/photos; null or absent for every Mount.":
     "根路径，例如 /files/photos；null 或缺省表示所有挂载点。",
   "The API Keys": "API 密钥",
