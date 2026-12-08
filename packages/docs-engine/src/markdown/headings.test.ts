@@ -53,4 +53,42 @@ describe("headingSlug and headingsOf", () => {
       { id: "outside", text: "outside", level: 2, line: 4 },
     ]);
   });
+
+  it.each([
+    ["# Title", 1, "Title"],
+    ["###### Deep", 6, "Deep"],
+    ["## Closed ##", 2, "Closed"],
+    ["## Hash #in text", 2, "Hash #in text"],
+    ["#\tTabbed\t", 1, "Tabbed"],
+    ["# [a link](https://x.dev) and `code`", 1, "a link and code"],
+    ["# [one](a) [two](b)", 1, "one two"],
+    ["# [open and (never closed", 1, "[open and (never closed"],
+    ["# [text] then (parens)", 1, "[text] then (parens)"],
+    ["# [a]( unclosed", 1, "[a]( unclosed"],
+    ["# ##", 1, "#"],
+  ])("reads the heading line %j", (line, level, text) => {
+    expect(headingsOf(line)).toMatchObject([{ level, text, line: 0 }]);
+  });
+
+  it.each(["####### seven", "#nospace", "plain text", "", "#", "# "])(
+    "does not read %j as a heading",
+    (line) => {
+      expect(headingsOf(line)).toEqual([]);
+    },
+  );
+
+  it("reads a long line of repeated characters in a single pass", () => {
+    const started = performance.now();
+    for (const line of [
+      `# ${"[".repeat(50_000)}`,
+      `# ${"[\\".repeat(50_000)}`,
+      `# ${"[](".repeat(30_000)}`,
+      `#${"\t".repeat(50_000)}x${"\t".repeat(50_000)}`,
+      `${"-".repeat(50_000)}!`,
+    ]) {
+      headingsOf(line);
+      headingSlug(line);
+    }
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
 });
