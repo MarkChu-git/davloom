@@ -1,3 +1,4 @@
+import { shell } from "@davloom/docs-engine/code";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
@@ -41,7 +42,6 @@ import { phraseTag } from "../i18n/tags";
 import { withLocale } from "../i18n/locale";
 import type { MessageKey } from "../i18n/translate";
 import { REPOSITORY_URL } from "../content/nav";
-import { shell } from "../content/shell";
 import { Container } from "./Container";
 import { GithubMark } from "./GithubMark";
 import { lazyOptional } from "./lazyOptional";

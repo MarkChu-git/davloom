@@ -23,6 +23,7 @@ export const thresholds = {
   "packages/client/src/**": { lines: 100, branches: 100, functions: 100 },
   "packages/core/src/**": { lines: 100, branches: 98, functions: 100 },
   "packages/database/src/**": { lines: 93, branches: 95 },
+  "packages/docs-engine/src/**": { lines: 99, branches: 94, functions: 100 },
   "packages/laws/src/**": { lines: 100, branches: 97 },
   "packages/migrate/src/**": { lines: 100, branches: 89 },
   "packages/schema/src/**": { lines: 100, branches: 86, functions: 100 },
@@ -71,6 +72,7 @@ export default defineConfig({
           include: [
             "apps/web/src/**/*.test.tsx",
             "apps/site/src/**/*.test.tsx",
+            "packages/docs-engine/src/**/*.test.tsx",
             "packages/ui/src/**/*.test.tsx",
           ],
         },

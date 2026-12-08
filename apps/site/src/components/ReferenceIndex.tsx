@@ -1,3 +1,4 @@
+import { shell } from "@davloom/docs-engine/code";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -7,7 +8,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { OPERATION_GROUPS, referencePath } from "../api/spec";
-import { shell } from "../content/shell";
 import { useT } from "../i18n/context";
 import { withLocale, type Locale } from "../i18n/locale";
 import { operationGroupTitle, operationText } from "../i18n/messages/content";

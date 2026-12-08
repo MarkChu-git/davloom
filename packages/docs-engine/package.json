@@ -1,0 +1,35 @@
+{
+  "name": "@davloom/docs-engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./code": "./src/code/index.ts",
+    "./headings": "./src/markdown/headings.ts",
+    "./i18n": "./src/i18n/index.ts",
+    "./math": "./src/math.ts",
+    "./messages": "./src/i18n/messages.ts",
+    "./heading-anchor.css": "./src/styles/heading-anchor.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "0.7.16",
+    "@dagrejs/dagre": "3.1.4",
+    "@stylexjs/stylex": "0.19.2",
+    "katex": "0.19.1",
+    "lucide-react": "1.74.0",
+    "react": "19.3.1",
+    "simple-icons": "16.40.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "react-dom": "19.3.1"
+  }
+}

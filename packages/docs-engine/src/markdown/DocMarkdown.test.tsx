@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { LocaleProvider } from "../i18n/context";
+import { DocsEngineProvider } from "../i18n/context";
 import { DocMarkdown } from "./DocMarkdown";
 import { loadMath } from "./math";
 import { PageHeadings, PageLinks } from "./pageContext";
@@ -19,11 +19,11 @@ const show = (
   headings = [] as { id: string; text: string; level: number }[],
 ) =>
   render(
-    <LocaleProvider locale={locale}>
+    <DocsEngineProvider locale={locale}>
       <PageHeadings value={headings}>
         <DocMarkdown source={source} />
       </PageHeadings>
-    </LocaleProvider>,
+    </DocsEngineProvider>,
   );
 
 describe("a page with Markdown only", () => {
@@ -153,9 +153,9 @@ describe("tabs", () => {
   it("is the first tab in the page the server writes, which knows no choice", () => {
     localStorage.setItem("davloom.tabs.os", "Linux");
     const html = renderToString(
-      <LocaleProvider locale="en">
+      <DocsEngineProvider locale="en">
         <DocMarkdown source={source} />
-      </LocaleProvider>,
+      </DocsEngineProvider>,
     );
     expect(html).toContain("mac text");
     expect(html).not.toContain("linux text");
@@ -286,7 +286,7 @@ describe("the table of contents of the page", () => {
   });
 });
 
-describe("a container the site has no component for", () => {
+describe("a container the engine has no component for", () => {
   it("shows what is in it", () => {
     show(":::mystery\nstill **here**\n:::");
     expect(screen.getByText("here").tagName).toBe("STRONG");
@@ -406,11 +406,11 @@ describe("a Markdown example's preview", () => {
 
   it("resolves its links as the page does, and shows them as written in the Markdown", () => {
     render(
-      <LocaleProvider locale="en">
+      <DocsEngineProvider locale="en">
         <PageLinks value={(text) => text.replace("go.md", "/docs/go")}>
           <DocMarkdown source={page} />
         </PageLinks>
-      </LocaleProvider>,
+      </DocsEngineProvider>,
     );
     expect(screen.getByRole("link", { name: "Go" }).getAttribute("href")).toBe("/docs/go");
     fireEvent.click(screen.getByRole("tab", { name: "Markdown source" }));

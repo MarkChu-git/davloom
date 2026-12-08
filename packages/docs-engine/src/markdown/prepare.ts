@@ -5,7 +5,7 @@
 // still reads well: fences, GitHub's own `> [!NOTE]` alerts, and `:::name` containers, which show
 // there as plain lines.
 
-import { headingsOf } from "../content/nav";
+import { headingsOf } from "./headings";
 
 /** The language of the fence that stands where a block was; its body is the block's number. */
 export const SLOT_LANGUAGE = "davloomslot";

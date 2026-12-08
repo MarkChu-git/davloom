@@ -1,3 +1,4 @@
+import { zhCN as engineZhCN } from "@davloom/docs-engine/messages";
 import type { Messages } from "../translate";
 
 /**
@@ -6,6 +7,9 @@ import type { Messages } from "../translate";
  * The wording follows the glossary of docs/i18n.md.
  */
 export const zhCN: Messages = {
+  // The words of the engine's own blocks (callouts, code blocks, diagrams); below, the site words
+  // `diagram.failed` its own way, because it names a link of the site.
+  ...engineZhCN,
   "brand.name": "Davloom",
 
   "nav.docs": "文档",
@@ -28,33 +32,19 @@ export const zhCN: Messages = {
   "search.placeholder": "输入关键词，搜索文档和 API 参考……",
   "search.empty": "没有找到结果。请换个词，或者少输几个字。",
 
-  "doc.onThisPage": "本页小节",
   "doc.edit": "在 GitHub 上编辑本页",
-  "doc.anchor": "链接到本节",
   "doc.lastUpdated": "最后更新于 {date}",
   "doc.breadcrumb": "当前位置",
   "doc.actions": "页面操作",
   "doc.copyMarkdown": "复制本页 Markdown",
   "doc.copied": "已复制到剪贴板",
-  "code.copy": "复制代码",
-  "doc.example.preview": "效果",
-  "doc.example.markdown": "Markdown 源码",
-  "code.copied": "已复制到剪贴板",
   "doc.viewMarkdown": "查看本页 Markdown 源码",
   "doc.openIn": "询问 AI 或查看源码",
   "doc.openClaude": "向 Claude 询问本页",
   "doc.openChatGPT": "向 ChatGPT 询问本页",
   "doc.feedback": "反馈本页的问题",
   "doc.suffix": "Davloom",
-  "diagram.name": "图表",
   "diagram.failed": "无法绘制这张图。请点页面下方的“反馈本页的问题”告诉我们。",
-  "callout.note": "注意",
-  "callout.info": "说明",
-  "callout.tip": "提示",
-  "callout.important": "重要",
-  "callout.warning": "警告",
-  "callout.danger": "危险",
-  "callout.success": "成功",
   "pager.previous": "上一页",
   "pager.next": "下一页",
   "pager.link": "{direction}：{label}",

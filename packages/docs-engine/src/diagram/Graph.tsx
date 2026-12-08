@@ -9,7 +9,7 @@ import {
 } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { useId, useMemo, type ReactNode } from "react";
-import { useT } from "../i18n/context";
+import { useEngineT } from "../i18n/context";
 import { DotError, parseDot, type Tone } from "./dot";
 import {
   CAP,
@@ -296,7 +296,7 @@ const Markers = ({ id }: { id: string }): ReactNode =>
   ));
 
 const DiagramError = ({ error, source }: { error: DotError; source: string }) => {
-  const t = useT();
+  const t = useEngineT();
   return (
     <figure role="alert" {...stylex.props(styles.error)}>
       <p {...stylex.props(styles.errorMessage)}>
@@ -317,7 +317,7 @@ const DiagramError = ({ error, source }: { error: DotError; source: string }) =>
  * assistive technology.
  */
 export const Graph = ({ source, label }: { source: string; label?: string }) => {
-  const t = useT();
+  const t = useEngineT();
   const id = `dg${useId().replace(/[^A-Za-z0-9_-]/g, "_")}`;
   const drawn = useMemo(() => {
     try {

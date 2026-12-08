@@ -1,9 +1,14 @@
+import { en as engineEn } from "@davloom/docs-engine/messages";
+
 /**
  * Every English word of the site's pages and chrome, by key. Braces hold a placeholder, such as
  * `{label}`, and a tag such as `<code>…</code>` marks words a component renders itself (see
  * RichText). The documentation's own text lives in Markdown files, not here.
  */
 export const en = {
+  // The words of the engine's own blocks (callouts, code blocks, diagrams); below, the site words
+  // `diagram.failed` its own way, because it names a link of the site.
+  ...engineEn,
   "brand.name": "Davloom",
 
   "nav.docs": "Documentation",
@@ -26,34 +31,20 @@ export const en = {
   "search.placeholder": "Type to search the docs and API reference…",
   "search.empty": "No results. Try a different or shorter word.",
 
-  "doc.onThisPage": "Sections on this page",
   "doc.edit": "Edit this page on GitHub",
-  "doc.anchor": "Link to this section",
   "doc.lastUpdated": "Last updated {date}",
   "doc.breadcrumb": "You are here",
   "doc.actions": "Page actions",
   "doc.copyMarkdown": "Copy page as Markdown",
   "doc.copied": "Copied to clipboard",
-  "code.copy": "Copy code",
-  "doc.example.preview": "Result",
-  "doc.example.markdown": "Markdown source",
-  "code.copied": "Copied to clipboard",
   "doc.viewMarkdown": "View page as Markdown",
   "doc.openIn": "Ask AI or view source",
   "doc.openClaude": "Ask Claude about this page",
   "doc.openChatGPT": "Ask ChatGPT about this page",
   "doc.feedback": "Report a problem with this page",
   "doc.suffix": "Davloom",
-  "diagram.name": "Diagram",
   "diagram.failed":
     "This diagram could not be drawn. Tell us with “Report a problem with this page” below the text.",
-  "callout.note": "Note",
-  "callout.info": "Info",
-  "callout.tip": "Tip",
-  "callout.important": "Important",
-  "callout.warning": "Warning",
-  "callout.danger": "Danger",
-  "callout.success": "Success",
   "pager.previous": "Previous",
   "pager.next": "Next",
   "pager.link": "{direction}: {label}",

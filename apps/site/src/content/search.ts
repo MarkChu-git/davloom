@@ -1,8 +1,9 @@
+import { headingsOf } from "@davloom/docs-engine/headings";
 import { referencePath, type Operation } from "../api/spec";
 import type { Locale } from "../i18n/locale";
 import { groupTitle, operationText, pageText } from "../i18n/messages/content";
 import { translator } from "../i18n/translate";
-import { DOC_GROUPS, docPath, groupOf, headingsOf, type DocPage } from "./nav";
+import { DOC_GROUPS, docPath, groupOf, type DocPage } from "./nav";
 
 /** One result of the search: a page, a heading inside one, or an operation of the API. */
 export interface SearchEntry {

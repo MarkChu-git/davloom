@@ -1,10 +1,11 @@
+import { headingsOf } from "@davloom/docs-engine/headings";
 import { isNotFound } from "@tanstack/react-router";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { OPERATIONS, referencePath } from "../api/spec";
 import { sourceOf, titleOf } from "../content/docs";
-import { DOC_PAGES, docPath, headingsOf, neighbours, pageBySlug } from "../content/nav";
+import { DOC_PAGES, docPath, neighbours, pageBySlug } from "../content/nav";
 import { languageLinks } from "../i18n/head";
 import { LANGUAGE_STORAGE_KEY } from "../i18n/locale";
 import { operationText, pageText } from "../i18n/messages/content";

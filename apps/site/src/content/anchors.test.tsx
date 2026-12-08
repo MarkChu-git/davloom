@@ -1,9 +1,10 @@
 import { Markdown } from "@astryxdesign/core/Markdown";
+import { headingsOf } from "@davloom/docs-engine/headings";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { LOCALES } from "../i18n/locale";
 import { sourceOf } from "./docs";
-import { DOC_PAGES, headingsOf } from "./nav";
+import { DOC_PAGES } from "./nav";
 
 afterEach(cleanup);
 
