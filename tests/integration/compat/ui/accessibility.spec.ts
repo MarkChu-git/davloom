@@ -65,7 +65,7 @@ const STATES: readonly SignedOutState[] = [
       await page.getByLabel("Password").fill("a long enough password");
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await expect(levelOne(page)).toHaveText("Two-step verification");
-      await page.getByRole("button", { name: "Verify" }).click();
+      await page.getByRole("button", { name: "Confirm identity" }).click();
       await shown(onScreen(page, "Enter the code from your authenticator app."));
     },
   },

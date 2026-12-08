@@ -16,6 +16,7 @@ import { endpointOf } from "./BackendCard";
 import { s3Config, s3Problems, type S3Fields } from "./BackendForm";
 import { StoragePage } from "./StoragePage";
 import { translator } from "../i18n/translate";
+import { en } from "../i18n/messages/en";
 
 // Storage & Mounts: S3-compatible backends, editing, checking and removing backends, and the
 // default backend for new mounts.
@@ -99,7 +100,7 @@ const api = (
 
 const cardOf = (name: string): HTMLElement => {
   let element: HTMLElement | null = screen.getByRole("heading", { level: 3, name });
-  while (element !== null && !(element.textContent ?? "").includes("Verify connection")) {
+  while (element !== null && !(element.textContent ?? "").includes(en["backendCard.verify"])) {
     element = element.parentElement;
   }
   if (element === null) throw new Error(`No card for ${name}`);
@@ -179,15 +180,15 @@ describe("StoragePage, backend cards", () => {
     await renderPage(<Page />, { api: api() });
     await screen.findByRole("heading", { level: 3, name: "Primary" });
     const durable = cardOf("Primary").textContent ?? "";
-    expect(durable).toContain("EndpointBuilt in");
-    expect(durable).toContain("Objects5");
+    expect(durable).toContain(`${en["backendCard.endpoint"]}Built in`);
+    expect(durable).toContain(`${en["chart.objects"]}5`);
     expect(durable).toContain("Stored250 bytes of 1 kB");
     expect(screen.getByRole("progressbar", { name: "Primary capacity used" })).toBeTruthy();
     await waitFor(() => expect(cardOf("Photos").textContent).toContain("S3 compatible · Default"));
     expect(cardOf("Photos").textContent).toContain("https://s3.example.com/photos/davloom/");
     expect(cardOf("Photos").textContent).toContain("10 bytes, no fixed limit");
     expect(screen.queryByRole("progressbar", { name: "Photos capacity used" })).toBeNull();
-    expect(cardOf("Photos").textContent).toMatch(/Last checked/);
+    expect(cardOf("Photos").textContent).toMatch(/Last tested/);
   });
 
   it.each([
@@ -213,7 +214,7 @@ describe("StoragePage, backend cards", () => {
     });
     await screen.findByRole("heading", { level: 3, name: "Photos" });
     await userEvent.click(
-      within(cardOf("Photos")).getByRole("button", { name: "Verify connection" }),
+      within(cardOf("Photos")).getByRole("button", { name: en["backendCard.verify"] }),
     );
     expect(await within(cardOf("Photos")).findByText(label)).toBeTruthy();
     expect(calls.some((call) => call.url.endsWith("/api/backends/b2/verify"))).toBe(true);
@@ -225,7 +226,7 @@ describe("StoragePage, backend cards", () => {
     });
     await screen.findByRole("heading", { level: 3, name: "Photos" });
     await userEvent.click(
-      within(cardOf("Photos")).getByRole("button", { name: "Verify connection" }),
+      within(cardOf("Photos")).getByRole("button", { name: en["backendCard.verify"] }),
     );
     expect(
       await within(cardOf("Photos")).findByText("The server refused the request (500)."),
@@ -240,17 +241,19 @@ describe("StoragePage, S3-compatible backends", () => {
     });
     await userEvent.click(await screen.findByRole("button", { name: "Add backend" }));
     await screen.findByRole("dialog");
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Kind" })).toBeTruthy());
-    await chooseOption("Kind", "S3 compatible");
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: en["backendForm.kind"] })).toBeTruthy(),
+    );
+    await chooseOption(en["backendForm.kind"], "S3 compatible");
     await fill(textbox(/^Name/), "Archive");
-    await fill(textbox(/^Endpoint/), "http://rustfs.lan:9000");
+    await fill(textbox(/^Service address/), "http://rustfs.lan:9000");
     await fill(textbox(/^Bucket/), "archive");
-    await fill(textbox(/^Prefix/), "backups/");
+    await fill(textbox(/^Folder in the bucket/), "backups/");
     await fill(textbox(/^Access key ID/), "rustfs");
     const password = secret();
     if (password === null) throw new Error("no secret field");
     await fill(password, "s3cr3t");
-    await userEvent.click(inDialog().getByRole("switch", { name: "Path-style addresses" }));
+    await userEvent.click(inDialog().getByRole("switch", { name: en["s3.pathStyle"] }));
     await userEvent.click(inDialog().getByRole("button", { name: "Add backend" }));
     expect(await screen.findAllByText("Added backend “Archive”.")).not.toHaveLength(0);
     const posted = calls.find((call) => call.method === "POST");
@@ -273,8 +276,10 @@ describe("StoragePage, S3-compatible backends", () => {
     const { calls } = await renderPage(<Page />, { api: api() });
     await userEvent.click(await screen.findByRole("button", { name: "Add backend" }));
     await screen.findByRole("dialog");
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Kind" })).toBeTruthy());
-    await chooseOption("Kind", "S3 compatible");
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: en["backendForm.kind"] })).toBeTruthy(),
+    );
+    await chooseOption(en["backendForm.kind"], "S3 compatible");
     await fill(textbox(/^Name/), "Primary");
     await userEvent.click(inDialog().getByRole("button", { name: "Add backend" }));
     for (const problem of [
@@ -296,7 +301,7 @@ describe("StoragePage, S3-compatible backends", () => {
     await screen.findByRole("heading", { level: 3, name: "Photos" });
     await chooseFromMenu("Actions for backend Photos", "Edit");
     expect(await inDialog().findByRole("heading", { name: "Edit Photos" })).toBeTruthy();
-    expect(textbox(/^Endpoint/)).toHaveProperty("value", "https://s3.example.com");
+    expect(textbox(/^Service address/)).toHaveProperty("value", "https://s3.example.com");
     expect(textbox(/^Bucket/)).toHaveProperty("value", "photos");
     expect(secret()?.value).toBe("");
     await userEvent.clear(textbox(/^Bucket/));
@@ -348,16 +353,14 @@ describe("StoragePage, removing backends", () => {
     {
       name: "Photos",
       id: "b2",
-      description:
-        "Its objects stay in the bucket. Davloom forgets the backend and its WebDAV properties.",
+      description: en["backendForm.removeBucket"],
       answer: { id: "b2", filesKept: true },
       toast: "Removed “Photos”. Its objects stay in the bucket.",
     },
     {
       name: "Primary",
       id: "b1",
-      description:
-        "Its storage is deleted with it. A backend that still holds files cannot be removed.",
+      description: en["backendForm.removeDurable"],
       answer: { id: "b1", filesKept: false },
       toast: "Removed “Primary” and its storage.",
       mounts: [],

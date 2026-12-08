@@ -25,7 +25,7 @@ const SECTIONS = [
   { id: "webdav", name: "WebDAV" },
   { id: "storage", name: "Storage" },
   { id: "export", name: "Data export" },
-  { id: "about", name: "About this instance" },
+  { id: "about", name: "About this Davloom" },
 ] as const;
 
 /** Waits for the page called `name`: its heading and the window's title. */

@@ -34,6 +34,7 @@ export const NewPasswordField = ({
   return (
     <InputGroup
       label={label}
+      description={t("register.passwordHelp")}
       status={problem === undefined ? undefined : { type: "error", message: problem }}
     >
       <TextInput

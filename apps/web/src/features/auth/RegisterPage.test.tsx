@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { handleCanceledAnimations } from "../../test/layout";
 import { expectChinese } from "../../test/chinese";
 import { json, renderPage, type Handler } from "../../test/render";
+import { en } from "../i18n/messages/en";
 import { RegisterPage } from "./RegisterPage";
 
 handleCanceledAnimations();
@@ -232,9 +233,7 @@ describe("RegisterPage", () => {
     expect(attempts).toBe(0);
     await userEvent.type(screen.getByLabelText("Setup token"), " the-token ");
     await userEvent.click(screen.getByRole("button", { name: "Create account" }));
-    expect(
-      (await screen.findAllByText("That is not this instance's setup token.")).length,
-    ).toBeGreaterThan(0);
+    expect((await screen.findAllByText(en["error.setupTokenInvalid"])).length).toBeGreaterThan(0);
     expect(await sentBody(calls, "/api/registration")).toEqual({
       username: "owner",
       name: "",
@@ -311,9 +310,7 @@ describe("RegisterPage", () => {
       await upload(JSON.stringify({ format: "davloom-export" }));
       await userEvent.type(screen.getByLabelText("Export key"), "the-key");
       await userEvent.type(screen.getByLabelText("Setup token"), "wrong{Enter}");
-      expect(
-        (await screen.findAllByText("That is not this instance's setup token.")).length,
-      ).toBeGreaterThan(0);
+      expect((await screen.findAllByText(en["error.setupTokenInvalid"])).length).toBeGreaterThan(0);
       expect(screen.getByLabelText("Setup token").getAttribute("aria-invalid")).toBe("true");
       await userEvent.type(screen.getByLabelText("Setup token"), "x");
       expect(screen.getByLabelText("Setup token").getAttribute("aria-invalid")).not.toBe("true");

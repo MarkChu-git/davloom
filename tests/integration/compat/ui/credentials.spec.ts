@@ -94,7 +94,7 @@ test("Keys from the API: each key shows its access, its scope, when it was last 
   await expectKey(page, writer, {
     access: "Read and write",
     scope: "All mounts",
-    expires: "Never",
+    expires: "Never expires",
   });
 });
 
@@ -133,7 +133,7 @@ test("A key limited to a folder: the folder field opens once a mount is chosen, 
   await dialog.getByRole("switch", { name: "Read only" }).click();
   await dialog.getByRole("button", { name: "Create key" }).click();
   await shown(page.getByRole("heading", { name: `Key “${name}” is ready` }));
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "I have copied the key" }).click();
   await expectKey(page, name, { access: "Read only", scope: "/files/photos/2026" });
 });
 
@@ -146,7 +146,7 @@ test("A key limited to a mount: with no folder, the key reaches the whole mount"
   await chooseMount(page, dialog, "/files");
   await dialog.getByRole("button", { name: "Create key" }).click();
   await shown(page.getByRole("heading", { name: `Key “${name}” is ready` }));
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "I have copied the key" }).click();
   await expectKey(page, name, { access: "Read and write", scope: "/files" });
 });
 
@@ -190,7 +190,7 @@ test("Creating a key: the dialog shows the whole key once, with how to connect, 
   });
   expect(listing.status()).toBe(207);
 
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "I have copied the key" }).click();
   await expect(page.getByRole("heading", { name: `Key “${name}” is ready` })).toHaveCount(0);
   // The page no longer holds the key, beyond its first characters in the list.
   const held = await page.evaluate(
@@ -243,17 +243,17 @@ test("Revoking a key: the confirmation warns that access ends for good, the key 
   const name = unique("Old tablet");
   const key = await createKey(page.request, name);
   await page.goto("/credentials");
-  await rowAction(page, "key", name, "Revoke");
+  await rowAction(page, "key", name, "Revoke key");
 
   const confirmation = page.getByRole("alertdialog");
   await expect(confirmation).toContainText(`Revoke “${name}”?`);
   await expect(confirmation).toContainText(
-    "Clients signed in with it lose access, and this cannot be undone.",
+    "Apps using this key stop working within a minute. This cannot be undone.",
   );
   await confirmation.getByRole("button", { name: "Revoke" }).click();
 
   await expect(recordOf(page, "key", name)).toHaveCount(0);
-  await shown(onScreen(page, `Revoked “${name}”.`));
+  await shown(onScreen(page, `Revoked “${name}”. Apps using it lose access within a minute.`));
   // An isolate that checked the key in the last 30 s may still take it, so the check polls.
   await expect
     .poll(

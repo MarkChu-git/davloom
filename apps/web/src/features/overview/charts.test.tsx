@@ -111,7 +111,7 @@ describe("StorageChart", () => {
     fireEvent.keyDown(chart(), { key: "ArrowRight" });
     await waitFor(() =>
       expect(document.body.textContent).toMatch(
-        /(Large|Small|Empty)Stored(5 kB|100 bytes|0 bytes)Objects[037]$/,
+        /(Large|Small|Empty)Stored(5 kB|100 bytes|0 bytes)Files and folders[037]$/,
       ),
     );
   });

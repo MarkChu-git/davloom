@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { VStack } from "@astryxdesign/core/Layout";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -50,6 +51,7 @@ const SetupTokenField = ({
   return token.required ? (
     <TextInput
       label={t("register.setupToken")}
+      description={t("register.setupTokenHelp")}
       type="password"
       value={token.value}
       onChange={(value) => {
@@ -119,6 +121,7 @@ const ImportForm = ({ token }: { token: SetupToken }) => {
       <VStack gap={4}>
         <FileInput
           label={t("register.exportFile")}
+          description={t("register.exportFileHelp")}
           value={file}
           onChange={(next) => {
             setFile(Array.isArray(next) ? (next[0] ?? null) : next);
@@ -132,6 +135,7 @@ const ImportForm = ({ token }: { token: SetupToken }) => {
         />
         <TextInput
           label={t("register.exportKey")}
+          description={t("register.exportKeyHelp")}
           type="password"
           value={key}
           onChange={(value) => {
@@ -271,6 +275,7 @@ export const RegisterPage = () => {
     return (
       <AuthFrame title={t("register.title")}>
         {modes}
+        <Text color="secondary">{t("register.importHelp")}</Text>
         <ImportForm token={token} />
       </AuthFrame>
     );
@@ -279,6 +284,7 @@ export const RegisterPage = () => {
   return (
     <AuthFrame title={t("register.title")}>
       {modes}
+      <Text color="secondary">{t("register.newHelp")}</Text>
       {failure === undefined ? null : <Banner status="error" title={failure} container="card" />}
       <VStack gap={4}>
         <TextInput

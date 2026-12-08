@@ -184,10 +184,16 @@ export const BackendForm = ({
   const s3Input = (
     field: Exclude<keyof S3Fields, "forcePathStyle">,
     label: string,
-    options: { isOptional?: boolean; type?: "password" | "url"; placeholder?: string } = {},
+    options: {
+      isOptional?: boolean;
+      type?: "password" | "url";
+      placeholder?: string;
+      description?: string;
+    } = {},
   ) => (
     <TextInput
       label={label}
+      description={options.description}
       value={s3[field]}
       onChange={(value) => change(field, value)}
       onEnter={submit}
@@ -241,6 +247,7 @@ export const BackendForm = ({
             ) : (
               <Selector
                 label={t("backendForm.kind")}
+                description={t("backendForm.kindDescription")}
                 value={kind}
                 onChange={(next) => {
                   setKind(next);
@@ -251,17 +258,36 @@ export const BackendForm = ({
             )}
             {kind === "s3" ? (
               <>
-                {s3Input("endpoint", t("backendCard.endpoint"), { type: "url" })}
-                {s3Input("bucket", t("s3.bucket"))}
-                {s3Input("prefix", t("s3.prefix"), { isOptional: true })}
-                {s3Input("region", t("s3.region"), { isOptional: true, placeholder: "us-east-1" })}
-                {s3Input("accessKeyId", t("s3.accessKeyId"))}
+                {s3Input("endpoint", t("backendCard.endpoint"), {
+                  type: "url",
+                  description: t("s3.endpointDescription"),
+                })}
+                {s3Input("bucket", t("s3.bucket"), { description: t("s3.bucketDescription") })}
+                {s3Input("prefix", t("s3.prefix"), {
+                  isOptional: true,
+                  description: t("s3.prefixDescription"),
+                })}
+                {s3Input("region", t("s3.region"), {
+                  isOptional: true,
+                  placeholder: "us-east-1",
+                  description: t("s3.regionDescription"),
+                })}
+                {s3Input("accessKeyId", t("s3.accessKeyId"), {
+                  description: t("s3.accessKeyIdDescription"),
+                })}
                 {s3Input("secretKey", t("s3.secretKey"), {
                   type: "password",
-                  ...(isEditing ? { isOptional: true, placeholder: t("s3.unchanged") } : {}),
+                  ...(isEditing
+                    ? {
+                        isOptional: true,
+                        placeholder: t("s3.unchanged"),
+                        description: t("s3.secretKeyDescription"),
+                      }
+                    : {}),
                 })}
                 <Switch
                   label={t("s3.pathStyle")}
+                  description={t("s3.pathStyleDescription")}
                   value={s3.forcePathStyle}
                   onChange={(value) => change("forcePathStyle", value)}
                 />

@@ -572,6 +572,8 @@ export const StoragePage = () => {
                 />
               }
             />
+            {/* In the first paint, not in a section below: text that appears late would become the page's largest paint. */}
+            <Text color="secondary">{t("storage.intro")}</Text>
             {/* Built one section at a time once the page's header is on screen. */}
             <AfterFirstPaint>
               <VStack gap={3}>
@@ -641,7 +643,7 @@ export const StoragePage = () => {
                                     {folderOf(t, mount)}
                                   </MetadataListItem>
                                 </MetadataList>
-                                <HStack gap={2}>
+                                <HStack gap={2} wrap="wrap">
                                   <StackItem size="fill">
                                     <Button
                                       label={t("action.rename")}
@@ -652,7 +654,7 @@ export const StoragePage = () => {
                                   </StackItem>
                                   <StackItem size="fill">
                                     <Button
-                                      label={t("files.move")}
+                                      label={t("mount.moveToOther")}
                                       variant="secondary"
                                       width="100%"
                                       onClick={() => openMove(mount)}

@@ -5,6 +5,7 @@ import { json, renderPage, type Handler } from "../../test/render";
 import { api, apiCall } from "../api/client";
 import { passkeyApi, stubPasskeys } from "../../test/webauthn";
 import { StepUpDialog } from "./StepUpDialog";
+import { en } from "../i18n/messages/en";
 
 // The step-up dialog as a page meets it: a request refused with verification_required opens it,
 // and the request runs again once the person verified.
@@ -60,13 +61,13 @@ describe("StepUpDialog", () => {
   it("asks for the password, then runs the refused request again", async () => {
     const { calls } = await show(world());
     const created = apiCall(() => api.keys.post({}));
-    const dialog = await screen.findByRole("dialog", { name: "Verify it is you" });
+    const dialog = await screen.findByRole("dialog", { name: en["verify.title"] });
     expect(within(dialog).queryByLabelText("Authenticator code")).toBeNull();
     await userEvent.type(within(dialog).getByLabelText("Password"), "wrong password{Enter}");
     expect(await within(dialog).findByText("The password is wrong.")).toBeTruthy();
     await userEvent.clear(within(dialog).getByLabelText("Password"));
     await userEvent.type(within(dialog).getByLabelText("Password"), "my password");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Verify" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: en["verify.submit"] }));
     expect(await created).toEqual({ id: "k", key: "dav_x" });
     expect(calls.filter((call) => call.url.endsWith("/api/keys"))).toHaveLength(2);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -75,7 +76,7 @@ describe("StepUpDialog", () => {
   it("asks for the authenticator code too when two-step verification is on", async () => {
     await show(world({}, true));
     const created = apiCall(() => api.keys.post({}));
-    const dialog = await screen.findByRole("dialog", { name: "Verify it is you" });
+    const dialog = await screen.findByRole("dialog", { name: en["verify.title"] });
     await userEvent.type(within(dialog).getByLabelText("Password"), "my password{Enter}");
     expect(
       await within(dialog).findByText("Enter the code from your authenticator app."),
@@ -90,7 +91,7 @@ describe("StepUpDialog", () => {
   it("lets the refusal stand when the person cancels", async () => {
     const { calls } = await show(world());
     const refused = apiCall(() => api.keys.post({})).catch((error: unknown) => error);
-    const dialog = await screen.findByRole("dialog", { name: "Verify it is you" });
+    const dialog = await screen.findByRole("dialog", { name: en["verify.title"] });
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(await refused).toMatchObject({ status: 403, code: "verification_required" });
     expect(calls.some((call) => call.url.endsWith("/api/verify"))).toBe(false);
@@ -99,13 +100,13 @@ describe("StepUpDialog", () => {
   it("settles a waiting request as cancelled when the dialog unmounts, so the next one asks again", async () => {
     const first = await show(world());
     const refused = apiCall(() => api.keys.post({})).catch((error: unknown) => error);
-    await screen.findByRole("dialog", { name: "Verify it is you" });
+    await screen.findByRole("dialog", { name: en["verify.title"] });
     first.unmount();
     expect(await refused).toMatchObject({ status: 403, code: "verification_required" });
 
     await show(world());
     const again = apiCall(() => api.keys.post({})).catch((error: unknown) => error);
-    const dialog = await screen.findByRole("dialog", { name: "Verify it is you" });
+    const dialog = await screen.findByRole("dialog", { name: en["verify.title"] });
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(await again).toMatchObject({ status: 403, code: "verification_required" });
   });
@@ -128,7 +129,7 @@ describe("StepUpDialog", () => {
       }),
     );
     const created = apiCall(() => api.keys.post({}));
-    const dialog = await screen.findByRole("dialog", { name: "Verify it is you" });
+    const dialog = await screen.findByRole("dialog", { name: en["verify.title"] });
     await userEvent.click(within(dialog).getByRole("button", { name: "Use a passkey" }));
     expect(await created).toEqual({ id: "k", key: "dav_x" });
     expect(credentials.get).toHaveBeenCalledTimes(1);
@@ -151,7 +152,7 @@ describe("StepUpDialog", () => {
     stubPasskeys(browser);
     await show(world(passkeyApi(server)));
     const refused = apiCall(() => api.keys.post({})).catch((error: unknown) => error);
-    const dialog = await screen.findByRole("dialog", { name: "Verify it is you" });
+    const dialog = await screen.findByRole("dialog", { name: en["verify.title"] });
     await userEvent.click(within(dialog).getByRole("button", { name: "Use a passkey" }));
     expect(await within(dialog).findByText(shown)).toBeTruthy();
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -169,7 +170,7 @@ describe("StepUpDialog", () => {
   ])("explains the refusal %s", async (code, message) => {
     await show(world({ "POST /api/verify": () => json({ error: { code } }, 400) }));
     const refused = apiCall(() => api.keys.post({})).catch((error: unknown) => error);
-    const dialog = await screen.findByRole("dialog", { name: "Verify it is you" });
+    const dialog = await screen.findByRole("dialog", { name: en["verify.title"] });
     await userEvent.type(within(dialog).getByLabelText("Password"), "my password{Enter}");
     expect(await within(dialog).findByText(message)).toBeTruthy();
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -179,7 +180,7 @@ describe("StepUpDialog", () => {
   it("lets the refusal stand when the person closes the dialog with Escape", async () => {
     await show(world());
     const refused = apiCall(() => api.keys.post({})).catch((error: unknown) => error);
-    await screen.findByRole("dialog", { name: "Verify it is you" });
+    await screen.findByRole("dialog", { name: en["verify.title"] });
     await userEvent.keyboard("{Escape}");
     expect(await refused).toMatchObject({ status: 403, code: "verification_required" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -188,8 +189,8 @@ describe("StepUpDialog", () => {
   it("refuses an empty password before sending", async () => {
     const { calls } = await show(world());
     void apiCall(() => api.keys.post({})).catch(() => undefined);
-    const dialog = await screen.findByRole("dialog", { name: "Verify it is you" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Verify" }));
+    const dialog = await screen.findByRole("dialog", { name: en["verify.title"] });
+    await userEvent.click(within(dialog).getByRole("button", { name: en["verify.submit"] }));
     expect(await within(dialog).findByText("Enter your password.")).toBeTruthy();
     expect(calls.some((call) => call.url.endsWith("/api/verify"))).toBe(false);
   });

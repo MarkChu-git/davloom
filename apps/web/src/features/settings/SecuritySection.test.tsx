@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { json, renderPage, type Handler } from "../../test/render";
 import { passkeyApi, stubPasskeys } from "../../test/webauthn";
 import { SettingsPage } from "./SettingsPage";
+import { en } from "../i18n/messages/en";
 
 // Settings > Sign-in and security: what each dialog refuses before sending, what it says when the
 // server refuses, and passkeys and sessions when a change fails.
@@ -119,13 +120,14 @@ describe("the password step of two-step verification", () => {
     await userEvent.click(screen.getByRole("button", { name: "Set up" }));
     const dialog = await screen.findByRole("dialog", { name: "Set up two-step verification" });
     if (password !== "") await userEvent.type(within(dialog).getByLabelText("Password"), password);
-    await userEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: en["security.continue"] }));
     expect(await within(dialog).findByText(message)).toBeTruthy();
     expect(calls.some((call) => call.url.endsWith("/two-factor/enable"))).toBe(
       answer !== undefined,
     );
     expect(
-      within(dialog).getByRole<HTMLButtonElement>("button", { name: "Continue" }).disabled,
+      within(dialog).getByRole<HTMLButtonElement>("button", { name: en["security.continue"] })
+        .disabled,
     ).toBe(false);
   });
 
@@ -174,14 +176,14 @@ describe("the authenticator step", () => {
     const { dialog } = await scanStep(() => json({ token: "t" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByText("Off")).toBeTruthy();
+    expect(screen.getByText(en["security.twoStepOff"])).toBeTruthy();
   });
 });
 
 describe("passkeys", () => {
   it("adds a passkey of this device", async () => {
     const credentials = stubPasskeys();
-    const { calls } = await show(passkeyApi(), "None");
+    const { calls } = await show(passkeyApi(), en["security.noPasskeys"]);
     await userEvent.click(screen.getByRole("button", { name: "Add passkey" }));
     expect((await screen.findAllByText("Passkey added.")).length).toBeGreaterThan(0);
     expect(credentials.create).toHaveBeenCalledTimes(1);
@@ -196,14 +198,14 @@ describe("passkeys", () => {
         registration: () =>
           json({ code: "FAILED_TO_VERIFY_REGISTRATION", message: "Failed to verify" }, 400),
       }),
-      "None",
+      en["security.noPasskeys"],
     );
     await userEvent.click(screen.getByRole("button", { name: "Add passkey" }));
     expect((await screen.findAllByText("Failed to verify")).length).toBeGreaterThan(0);
   });
 
   it("offers no Add passkey in a browser without passkeys", async () => {
-    await show({}, "None");
+    await show({}, en["security.noPasskeys"]);
     expect(screen.getByText("Passkeys")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add passkey" })).toBeNull();
   });
