@@ -286,7 +286,7 @@ describe("the table of contents of the page", () => {
   });
 });
 
-describe("a container the site has no component for", () => {
+describe("a container the engine has no component for", () => {
   it("shows what is in it", () => {
     show(":::mystery\nstill **here**\n:::");
     expect(screen.getByText("here").tagName).toBe("STRONG");

@@ -494,7 +494,7 @@ class Parser {
     return TONES.find((known) => known === value.value);
   }
 
-  /** A link goes to a page of the site or to http, https or mail; never to script. */
+  /** A link goes to a page of the host or to http, https or mail; never to script. */
   private url(value: Token & { kind: "id" }): string {
     const url = value.value;
     // Browsers drop spaces and control characters inside a URL, so "java\tscript:" is a script.

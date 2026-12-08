@@ -6,7 +6,7 @@ import { useEngineT } from "../i18n/context";
 import { useInExample } from "./pageContext";
 import { ANCHOR_MARK } from "./prepare";
 
-// The class that styles/globals.css shows the link by, on hover of the heading.
+// The class that styles/heading-anchor.css shows the link by, on hover of the heading.
 const ANCHOR_CLASS = "davloom-heading-anchor";
 
 const styles = stylex.create({
@@ -31,8 +31,8 @@ const unmark = (children: ReactNode): { anchor?: string; text: ReactNode } => {
 
 /**
  * A heading with a `#` link to itself that shows on hover, as the headings of Fumadocs have. The `#`
- * is drawn by styles/globals.css, so it is not part of the heading's text, which a search, a copy or
- * a reader of the page takes.
+ * is drawn by styles/heading-anchor.css, so it is not part of the heading's text, which a search, a
+ * copy or a reader of the page takes.
  */
 export const HeadingLink = ({
   level,

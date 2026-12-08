@@ -4,7 +4,7 @@
  * `DocsEngineProvider` and gives the engine its language the same way.
  *
  * Braces hold a placeholder, such as `{name}`; none is used yet. The Chinese is written as the
- * Dashboard and the site write it: natural Chinese, with full-width punctuation next to Chinese.
+ * rest of Davloom writes it: natural Chinese, with full-width punctuation next to Chinese.
  */
 export const en = {
   "callout.note": "Note",
