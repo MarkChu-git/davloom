@@ -1,3 +1,4 @@
+import { shell } from "@davloom/docs-engine/code";
 import { Card } from "@astryxdesign/core/Card";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Code } from "@astryxdesign/core/Code";
@@ -16,7 +17,6 @@ import {
   type Response,
 } from "../api/spec";
 import { errorCodesHref } from "../content/docs";
-import { shell } from "../content/shell";
 import { useT } from "../i18n/context";
 import { withLocale, type Locale } from "../i18n/locale";
 import { operationGroupTitle, operationText } from "../i18n/messages/content";

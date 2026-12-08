@@ -2,7 +2,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Children, type ReactNode } from "react";
-import { useT } from "../i18n/context";
+import { useEngineT } from "../i18n/context";
 import { useInExample } from "./pageContext";
 import { ANCHOR_MARK } from "./prepare";
 
@@ -43,7 +43,7 @@ export const HeadingLink = ({
   id?: string;
   children: ReactNode;
 }) => {
-  const t = useT();
+  const t = useEngineT();
   const inExample = useInExample();
   const anchor = stylex.props(styles.anchor);
   // The renderer numbers each of its instances on its own; the anchor `prepare` wrote is the page's.

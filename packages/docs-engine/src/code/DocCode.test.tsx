@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LocaleProvider } from "../i18n/context";
+import { DocsEngineProvider } from "../i18n/context";
 import { DocCode } from "./DocCode";
 
 afterEach(() => {
@@ -11,9 +11,9 @@ afterEach(() => {
 
 const view = (props: Parameters<typeof DocCode>[0]) =>
   render(
-    <LocaleProvider locale="en">
+    <DocsEngineProvider locale="en">
       <DocCode {...props} />
-    </LocaleProvider>,
+    </DocsEngineProvider>,
   );
 
 describe("a fenced code block of the documentation", () => {
@@ -62,9 +62,9 @@ describe("a fenced code block of the documentation", () => {
     expect(screen.getByText("Makefile")).toBeTruthy();
     expect(container.querySelector("svg path[fill]")).toBeNull();
     rerender(
-      <LocaleProvider locale="en">
+      <DocsEngineProvider locale="en">
         <DocCode code="x" language="brainfuck" />
-      </LocaleProvider>,
+      </DocsEngineProvider>,
     );
     expect(screen.getByText("brainfuck")).toBeTruthy();
     expect(container.querySelector("svg path[fill]")).toBeNull();

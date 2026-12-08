@@ -1,8 +1,8 @@
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { createContext, use, useMemo, type ReactNode } from "react";
-import { CODE_LANGUAGES, DocCode } from "../components/DocCode";
+import { CODE_LANGUAGES, DocCode } from "../code/DocCode";
 import { Graph } from "../diagram/Graph";
-import { useT } from "../i18n/context";
+import { useEngineT } from "../i18n/context";
 import { Accordions } from "./Accordions";
 import { CardGrid } from "./CardGrid";
 import { Callout, isCalloutKind } from "./Callout";
@@ -43,7 +43,7 @@ const childrenNamed = (body: string, name: string) => {
 
 /** A Markdown example: its result first, and its Markdown a tab away, written once in the page. */
 const ExampleView = ({ code }: { code: string }) => {
-  const t = useT();
+  const t = useEngineT();
   const resolveLinks = useResolveLinks();
   return (
     <PersistedTabs

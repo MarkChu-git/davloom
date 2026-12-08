@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useT } from "../i18n/context";
+import { useEngineT } from "../i18n/context";
 
 const KINDS = {
   note: { status: "info", icon: Info },
@@ -42,7 +42,7 @@ export const Callout = ({
   title?: string;
   children: ReactNode;
 }) => {
-  const t = useT();
+  const t = useEngineT();
   const { status, icon: Glyph } = KINDS[kind];
   return (
     <Banner

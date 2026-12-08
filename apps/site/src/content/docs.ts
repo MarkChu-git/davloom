@@ -1,13 +1,6 @@
+import { headingsOf } from "@davloom/docs-engine/headings";
 import type { Locale } from "../i18n/locale";
-import {
-  contentFile,
-  DOC_PAGES,
-  docPath,
-  headingsOf,
-  pageBySlug,
-  type AnchorOf,
-  type DocPage,
-} from "./nav";
+import { contentFile, DOC_PAGES, docPath, pageBySlug, type AnchorOf, type DocPage } from "./nav";
 
 // The Markdown files the navigation names (see nav.ts), by their path from the repository root.
 // They are read at build time, so the prerendered pages hold their text and the browser fetches

@@ -5,6 +5,8 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Outline, useOutlineFromMarkdown } from "@astryxdesign/core/Outline";
 import { Text } from "@astryxdesign/core/Text";
 import { colorVars, radiusVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import { DocMarkdown, PageHeadings, PageLinks } from "@davloom/docs-engine";
+import { headingsOf } from "@davloom/docs-engine/headings";
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useMemo } from "react";
 import { withLocale } from "../i18n/locale";
@@ -14,7 +16,6 @@ import {
   editUrl,
   feedbackUrl,
   groupOf,
-  headingsOf,
   neighbours,
   rewriteLinks,
   type DocPage,
@@ -23,8 +24,6 @@ import { MessageSquareWarning } from "lucide-react";
 import { GithubMark } from "./GithubMark";
 import { useT } from "../i18n/context";
 import { groupTitle, pageText } from "../i18n/messages/content";
-import { DocMarkdown } from "../markdown/DocMarkdown";
-import { PageHeadings, PageLinks } from "../markdown/pageContext";
 import { PageActions } from "./PageActions";
 import { Pager } from "./Pager";
 import { TocRail } from "./TocRail";

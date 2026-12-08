@@ -1,3 +1,4 @@
+import { headingsOf } from "@davloom/docs-engine/headings";
 import { describe, expect, it } from "vitest";
 import { anchorAcross, anchorIn, errorCodesHref, settledFragment, sourceOf, titleOf } from "./docs";
 import {
@@ -5,7 +6,6 @@ import {
   contentFile,
   docPath,
   editUrl,
-  headingsOf,
   pageBySlug,
   resolveLink,
   rewriteLinks,

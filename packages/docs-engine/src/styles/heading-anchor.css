@@ -1,0 +1,18 @@
+/* The # of a heading's own link shows while the pointer is over the heading or the link has the
+   keyboard, and always on a screen with no pointer to hover with. A host imports this file from
+   its global stylesheet; HeadingLink gives the link the class below. */
+.davloom-heading-anchor {
+  opacity: 0;
+}
+.davloom-heading-anchor::before {
+  content: "#";
+}
+:is(h2, h3, h4, h5, h6):hover > .davloom-heading-anchor,
+.davloom-heading-anchor:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .davloom-heading-anchor {
+    opacity: 0.5;
+  }
+}

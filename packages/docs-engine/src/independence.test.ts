@@ -1,0 +1,76 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import manifest from "../package.json";
+
+const SRC = fileURLToPath(new URL(".", import.meta.url));
+
+const filesIn = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    return entry.isDirectory() ? filesIn(path) : [path];
+  });
+
+const SOURCES = filesIn(SRC).filter((file) => /\.(?:ts|tsx|css)$/.test(file));
+const IS_TEST = /\.test\.tsx?$/;
+
+/** Every module a file names: static and dynamic imports, re-exports and CSS `@import`s. */
+const specifiersOf = (file: string): string[] => {
+  const text = readFileSync(file, "utf8");
+  const found = [
+    ...text.matchAll(/\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g),
+    ...text.matchAll(/@import\s+["']([^"']+)["']/g),
+  ];
+  return found.flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
+};
+
+const packageOf = (specifier: string): string => {
+  const [first = "", second = ""] = specifier.split("/");
+  return first.startsWith("@") ? `${first}/${second}` : first;
+};
+
+// The engine becomes a package of its own, so it must not reach into the site that hosts it today.
+describe("the engine's independence from the site", () => {
+  it("finds sources to check", () => {
+    expect(SOURCES.length).toBeGreaterThan(20);
+  });
+
+  it("imports nothing from apps/site or @davloom/site", () => {
+    for (const file of SOURCES) {
+      for (const specifier of specifiersOf(file)) {
+        expect(specifier, relative(SRC, file)).not.toMatch(/apps\/site|@davloom\/site/);
+      }
+    }
+  });
+
+  it("imports no relative path that leaves the package", () => {
+    const root = resolve(SRC, "..");
+    for (const file of SOURCES) {
+      for (const specifier of specifiersOf(file).filter((name) => name.startsWith("."))) {
+        const target = resolve(dirname(file), specifier);
+        expect(
+          relative(root, target).startsWith(".."),
+          `${relative(SRC, file)}: ${specifier}`,
+        ).toBe(false);
+      }
+    }
+  });
+
+  it("imports no other package of the repository, and only packages it declares", () => {
+    const declared = new Set([
+      ...Object.keys(manifest.dependencies),
+      ...Object.keys(manifest.devDependencies),
+    ]);
+    for (const file of SOURCES.filter((name) => !IS_TEST.test(name))) {
+      for (const specifier of specifiersOf(file).filter(
+        (name) => !name.startsWith(".") && !name.startsWith("node:"),
+      )) {
+        expect(specifier, relative(SRC, file)).not.toMatch(/^@davloom\//);
+        expect(declared.has(packageOf(specifier)), `${relative(SRC, file)}: ${specifier}`).toBe(
+          true,
+        );
+      }
+    }
+  });
+});

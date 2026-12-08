@@ -6,9 +6,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { colorVars, radiusVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Check, Copy, FileText } from "lucide-react";
-import { shell } from "../content/shell";
-import { useT } from "../i18n/context";
+import { useEngineT } from "../i18n/context";
 import { languageOf, logoColor } from "./languageIcons";
+import { shell } from "./shell";
 import { useCopied } from "./useCopied";
 
 /** What a fence in the documentation may name, besides the languages Astryx knows. */
@@ -85,7 +85,7 @@ export const DocCode = ({
   diff?: boolean;
   wrap?: boolean;
 }) => {
-  const t = useT();
+  const t = useEngineT();
   const [isCopied, copy] = useCopied(code);
   const named = languageOf(language);
   const icon = named?.icon ?? languageOf(extensionOf(title))?.icon;

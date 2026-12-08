@@ -1,11 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { HStack } from "@astryxdesign/core/Layout";
+import { useCopied } from "@davloom/docs-engine/code";
 import { Check, Copy, FileText } from "lucide-react";
 import { assistantUrl, markdownPath, type DocPage } from "../content/nav";
 import { useT } from "../i18n/context";
 import { ClaudeMark, MarkdownMark, OpenAIMark } from "./brandMarks";
-import { useCopied } from "./useCopied";
 
 /**
  * What a reader can do with the text of a page: copy it as Markdown, open it as a file, or hand it

@@ -3,7 +3,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { useT } from "../i18n/context";
+import { useEngineT } from "../i18n/context";
 import { usePageHeadings } from "./pageContext";
 
 const styles = stylex.create({
@@ -26,7 +26,7 @@ const styles = stylex.create({
 
 /** The headings of the page as a list that opens and closes, as Fumadocs' InlineTOC. */
 export const InlineToc = () => {
-  const t = useT();
+  const t = useEngineT();
   const headings = usePageHeadings().filter((heading) => heading.level > 1);
   return (
     <Collapsible

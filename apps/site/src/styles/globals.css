@@ -6,6 +6,9 @@
 /* A stylesheet imported by a component would be a chunk of its own, and the build would put every
    StyleX rule of the site into that chunk, away from the pages that do not load it. */
 @import "../effects/BranchedMenu.css";
+/* The # of a heading's own link, which the engine's headings carry; imported here for the same
+   reason. */
+@import "@davloom/docs-engine/heading-anchor.css";
 
 /* The document sits outside every component, so it takes its colors from the theme here. */
 body {
@@ -22,22 +25,4 @@ body {
 ::selection {
   background-color: var(--color-accent);
   color: var(--color-on-accent);
-}
-
-/* The # of a heading's own link shows while the pointer is over the heading or the link has the
-   keyboard, and always on a screen with no pointer to hover with. */
-.davloom-heading-anchor {
-  opacity: 0;
-}
-.davloom-heading-anchor::before {
-  content: "#";
-}
-:is(h2, h3, h4, h5, h6):hover > .davloom-heading-anchor,
-.davloom-heading-anchor:focus-visible {
-  opacity: 1;
-}
-@media (hover: none) {
-  .davloom-heading-anchor {
-    opacity: 0.5;
-  }
 }
