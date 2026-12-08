@@ -93,7 +93,7 @@ const withStepUp = async (
   return await send();
 };
 
-const stepUpDialog = (page: Page) => page.getByRole("dialog", { name: "Verify it is you" });
+const stepUpDialog = (page: Page) => page.getByRole("dialog", { name: "Confirm it is you" });
 
 /** Leaves the step-up dialog open from now on, for a spec that looks at the dialog itself. */
 export const keepStepUpOpen = async (page: Page): Promise<void> => {
@@ -108,7 +108,7 @@ export const answerStepUp = async (page: Page): Promise<void> => {
   const dialog = stepUpDialog(page);
   await page.addLocatorHandler(dialog, async () => {
     await dialog.getByLabel("Password").fill(ADMIN.password);
-    await dialog.getByRole("button", { name: "Verify" }).click();
+    await dialog.getByRole("button", { name: "Confirm identity" }).click();
     await dialog.waitFor({ state: "hidden" });
   });
 };

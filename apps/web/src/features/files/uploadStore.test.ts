@@ -85,7 +85,7 @@ describe("uploads", () => {
       "refused.txt failed",
       "Drafts failed",
     ]);
-    expect(outcomes[1]?.problem?.(en)).toBe("The storage backend is full.");
+    expect(outcomes[1]?.problem?.(en)).toBe(en("dav.full"));
     expect(outcomes[0]?.sentBytes).toBe(1);
   });
 

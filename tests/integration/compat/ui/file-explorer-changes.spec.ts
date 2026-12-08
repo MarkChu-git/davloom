@@ -148,7 +148,7 @@ test("Moving into the folder itself: the picker starts where the items are, keep
   await expect(pickerFolder(dialog, "Contracts")).not.toHaveAttribute("aria-disabled", "true");
   // Where the items already are is no destination either.
   await dialog.getByRole("button", { name: "Move here" }).click();
-  await shown(dialog.getByText("Choose another folder than the one they are in."));
+  await shown(dialog.getByText("Choose a different folder: they are already in this one."));
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
 
@@ -216,7 +216,7 @@ test("A destination that is gone: a folder removed while the picker is open says
   // Another client removes Scans after the picker listed it.
   await dav(page.request, "DELETE", `${folder}/Scans`, { isFolder: true });
   await pickerFolder(dialog, "Scans").click();
-  await shown(dialog.getByText(`${folder}/Scans is no longer there.`));
+  await shown(dialog.getByText(`${folder}/Scans no longer exists. Refresh the folder.`));
   await dialog.getByRole("button", { name: "Copy here" }).click();
   await shown(dialog.getByText("The destination folder does not exist."));
   await expect(dialog).toBeVisible();
@@ -256,7 +256,7 @@ test("Deleting two files: the confirmation names 2 items and says it cannot be u
 
   const confirmation = page.getByRole("alertdialog");
   await expect(confirmation).toContainText("Delete 2 items?");
-  await expect(confirmation).toContainText("This cannot be undone.");
+  await expect(confirmation).toContainText("It cannot be undone.");
   await confirmation.getByRole("button", { name: "Delete" }).click();
 
   await expect(confirmation).toHaveCount(0);
@@ -280,7 +280,7 @@ test("One file too large: the 2 KB file is stored with a preview, the 150 MB fil
 
   await shown(onScreen(page, "1 of 2 uploads failed."));
   await shown(
-    uploadPanel(page).getByText("Over the 100 MB limit for one request on Cloudflare Free."),
+    uploadPanel(page).getByText("Over 100 MB, the most Cloudflare Free accepts for one file."),
   );
   // The listing has rendered once notes.txt is in it, and only then can huge.bin be missing.
   const link = page.getByRole("link", { name: "notes.txt", exact: true });

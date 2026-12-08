@@ -44,13 +44,13 @@ test("The default backend: its card names Durable Objects, says it is available,
   await shown(card);
   await expect(card).toContainText("Cloudflare Durable Objects");
   await expect(card).toContainText("Available");
-  await expect(card).toContainText(/Endpoint\s*Built in/);
-  await expect(card).toContainText(/Objects\s*[\d,]+/);
+  await expect(card).toContainText(/Service address\s*Built in/);
+  await expect(card).toContainText(/Files and folders\s*[\d,]+/);
   // A Durable Object's storage has a known limit, which the bar measures what it stores against.
   await expect(card).toContainText(/Stored\s*[\d.,]+ (bytes?|kB|MB|GB) of [\d.,]+ (kB|MB|GB)/);
   await expect(card).toContainText(/Mounts\s*\d+/);
   await shown(card.getByRole("progressbar", { name: "Default capacity used" }));
-  await expect(card).toContainText(/Last checked/);
+  await expect(card).toContainText(/Last tested/);
 });
 
 test("Verifying a connection: the backend is asked again, and its card says how fast it answered", async ({
@@ -58,9 +58,9 @@ test("Verifying a connection: the backend is asked again, and its card says how 
 }) => {
   await page.goto("/storage");
   const card = backendCard(page, "Default");
-  await card.getByRole("button", { name: "Verify connection" }).click();
+  await card.getByRole("button", { name: "Test connection" }).click();
   await shown(card.getByText(/^Answered just now, in [\d,]+ ms$/));
-  await expect(card.getByText(/^Last checked/)).toHaveCount(0);
+  await expect(card.getByText(/^Last tested/)).toHaveCount(0);
 });
 
 test("A connection that still fails: the card says the backend is still unavailable, and why", async ({
@@ -80,7 +80,7 @@ test("A connection that still fails: the card says the backend is still unavaila
   );
   await page.goto("/storage");
   const card = backendCard(page, "Default");
-  await card.getByRole("button", { name: "Verify connection" }).click();
+  await card.getByRole("button", { name: "Test connection" }).click();
   await shown(card.getByText("Still unavailable: timed out"));
 });
 
@@ -110,7 +110,7 @@ test("Adding a backend: a Durable Objects backend with its own name joins the li
 
   await shown(onScreen(page, `Added backend “${name}”.`));
   const card = backendCard(page, name);
-  await expect(card).toContainText(/Objects\s*0/);
+  await expect(card).toContainText(/Files and folders\s*0/);
   await expect(card).toContainText(/Mounts\s*0/);
 });
 
@@ -131,7 +131,7 @@ test("Editing and removing a backend: Edit renames it, and Remove deletes it wit
   dialog = page.getByRole("dialog");
   await shown(dialog.getByRole("heading", { name: `Edit ${name}` }));
   // A backend keeps its kind.
-  await expect(dialog).toContainText(/Kind\s*Cloudflare Durable Objects/);
+  await expect(dialog).toContainText(/Storage type\s*Cloudflare Durable Objects/);
   await expect(dialog.getByLabel("Name")).toHaveValue(name);
   // Another backend's name is refused before anything is sent.
   await dialog.getByLabel("Name").fill("Default");
@@ -147,7 +147,7 @@ test("Editing and removing a backend: Edit renames it, and Remove deletes it wit
   await page.getByRole("menuitem", { name: "Remove" }).click();
   const confirmation = page.getByRole("alertdialog");
   await expect(confirmation).toContainText(`Remove ${renamed}?`);
-  await expect(confirmation).toContainText("Its storage is deleted with it.");
+  await expect(confirmation).toContainText("This deletes the backend's built-in storage.");
   await confirmation.getByRole("button", { name: "Remove backend" }).click();
   await shown(onScreen(page, `Removed “${renamed}” and its storage.`));
   await expect(backendCard(page, renamed)).toHaveCount(0);
@@ -182,12 +182,12 @@ test("An S3-compatible backend: the form asks for its endpoint, bucket and keys,
   await page.getByRole("button", { name: "Add backend" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name").fill(name);
-  await openList(page, "combobox", "Kind");
+  await openList(page, "combobox", "Storage type");
   await page.getByRole("option", { name: "S3 compatible" }).click();
   // A field's name ends in whether it is required or optional.
   const field = (label: string) =>
     dialog.getByRole("textbox", { name: new RegExp(`^${label} (Required|Optional)$`) });
-  await field("Endpoint").fill("ftp://s3.example.com");
+  await field("Service address").fill("ftp://s3.example.com");
   await field("Bucket").fill("No");
   await dialog.getByRole("button", { name: "Add backend" }).click();
   await shown(onScreen(page, "Enter the endpoint's URL, such as https://s3.example.com."));
@@ -196,9 +196,9 @@ test("An S3-compatible backend: the form asks for its endpoint, bucket and keys,
   await shown(onScreen(page, "Enter the secret access key."));
   expect(sent).toBeUndefined();
 
-  await field("Endpoint").fill(" https://s3.example.com ");
+  await field("Service address").fill(" https://s3.example.com ");
   await field("Bucket").fill("family-photos");
-  await field("Prefix").fill("davloom");
+  await field("Folder in the bucket").fill("davloom");
   await field("Region").fill("eu-west-1");
   await field("Access key ID").fill("AKIAEXAMPLE");
   await field("Secret access key").fill("not-a-real-secret");
@@ -275,7 +275,7 @@ test("A dot segment: adding a mount named .. keeps the form open and asks for an
   await dialog.getByLabel("Folder name").fill("..");
   await dialog.getByRole("button", { name: "Add mount" }).click();
 
-  await shown(onScreen(page, "Choose another folder name."));
+  await shown(onScreen(page, "A folder name cannot be . or .."));
   await expect(dialog).toBeVisible();
 });
 
@@ -319,7 +319,7 @@ test("Removing a mount keeps its files: the confirmation says the files stay in 
 
   const confirmation = page.getByRole("alertdialog");
   await expect(confirmation).toContainText(`Remove /${name}?`);
-  await expect(confirmation).toContainText("Its files stay in the backend");
+  await expect(confirmation).toContainText("Its files are not deleted");
   await confirmation.getByRole("button", { name: "Remove mount" }).click();
 
   await expect(confirmation).toHaveCount(0);
@@ -363,20 +363,20 @@ test("Moving a mount: the dialog offers the other backends and a folder, says to
     return route.fulfill(answer);
   });
   await page.goto("/storage");
-  await rowAction(page, "mount", `/${name}`, "Move to another backend", "Move");
+  await rowAction(page, "mount", `/${name}`, "Change backend");
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText(`Move /${name}`);
-  await expect(dialog).toContainText("Copy the files first");
+  await expect(dialog).toContainText(`Change the backend of /${name}`);
+  await expect(dialog).toContainText("bun run migrate");
   // Other tests may have added backends to the shared instance, so pick ours by name.
   await openList(page, "combobox", "Backend");
   await page.getByRole("option", { name: /Second/ }).click();
   await dialog.getByLabel("Folder in the backend").fill("archive/2026");
-  await dialog.getByRole("button", { name: "Move mount" }).click();
+  await dialog.getByRole("button", { name: "Change backend" }).click();
   await shown(onScreen(page, "No folder of this name is in the backend."));
   expect(sent).toEqual([{ backendId: "b-second", root: "archive/2026" }]);
 
   answer = { status: 200, json: { id: "x" } };
-  await dialog.getByRole("button", { name: "Move mount" }).click();
-  await shown(onScreen(page, `/${name} now shows Second.`));
+  await dialog.getByRole("button", { name: "Change backend" }).click();
+  await shown(onScreen(page, `/${name} now shows files from Second.`));
   await expect(dialog).toHaveCount(0);
 });

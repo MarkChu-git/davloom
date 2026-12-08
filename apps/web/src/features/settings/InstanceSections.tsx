@@ -53,6 +53,7 @@ const StorageForm = ({ saved }: { saved: string | null }) => {
       <FormLayout>
         <Selector
           label={t("storageSettings.defaultBackend")}
+          description={t("storageSettings.defaultDescription")}
           value={chosen}
           onChange={setChosen}
           options={options}
@@ -123,10 +124,12 @@ export const AboutContent = () => {
       <MetadataListItem label={t("about.database")}>
         {about((value) => value.database)}
       </MetadataListItem>
-      <MetadataListItem label={t("s3.region")}>{about((value) => value.region)}</MetadataListItem>
+      <MetadataListItem label={t("about.region")}>
+        {about((value) => value.region)}
+      </MetadataListItem>
       <MetadataListItem label={t("settings.address")}>{location.origin}</MetadataListItem>
       <MetadataListItem label={t("overview.webdavAddress")}>{webdavAddress()}</MetadataListItem>
-      <MetadataListItem label={t("settings.storage")}>
+      <MetadataListItem label={t("about.storageTypes")}>
         {backends.data === undefined
           ? PENDING
           : kinds.length === 0

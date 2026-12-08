@@ -763,6 +763,7 @@ export const FileExplorerPage = ({
         <EmptyState
           headingLevel={2}
           title={t("files.missing")}
+          description={t("files.missingDescription")}
           actions={<Button label={t("files.goToFiles")} variant="secondary" href="/files" />}
         />
       );
@@ -814,6 +815,7 @@ export const FileExplorerPage = ({
         <EmptyState
           headingLevel={2}
           title={isRoot ? t("files.noMounts") : t("files.empty")}
+          description={isRoot ? t("files.rootDescription") : t("files.emptyDescription")}
           actions={
             isRoot ? (
               <Button label={t("files.manageMounts")} variant="secondary" href="/storage" />

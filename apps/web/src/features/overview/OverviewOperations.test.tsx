@@ -6,6 +6,7 @@ import { json, renderPage, type Handler } from "../../test/render";
 import type { Backend, BackendCheck, OperationError, Operations, Overview } from "../api/queries";
 import { setErrorView } from "./errorView";
 import { OverviewPage } from "./OverviewPage";
+import { en } from "../i18n/messages/en";
 
 // The Overview's operations, recent errors and connection checks.
 
@@ -147,7 +148,9 @@ describe("OverviewPage, connections", () => {
   it("marks the default backend", async () => {
     await show({ hours: hours(), errors: [] });
     await waitFor(() =>
-      expect(screen.getByText("Default · Cloudflare Durable Objects")).toBeTruthy(),
+      expect(
+        screen.getByText(`${en["backend.default"]} · Cloudflare Durable Objects`),
+      ).toBeTruthy(),
     );
   });
 
@@ -158,7 +161,7 @@ describe("OverviewPage, connections", () => {
         { id: "b1", name: "Primary", available: true, latencyMs: 4, reason: null },
         { id: "b2", name: "Archive", available: true, latencyMs: 9, reason: null },
       ],
-      message: "Checked 2 backends. Every one answered.",
+      message: "Tested 2 backends. Every one answered.",
     },
     {
       title: "one does not",
@@ -172,7 +175,7 @@ describe("OverviewPage, connections", () => {
           reason: "The bucket does not exist",
         },
       ],
-      message: "Checked 2 backends. Archive: The bucket does not exist.",
+      message: "Tested 2 backends. Archive: The bucket does not exist.",
     },
   ])("checks the connections when $title", async ({ results, message }) => {
     const checks: BackendCheck[] = results.map((result) => ({
@@ -183,8 +186,8 @@ describe("OverviewPage, connections", () => {
       { hours: hours(), errors: [] },
       { "POST /api/backends/check": () => json(checks) },
     );
-    await screen.findByText("Default · Cloudflare Durable Objects");
-    await userEvent.click(screen.getByRole("button", { name: "Check connections" }));
+    await screen.findByText(`${en["backend.default"]} · Cloudflare Durable Objects`);
+    await userEvent.click(screen.getByRole("button", { name: en["overview.checkConnections"] }));
     expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
     expect(calls.some((call) => call.method === "POST" && call.url.endsWith("/check"))).toBe(true);
   });
@@ -194,8 +197,8 @@ describe("OverviewPage, connections", () => {
       { hours: hours(), errors: [] },
       { "POST /api/backends/check": () => json({ error: { code: "x" } }, 500) },
     );
-    await screen.findByText("Default · Cloudflare Durable Objects");
-    await userEvent.click(screen.getByRole("button", { name: "Check connections" }));
+    await screen.findByText(`${en["backend.default"]} · Cloudflare Durable Objects`);
+    await userEvent.click(screen.getByRole("button", { name: en["overview.checkConnections"] }));
     expect(
       (await screen.findAllByText("The server refused the request (500).")).length,
     ).toBeGreaterThan(0);

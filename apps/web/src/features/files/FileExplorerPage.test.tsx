@@ -8,6 +8,7 @@ import { json, renderPage, type Handler } from "../../test/render";
 import { FileExplorerPage } from "./FileExplorerPage";
 import { clearFinished } from "./uploadStore";
 import { scrollParentOf } from "./useRowWindow";
+import { en } from "../i18n/messages/en";
 
 afterEach(() => {
   cleanup();
@@ -254,9 +255,9 @@ describe("a folder", () => {
   });
 
   it.each([
-    [503, "The storage backend is not answering."],
+    [503, en["dav.unavailable"]],
     [401, "Your session has ended. Sign in again."],
-    [507, "The storage backend is full."],
+    [507, en["dav.full"]],
     [418, "The server refused the request (418)."],
   ])(
     "a listing refused with %i says why, with no buttons that change content",
@@ -369,7 +370,7 @@ describe("details", () => {
     expect(detail("Location")).toBe("/files");
     expect(detail("Size")).toBe("15 bytes");
     expect(detail("Type")).toBe("text/plain");
-    expect(detail("Stored on")).toBe("Main storage");
+    expect(detail(en["files.storedOn"])).toBe("Main storage");
     expect(detail("Modified")).toMatch(/2026/);
     await userEvent.click(screen.getByRole("button", { name: "Close details" }));
     await waitFor(() => expect(router.state.location.search).toEqual({ path: "/files" }));
@@ -400,7 +401,7 @@ describe("details", () => {
     dav.refusals.set("GET /files/README.txt", 503);
     await open("/files", { dav, selectedName: "README.txt" });
     expect(
-      await said("The preview could not be read. The storage backend is not answering."),
+      await said(en["files.previewFailed"].replace("{problem}", en["dav.unavailable"])),
     ).toBeTruthy();
   });
 
@@ -463,7 +464,7 @@ describe("a new folder", () => {
     ["", "Enter a name."],
     ["Drafts", "Something with this name is already here."],
     ["a/b", "Names cannot contain a slash."],
-    ["..", "Choose another name."],
+    ["..", en["name.dots"]],
   ])("named %j is refused before any request: %s", async (name, problem) => {
     const { dav, calls } = await open("/files");
     await link("README.txt");
@@ -484,7 +485,7 @@ describe("a new folder", () => {
     await link("README.txt");
     await userEvent.click(screen.getByRole("button", { name: "New folder" }));
     const form = await submitDialog("Full", "Create folder");
-    expect(await within(form).findByText("The storage backend is full.")).toBeTruthy();
+    expect(await within(form).findByText(en["dav.full"])).toBeTruthy();
   });
 
   it("is not made when the dialog is cancelled", async () => {
@@ -580,9 +581,9 @@ describe("moving and copying", () => {
 
   it.each([
     ["README.txt", "/", "Choose a folder inside a mount, such as /files."],
-    ["README.txt", "/files", "Choose another folder than the one they are in."],
+    ["README.txt", "/files", en["destination.same"]],
     ["README.txt", "/files/Archive", "The destination folder does not exist."],
-    ["blog", "/photos", "/photos is no longer there."],
+    ["blog", "/photos", en["dav.notFound"].replace("{path}", "/photos")],
   ])("moving %s to %s is refused: %s", async (name, destination, problem) => {
     const dav = seeded().file("/files/blog");
     await open("/files", { dav });
@@ -689,7 +690,7 @@ describe("deleting", () => {
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     const confirmation = await screen.findByRole("alertdialog");
     expect(within(confirmation).getByText("Delete 2 items?")).toBeTruthy();
-    expect(within(confirmation).getByText("This cannot be undone.")).toBeTruthy();
+    expect(within(confirmation).getByText(en["files.cannotBeUndone"])).toBeTruthy();
     await userEvent.click(within(confirmation).getByRole("button", { name: "Delete" }));
     expect(await said("Deleted 2 items.")).toBeTruthy();
     expect(dav.nodes.has("/files/budget.xlsx")).toBe(false);
@@ -814,7 +815,7 @@ describe("downloading", () => {
     await screen.findByText("No preview for this kind of file.");
     dav.refusals.set("GET /files/budget.xlsx", 404);
     await userEvent.click(screen.getByRole("button", { name: "Download" }));
-    expect(await said("/files is no longer there.")).toBeTruthy();
+    expect(await said(en["dav.notFound"].replace("{path}", "/files"))).toBeTruthy();
   });
 });
 
@@ -869,11 +870,9 @@ describe("uploading", () => {
       new File(["x"], "full.txt"),
     ]);
     expect(await said("3 of 4 uploads failed.")).toBeTruthy();
-    expect(
-      screen.getByText("Over the 100 MB limit for one request on Cloudflare Free."),
-    ).toBeTruthy();
+    expect(screen.getByText(en["upload.tooLarge"])).toBeTruthy();
     expect(screen.getByText("A folder named “Drafts” is already here.")).toBeTruthy();
-    expect(screen.getByText("The storage backend is full.")).toBeTruthy();
+    expect(screen.getByText(en["dav.full"])).toBeTruthy();
     expect(screen.getAllByText("Failed")).toHaveLength(3);
     expect(dav.nodes.has("/files/ok.txt")).toBe(true);
     expect(dav.nodes.get("/files/Drafts")?.kind).toBe("folder");
@@ -905,7 +904,7 @@ describe("locks", () => {
     const { dav } = await open("/files", { selectedName: "README.txt" });
     expect(await screen.findByText("Not locked")).toBeTruthy();
     await chooseAction("README.txt", "Lock");
-    expect(await said("Locked “README.txt”.")).toBeTruthy();
+    expect(await said(en["files.lockedName"].replace("{name}", "README.txt"))).toBeTruthy();
     const lock = dav.lockRequests[0];
     expect(lock?.method).toBe("LOCK");
     expect(lock?.headers.get("depth")).toBe("0");
@@ -926,7 +925,7 @@ describe("locks", () => {
   it("locks a folder with everything inside it", async () => {
     const { dav } = await open("/files");
     await chooseAction("Drafts", "Lock");
-    expect(await said("Locked “Drafts”.")).toBeTruthy();
+    expect(await said(en["files.lockedName"].replace("{name}", "Drafts"))).toBeTruthy();
     expect(dav.lockRequests[0]?.headers.get("depth")).toBe("infinity");
     expect(dav.lockRequests[0]?.url).toMatch(/\/dav\/files\/Drafts\/$/);
   });

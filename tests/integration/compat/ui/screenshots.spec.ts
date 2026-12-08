@@ -47,7 +47,7 @@ const SCREENS: readonly Screen[] = [
     path: "/",
     ready: async (page) => {
       await shown(page.getByRole("img", { name: "Bytes stored on each backend" }));
-      await expect(page.getByRole("button", { name: "Check connections" })).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Test connections" })).toBeEnabled();
     },
   },
   {
@@ -113,7 +113,7 @@ const SCREENS: readonly Screen[] = [
     name: "settings-about",
     path: "/settings?section=about",
     ready: async (page) => {
-      await section("About this instance")(page);
+      await section("About this Davloom")(page);
       await shown(page.getByText("4f2c9a1").first());
     },
   },

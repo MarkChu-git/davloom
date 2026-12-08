@@ -15,6 +15,7 @@ import { expectChinese } from "../../test/chinese";
 import { json, renderPage, type Handler } from "../../test/render";
 import type { ApiKey, Mount } from "../api/queries";
 import { CredentialsPage } from "./CredentialsPage";
+import { en } from "../i18n/messages/en";
 
 handleCanceledAnimations();
 
@@ -115,7 +116,7 @@ describe("CredentialsPage, wide", () => {
         "Read and write",
         "All mounts",
         "1 minute ago",
-        "Never",
+        en["keys.neverExpires"],
         "Active",
       ],
     },
@@ -133,14 +134,7 @@ describe("CredentialsPage, wide", () => {
     },
     {
       name: "Old",
-      cells: [
-        "Old",
-        "—",
-        "Read and write",
-        "Nothing: its folders cannot be read",
-        "Jan 1, 2020",
-        "Expired",
-      ],
+      cells: ["Old", "—", "Read and write", en["keys.reachNothing"], "Jan 1, 2020", "Expired"],
     },
     { name: "Paused", cells: ["Paused", "Read and write", "Never", "Off"] },
   ])("shows $name with its details", async ({ name, cells }) => {
@@ -175,16 +169,14 @@ describe("CredentialsPage, wide", () => {
         },
       }),
     });
-    await chooseFromMenu("Actions for key Writer", "Revoke");
+    await chooseFromMenu("Actions for key Writer", en["keys.revoke"]);
     const confirmation = await screen.findByRole("alertdialog");
     expect(within(confirmation).getByText("Revoke “Writer”?")).toBeTruthy();
+    expect(within(confirmation).getByText(en["keys.revokeDescription"])).toBeTruthy();
+    await userEvent.click(within(confirmation).getByRole("button", { name: en["keys.revoke"] }));
     expect(
-      within(confirmation).getByText(
-        "Clients signed in with it lose access, and this cannot be undone.",
-      ),
-    ).toBeTruthy();
-    await userEvent.click(within(confirmation).getByRole("button", { name: "Revoke" }));
-    expect(await screen.findAllByText("Revoked “Writer”.")).not.toHaveLength(0);
+      await screen.findAllByText(en["keys.revoked"].replace("{name}", "Writer")),
+    ).not.toHaveLength(0);
     await waitFor(() => expect(screen.queryByText("Writer", { exact: true })).toBeNull());
     expect(calls.some((call) => call.method === "DELETE")).toBe(true);
   });
@@ -196,11 +188,13 @@ describe("CredentialsPage, wide", () => {
         "DELETE /api/keys/k2": () => json({ error: { code: "not_found" } }, 404),
       }),
     });
-    await chooseFromMenu("Actions for key Writer", "Revoke");
+    await chooseFromMenu("Actions for key Writer", en["keys.revoke"]);
     await userEvent.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Revoke" }),
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: en["keys.revoke"],
+      }),
     );
-    expect(await screen.findAllByText("It is no longer there.")).not.toHaveLength(0);
+    expect(await screen.findAllByText(en["error.notFound"])).not.toHaveLength(0);
   });
 
   it("revokes the last key and leaves the empty list", async () => {
@@ -215,9 +209,11 @@ describe("CredentialsPage, wide", () => {
         },
       },
     });
-    await chooseFromMenu("Actions for key Writer", "Revoke");
+    await chooseFromMenu("Actions for key Writer", en["keys.revoke"]);
     await userEvent.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Revoke" }),
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: en["keys.revoke"],
+      }),
     );
     expect(await screen.findByRole("heading", { name: "No keys yet" })).toBeTruthy();
   });
@@ -234,14 +230,14 @@ describe("CredentialsPage, narrow", () => {
         "1 minute ago",
         "Mar 20, 2026",
         "Expires",
-        "Never",
+        en["keys.neverExpires"],
       ],
     },
     {
       name: "Reader",
       facts: ["Read only", "/files/photos, /files/albums", "Last used", "Never", "Jun 1, 2099"],
     },
-    { name: "Old", facts: ["Nothing: its folders cannot be read", "Expired", "Jan 1, 2020"] },
+    { name: "Old", facts: [en["keys.reachNothing"], "Expired", "Jan 1, 2020"] },
   ])("opens $name to show its details", async ({ name, facts }) => {
     layOutAt(NARROW);
     await renderPage(<Page />, { api: keysApi(KEYS) });
@@ -280,11 +276,15 @@ describe("CredentialsPage, narrow", () => {
     });
     await userEvent.click(await screen.findByRole("button", { name: "Details for key Reader" }));
     const details = await screen.findByRole("group", { name: "Details for key Reader" });
-    await userEvent.click(within(details).getByRole("button", { name: "Revoke" }));
+    await userEvent.click(within(details).getByRole("button", { name: en["keys.revoke"] }));
     await userEvent.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Revoke" }),
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: en["keys.revoke"],
+      }),
     );
-    expect(await screen.findAllByText("Revoked “Reader”.")).not.toHaveLength(0);
+    expect(
+      await screen.findAllByText(en["keys.revoked"].replace("{name}", "Reader")),
+    ).not.toHaveLength(0);
     await waitFor(() => expect(screen.queryByText("Reader", { exact: true })).toBeNull());
   });
 });
@@ -365,7 +365,7 @@ describe("CredentialsPage, create", () => {
     {
       title: "read only, limited to a folder, never expiring",
       readOnly: true,
-      expiry: "Never",
+      expiry: en["keys.neverExpires"],
       mount: "/files",
       folder: " /photos//2026/ ",
       body: {
@@ -442,7 +442,7 @@ describe("CredentialsPage, create", () => {
       expect(screen.getByText(`${location.origin}/dav/`)).toBeTruthy();
       const post = calls.find((call) => call.method === "POST");
       expect(await post?.json()).toEqual(body);
-      await userEvent.click(screen.getByRole("button", { name: "Done" }));
+      await userEvent.click(screen.getByRole("button", { name: en["keys.done"] }));
       expect(await screen.findAllByText("Created key “Phone”.")).not.toHaveLength(0);
       await waitFor(() =>
         expect(screen.queryByRole("heading", { name: "Key “Phone” is ready" })).toBeNull(),
@@ -550,7 +550,7 @@ describe("CredentialsPage, create", () => {
     expect(heading.isConnected).toBe(true);
     expect(shown.isConnected).toBe(true);
     expect(screen.queryAllByText("Created key “Tablet”.")).toHaveLength(0);
-    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    await userEvent.click(screen.getByRole("button", { name: en["keys.done"] }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(await screen.findAllByText("Created key “Tablet”.")).not.toHaveLength(0);
   });
@@ -648,7 +648,7 @@ describe("CredentialsPage, rename", () => {
     dialog = await screen.findByRole("dialog");
     await fill(within(dialog).getByRole("textbox", { name: /^Name/ }), "2");
     await userEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
-    expect(await within(dialog).findByText("It is no longer there.")).toBeTruthy();
+    expect(await within(dialog).findByText(en["error.notFound"])).toBeTruthy();
     expect(calls).toBe(1);
   });
 });

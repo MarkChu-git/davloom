@@ -589,6 +589,7 @@ export const StoragePage = () => {
                   }
                   gap={3}
                 />
+                <Text color="secondary">{t("storage.backendsIntro")}</Text>
                 <QueryState
                   query={backendsQuery}
                   title={t("storage.cannotReadBackends")}
@@ -617,6 +618,7 @@ export const StoragePage = () => {
             <AfterFirstPaint>
               <VStack gap={3}>
                 <Heading level={2}>{t("overview.mounts")}</Heading>
+                <Text color="secondary">{t("storage.mountsIntro")}</Text>
                 <VStack ref={tableRef}>
                   <QueryState query={mountsQuery} title={t("storage.cannotReadMounts")}>
                     {(data) =>
@@ -641,7 +643,7 @@ export const StoragePage = () => {
                                     {folderOf(t, mount)}
                                   </MetadataListItem>
                                 </MetadataList>
-                                <HStack gap={2}>
+                                <HStack gap={2} wrap="wrap">
                                   <StackItem size="fill">
                                     <Button
                                       label={t("action.rename")}
@@ -652,7 +654,7 @@ export const StoragePage = () => {
                                   </StackItem>
                                   <StackItem size="fill">
                                     <Button
-                                      label={t("files.move")}
+                                      label={t("mount.moveToOther")}
                                       variant="secondary"
                                       width="100%"
                                       onClick={() => openMove(mount)}

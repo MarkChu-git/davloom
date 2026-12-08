@@ -91,7 +91,7 @@ describe("scopeOf", () => {
   it("names a key's scope", () => {
     expect(reachOf(en, null)).toBe("All mounts");
     expect(reachOf(en, ["/files/a", "/docs"])).toBe("/files/a, /docs");
-    expect(reachOf(en, [])).toBe("Nothing: its folders cannot be read");
+    expect(reachOf(en, [])).toBe(en("keys.reachNothing"));
   });
 
   it("names a key's scope in Chinese", () => {

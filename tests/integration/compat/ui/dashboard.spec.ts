@@ -43,11 +43,11 @@ const PAGES = [
 ] as const;
 
 /**
- * Waits until the Overview has read its figures. Check connections is off until then, and turns on
+ * Waits until the Overview has read its figures. Test connections is off until then, and turns on
  * with a transition of its colors, which a scan must not catch halfway.
  */
 const overviewRead = (page: Page) =>
-  expect(page.getByRole("button", { name: "Check connections" })).toBeEnabled();
+  expect(page.getByRole("button", { name: "Test connections" })).toBeEnabled();
 
 interface PageState {
   name: string;
@@ -117,7 +117,7 @@ const STATES: readonly PageState[] = [
     show: async (page) => {
       await overviewRead(page);
       await blockClipboard(page);
-      await page.getByRole("button", { name: "Copy address" }).click();
+      await page.getByRole("button", { name: "Copy WebDAV address" }).click();
       await shown(onScreen(page, /This browser blocked copying here/));
     },
   },
@@ -256,7 +256,7 @@ const STATES: readonly PageState[] = [
       await selectFirstRow(page);
       await page.getByRole("button", { name: "Move" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Move" }).click();
-      await shown(onScreen(page, "Choose another folder than the one they are in."));
+      await shown(onScreen(page, "Choose a different folder: they are already in this one."));
     },
   },
   {
@@ -444,7 +444,7 @@ const STATES: readonly PageState[] = [
       await page.getByRole("button", { name: "Set up" }).click();
       const asked = page.getByRole("dialog", { name: "Set up two-step verification" });
       await asked.getByLabel("Password").fill("any password");
-      await asked.getByRole("button", { name: "Continue" }).click();
+      await asked.getByRole("button", { name: "Start setup" }).click();
       await shown(page.getByRole("button", { name: "Copy key" }));
     },
   },
@@ -468,13 +468,13 @@ const STATES: readonly PageState[] = [
     },
     show: async (page) => {
       await page.getByRole("button", { name: "Export" }).click();
-      await shown(page.getByRole("dialog", { name: "Verify it is you" }));
+      await shown(page.getByRole("dialog", { name: "Confirm it is you" }));
     },
   },
   {
     name: "WebDAV settings",
     path: "/settings?section=webdav",
-    show: (page) => shown(page.getByRole("button", { name: "Copy address" })),
+    show: (page) => shown(page.getByRole("button", { name: "Copy WebDAV address" })),
   },
   {
     name: "Appearance settings",
@@ -490,7 +490,7 @@ const STATES: readonly PageState[] = [
     show: (page) => shown(page.getByRole("main").getByRole("button", { name: "Export" })),
   },
   {
-    name: "About this instance",
+    name: "About this Davloom",
     path: "/settings?section=about",
     show: (page) => shown(page.getByText("Cloudflare Durable Objects")),
   },
@@ -1235,7 +1235,7 @@ test("Figures at two widths: the three headline figures sit side by side at 900 
   const main = page.getByRole("main");
   const figures = async () =>
     Promise.all(
-      ["Stored", "Known capacity", "Mounts"].map(async (label) => {
+      ["Stored", "Storage limit", "Mounts"].map(async (label) => {
         const box = await main
           .getByText(label, { exact: true })
           .and(page.locator('[data-type="label"]'))
@@ -1285,7 +1285,7 @@ const baselineOf = (element: Element): number => {
 test("Figures on one grid: side by side, the tiles' labels, figures and captions each share a line", async ({
   page,
 }) => {
-  const labels = ["Stored", "Known capacity", "Mounts"];
+  const labels = ["Stored", "Storage limit", "Mounts"];
   // The default width, and the narrowest that still sets the three side by side.
   for (const width of [1280, 900]) {
     await page.setViewportSize({ width, height: 900 });
@@ -1927,7 +1927,7 @@ test.describe("on a touch screen", () => {
     await writerDetails.getByRole("button", { name: "Revoke" }).tap();
     const confirm = page.getByRole("alertdialog");
     await expect(confirm).toContainText(`Revoke “${writer}”?`);
-    await confirm.getByRole("button", { name: "Revoke", exact: true }).tap();
+    await confirm.getByRole("button", { name: "Revoke key", exact: true }).tap();
     await expect(confirm).toHaveCount(0);
     await expect(key(writer)).toHaveCount(0);
     await expect(page.locator(":focus")).toHaveAttribute("aria-label", /^Details for key /);

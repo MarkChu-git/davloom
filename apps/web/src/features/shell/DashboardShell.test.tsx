@@ -195,7 +195,7 @@ describe("DashboardShell in Chinese", () => {
     for (const label of ["概览", "文件", "凭据", "设置"]) {
       expect(screen.getByRole("link", { name: label })).toBeTruthy();
     }
-    expect(await screen.findByRole("link", { name: /个后端不可用/ })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /个存储后端不可用/ })).toBeTruthy();
     expectChinese(container);
   });
 });

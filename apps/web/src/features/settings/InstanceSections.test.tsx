@@ -6,6 +6,7 @@ import { chooseOption, handleCanceledAnimations } from "../../test/layout";
 import { json, renderPage, type Handler } from "../../test/render";
 import type { InstanceInfo } from "../api/queries";
 import { SettingsPage } from "./SettingsPage";
+import { en } from "../i18n/messages/en";
 
 // Settings: the default backend for new mounts, and About this instance.
 
@@ -110,10 +111,10 @@ describe("Settings, About this instance", () => {
     });
     await waitFor(() => expect(value("Runtime")).toContain("Cloudflare Workers"));
     expect(value("Version")).toContain("0.0.0");
-    expect(value("Commit")).toContain("8277928f0123");
-    expect(value("Commit")).not.toContain("456789abcdef");
-    expect(value("Deployment")).toContain("Cloudflare");
-    expect(value("Region")).toContain("NRT");
+    expect(value(en["about.commit"])).toContain("8277928f0123");
+    expect(value(en["about.commit"])).not.toContain("456789abcdef");
+    expect(value(en["about.deployment"])).toContain("Cloudflare");
+    expect(value(en["about.region"])).toContain("NRT");
     expect(value("Database")).toContain("Cloudflare D1");
   });
 
@@ -121,8 +122,8 @@ describe("Settings, About this instance", () => {
     await show("about", {
       "GET /api/instance": () => json({ ...INFO, commit: null, region: null }),
     });
-    await waitFor(() => expect(value("Commit")).toContain("Unknown"));
-    expect(value("Region")).toContain("Unknown");
+    await waitFor(() => expect(value(en["about.commit"])).toContain("Unknown"));
+    expect(value(en["about.region"])).toContain("Unknown");
     cleanup();
     await show("about", { "GET /api/instance": () => json({ error: { code: "x" } }, 500) });
     await waitFor(() => expect(value("Version")).toContain("Unknown"));

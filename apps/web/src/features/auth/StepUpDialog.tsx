@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, Layout, LayoutContent, LayoutFooter, VStack } from "@astryxdesign/core/Layout";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
@@ -95,6 +96,7 @@ const VerifyForm = ({
             {failure === undefined ? null : (
               <Banner status="error" title={failure} container="card" />
             )}
+            <Text color="secondary">{t("verify.help")}</Text>
             <TextInput
               label={t("field.password")}
               type="password"

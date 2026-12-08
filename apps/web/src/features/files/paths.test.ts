@@ -64,8 +64,8 @@ describe("names", () => {
     ["", [], "Enter a name."],
     ["  ", [], "Enter a name."],
     ["a/b", [], "Names cannot contain a slash."],
-    [".", [], "Choose another name."],
-    ["..", [], "Choose another name."],
+    [".", [], en("name.dots")],
+    ["..", [], en("name.dots")],
     ["Drafts", ["Drafts"], "Something with this name is already here."],
   ])("%j among %j: %j", (name, siblings, problem) => {
     expect(nameProblem(en, name, siblings)).toBe(problem);
@@ -84,7 +84,7 @@ describe("destinations", () => {
     ["/files", ["a"], "/other", undefined],
     ["/files", ["a"], "/", "Choose a folder inside a mount, such as /files."],
     ["/files", ["a"], "/files/../x", "Name the folder without . or .. in its path."],
-    ["/files", ["a"], "/files/", "Choose another folder than the one they are in."],
+    ["/files", ["a"], "/files/", en("destination.same")],
     ["/files", ["a"], "/files/a", "A folder cannot go inside itself."],
     ["/files", ["a"], "/files/a/b", "A folder cannot go inside itself."],
     ["/files", ["a"], "/files/ab", undefined],

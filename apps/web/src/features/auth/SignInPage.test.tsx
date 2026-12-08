@@ -6,6 +6,7 @@ import { json, renderPage, type Handler } from "../../test/render";
 import { passkeyApi, stubPasskeys } from "../../test/webauthn";
 import { keys, meQuery } from "../api/queries";
 import { SignInPage } from "./SignInPage";
+import { en } from "../i18n/messages/en";
 
 afterEach(() => {
   cleanup();
@@ -233,7 +234,7 @@ describe("SignInPage", () => {
       });
       await userEvent.click(screen.getByRole("button", { name: "Use a backup code" }));
       await userEvent.type(screen.getByLabelText("Backup code"), "abcd-efgh");
-      await userEvent.click(screen.getByRole("button", { name: "Verify" }));
+      await userEvent.click(screen.getByRole("button", { name: en["verify.submit"] }));
       await waitFor(() => expect(router.state.location.href).toBe("/"));
       const sent = calls.find((call) => call.url.endsWith("/two-factor/verify-backup-code"));
       expect(await sent?.json()).toEqual({ code: "abcd-efgh" });
@@ -245,10 +246,7 @@ describe("SignInPage", () => {
         json({ code: "ACCOUNT_TEMPORARILY_LOCKED", message: "x" }, 429),
         "Too many wrong codes. Wait a few minutes and try again.",
       ],
-      [
-        json({ code: "INVALID_TWO_FACTOR_COOKIE", message: "x" }, 401),
-        "The sign-in has expired. Start again.",
-      ],
+      [json({ code: "INVALID_TWO_FACTOR_COOKIE", message: "x" }, 401), en["signIn.expired"]],
     ])("says why a code failed (%#)", async (response, message) => {
       await secondStep({ "POST /api/auth/two-factor/verify-totp": () => response.clone() });
       await userEvent.type(screen.getByLabelText("Authenticator code"), "000000{Enter}");
@@ -257,7 +255,7 @@ describe("SignInPage", () => {
 
     it("refuses an empty code, and starts again on request", async () => {
       await secondStep({});
-      await userEvent.click(screen.getByRole("button", { name: "Verify" }));
+      await userEvent.click(screen.getByRole("button", { name: en["verify.submit"] }));
       expect(
         (await screen.findAllByText("Enter the code from your authenticator app.")).length,
       ).toBeGreaterThan(0);
@@ -280,7 +278,7 @@ describe("SignInPage", () => {
     it("refuses an empty backup code before sending", async () => {
       const { calls } = await secondStep({});
       await userEvent.click(screen.getByRole("button", { name: "Use a backup code" }));
-      await userEvent.click(screen.getByRole("button", { name: "Verify" }));
+      await userEvent.click(screen.getByRole("button", { name: en["verify.submit"] }));
       expect((await screen.findAllByText("Enter a backup code.")).length).toBeGreaterThan(0);
       expect(calls.some((call) => call.url.includes("/two-factor/verify-"))).toBe(false);
     });

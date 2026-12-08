@@ -27,7 +27,7 @@ describe("backend status", () => {
   it("says it in Chinese", () => {
     expect(backendStatus(zh, { available: false }).label).toBe("不可用");
     expect(storageAlert(zh, [{ available: false }, { available: false }])?.text).toBe(
-      "2 个后端不可用",
+      "2 个存储后端不可用",
     );
   });
 });

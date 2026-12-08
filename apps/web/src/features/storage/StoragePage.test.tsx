@@ -15,6 +15,7 @@ import { expectChinese } from "../../test/chinese";
 import { json, renderPage, type Handler } from "../../test/render";
 import type { Backend, Mount } from "../api/queries";
 import { StoragePage } from "./StoragePage";
+import { en } from "../i18n/messages/en";
 
 handleCanceledAnimations();
 
@@ -125,15 +126,21 @@ describe("StoragePage, backends", () => {
     for (const text of [
       "Cloudflare Durable Objects",
       "Available",
-      "EndpointBuilt in",
-      "Objects5",
+      `${en["backendCard.endpoint"]}Built in`,
+      `${en["chart.objects"]}5`,
       "Stored1.5 kB, no fixed limit",
       "Mounts2",
     ]) {
       expect(primary).toContain(text);
     }
     const archive = cardOf("Archive").textContent;
-    for (const text of ["s3-ish", "Unavailable", "StoredUnknown", "ObjectsUnknown", "Mounts0"]) {
+    for (const text of [
+      "s3-ish",
+      "Unavailable",
+      "StoredUnknown",
+      `${en["chart.objects"]}Unknown`,
+      "Mounts0",
+    ]) {
       expect(archive).toContain(text);
     }
   });
@@ -254,7 +261,7 @@ describe("StoragePage, mounts", () => {
   it.each([
     { name: "", root: "", problem: "Enter a folder name." },
     { name: "a/b", root: "", problem: "Use one folder name, without slashes." },
-    { name: "..", root: "", problem: "Choose another folder name." },
+    { name: "..", root: "", problem: en["mount.nameDots"] },
     { name: "/files/", root: "", problem: "Another mount already uses this folder." },
     {
       name: "music",
@@ -421,7 +428,7 @@ describe("StoragePage, renaming", () => {
   it.each([
     { name: "photos", problem: "Another mount already uses this folder.", code: undefined },
     { name: "docs", problem: "Another mount already uses this folder.", code: "name_taken" },
-    { name: "docs", problem: "It is no longer there.", code: "not_found" },
+    { name: "docs", problem: en["error.notFound"], code: "not_found" },
   ])("keeps the rename open for $name ($code)", async ({ name, problem, code }) => {
     layOutAt(WIDE);
     await renderPage(<Page />, {
@@ -453,12 +460,18 @@ describe("StoragePage, moving", () => {
         },
       },
     });
-    await chooseFromMenu("Actions for mount /files", "Move to another backend");
+    await chooseFromMenu("Actions for mount /files", en["mount.moveToOther"]);
     const form = within(await dialog());
-    expect(form.getByRole("heading", { name: "Move /files" })).toBeTruthy();
+    expect(
+      form.getByRole("heading", { name: en["mount.moveTitle"].replace("{path}", "/files") }),
+    ).toBeTruthy();
     expect(form.getByText(/bun run migrate/)).toBeTruthy();
     await fill(field(ROOT), "/moved/{Enter}");
-    expect(await screen.findAllByText("/files now shows Archive.")).not.toHaveLength(0);
+    expect(
+      await screen.findAllByText(
+        en["mount.moved"].replace("{path}", "/files").replace("{name}", "Archive"),
+      ),
+    ).not.toHaveLength(0);
     expect(await withMethod(calls, "PATCH")[0]?.json()).toEqual({ backendId: "b2", root: "moved" });
     expect(await screen.findByText("/moved")).toBeTruthy();
   });
@@ -466,10 +479,10 @@ describe("StoragePage, moving", () => {
   it("asks for another backend first when there is none", async () => {
     layOutAt(WIDE);
     const { calls } = await renderPage(<Page />, { api: storageApi([PRIMARY], [FILES]) });
-    await chooseFromMenu("Actions for mount /files", "Move to another backend");
+    await chooseFromMenu("Actions for mount /files", en["mount.moveToOther"]);
     const form = within(await dialog());
     expect(form.getByText("Add another backend first, then copy the files to it.")).toBeTruthy();
-    await submit("Move mount");
+    await submit(en["mount.moveSubmit"]);
     expect(withMethod(calls, "PATCH")).toHaveLength(0);
   });
 
@@ -484,7 +497,7 @@ describe("StoragePage, moving", () => {
       code: "invalid_input",
       problem: "No folder of this name is in the backend.",
     },
-    { root: "", code: "not_found", problem: "It is no longer there." },
+    { root: "", code: "not_found", problem: en["error.notFound"] },
   ])("keeps the move open for '$root' ($code)", async ({ root, code, problem }) => {
     layOutAt(WIDE);
     const { calls } = await renderPage(<Page />, {
@@ -493,12 +506,12 @@ describe("StoragePage, moving", () => {
           json({ error: { code } }, code === "not_found" ? 404 : 400),
       }),
     });
-    await chooseFromMenu("Actions for mount /files", "Move to another backend");
+    await chooseFromMenu("Actions for mount /files", en["mount.moveToOther"]);
     await dialog();
     if (root !== "") {
       await fill(field(ROOT), root);
     }
-    await submit("Move mount");
+    await submit(en["mount.moveSubmit"]);
     expect(await within(screen.getByRole("dialog")).findByText(problem)).toBeTruthy();
     expect(withMethod(calls, "PATCH")).toHaveLength(code === undefined ? 0 : 1);
     await fill(field(ROOT), "x");
@@ -587,7 +600,10 @@ describe("StoragePage, narrow", () => {
 
   it.each([
     { button: "Rename", heading: "Rename /files" },
-    { button: "Move", heading: "Move /files" },
+    {
+      button: en["mount.moveToOther"],
+      heading: en["mount.moveTitle"].replace("{path}", "/files"),
+    },
   ])("opens $button from a mount's details", async ({ button, heading }) => {
     layOutAt(NARROW);
     await renderPage(<Page />, { api: storageApi([PRIMARY, ARCHIVE], [FILES]) });

@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Layout";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -84,6 +85,9 @@ const SecondStep = ({
   return (
     <AuthFrame title={t("signIn.secondStep")}>
       {failure === undefined ? null : <Banner status="error" title={failure} container="card" />}
+      <Text color="secondary">
+        {isBackup ? t("signIn.backupCodeHelp") : t("signIn.secondStepHelp")}
+      </Text>
       <TextInput
         key={isBackup ? "backup" : "totp"}
         label={isBackup ? t("signIn.backupCode") : t("verify.code")}

@@ -7,6 +7,7 @@ import { json, renderPage, type Handler } from "../../test/render";
 import { translator } from "../i18n/translate";
 import { describeEvent, eventDetails, type AuditEvent } from "./ActivitySection";
 import { SettingsPage } from "./SettingsPage";
+import { zhCN } from "../i18n/messages/zh-CN";
 
 // Settings, Activity: the audit trail, a page at a time.
 
@@ -47,14 +48,14 @@ describe("describeEvent", () => {
     [{ action: "sign-in", target: "passkey" }, "Signed in with a passkey"],
     [{ action: "sign-in", target: null }, "Signed in"],
     [{ action: "sign-out", target: null }, "Signed out"],
-    [{ action: "registration" }, "Registered the owner"],
+    [{ action: "registration" }, en("activity.registered")],
     [{ action: "registration", outcome: "failure" }, "Refused a registration"],
-    [{ action: "import" }, "Imported an export"],
+    [{ action: "import" }, en("activity.imported")],
     [{ action: "import", outcome: "failure" }, "Refused an import"],
-    [{ action: "export" }, "Exported the instance"],
-    [{ action: "step-up" }, "Verified again"],
-    [{ action: "step-up", outcome: "failure" }, "Refused a verification"],
-    [{ action: "step-up", outcome: "locked" }, "Locked verification"],
+    [{ action: "export" }, en("activity.exported")],
+    [{ action: "step-up" }, en("activity.verified")],
+    [{ action: "step-up", outcome: "failure" }, en("activity.verificationRefused")],
+    [{ action: "step-up", outcome: "locked" }, en("activity.verificationLocked")],
     [{ action: "password" }, "Changed the password"],
     [{ action: "email" }, "Changed the email"],
     [{ action: "two-factor", target: "setup started" }, "Started setting up two-step verification"],
@@ -81,8 +82,8 @@ describe("describeEvent", () => {
     [{ action: "mount.create", target: "photos" }, "Created the mount photos"],
     [{ action: "mount.edit", target: "photos" }, "Changed a mount"],
     [{ action: "mount.remove", target: "id" }, "Removed a mount"],
-    [{ action: "settings", target: "default backend" }, "Changed the default backend"],
-    [{ action: "webdav.auth", outcome: "failure" }, "Refused a WebDAV key"],
+    [{ action: "settings", target: "default backend" }, en("activity.settings")],
+    [{ action: "webdav.auth", outcome: "failure" }, en("activity.webdavAuth")],
   ] as const)("describes %j as %s", (extra, text) => {
     expect(describeEvent(en, event("e", extra))).toBe(text);
   });
@@ -110,7 +111,7 @@ describe("eventDetails", () => {
       "将密钥重命名为 phone",
     );
     expect(describeEvent(zh, event("e", { action: "webdav.auth", outcome: "failure" }))).toBe(
-      "拒绝了一个 WebDAV 密钥",
+      zhCN["activity.webdavAuth"],
     );
     expect(eventDetails(zh, event("e", { action: "webdav.auth", target: null, count: 2 }))).toMatch(
       /^2026年11月24日/,
@@ -133,12 +134,12 @@ describe("Settings, Activity", () => {
           : json({ events: [event("c", { action: "export", target: null })], next: null }),
     });
     expect(await screen.findByText("Refused a sign-in with the password")).toBeTruthy();
-    expect(screen.getByText("Locked verification")).toBeTruthy();
+    expect(screen.getByText(en("activity.verificationLocked"))).toBeTruthy();
     expect(screen.getByText("Refused")).toBeTruthy();
     expect(screen.getByText("Locked")).toBeTruthy();
     expect(screen.getByText(/198\.51\.100\.9/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Show more" }));
-    expect(await screen.findByText("Exported the instance")).toBeTruthy();
+    expect(await screen.findByText(en("activity.exported"))).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
     const reads = calls.filter((call) => new URL(call.url).pathname === "/api/audit");
     expect(reads.map((call) => new URL(call.url).search)).toEqual([

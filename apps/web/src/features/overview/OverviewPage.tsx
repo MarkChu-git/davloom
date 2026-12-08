@@ -97,16 +97,23 @@ const Tile = ({
 
 const Panel = ({
   title,
+  description,
   action,
   children,
 }: {
   title: string;
+  description?: string;
   action?: ReactNode;
   children: ReactNode;
 }) => (
   <Card elevation="low">
     <VStack gap={4}>
       <TitleRow title={<Heading level={2}>{title}</Heading>} actions={action} gap={3} />
+      {description === undefined ? null : (
+        <Text type="supporting" color="secondary">
+          {description}
+        </Text>
+      )}
       {children}
     </VStack>
   </Card>
@@ -206,7 +213,7 @@ const Tiles = ({ overview }: { overview: Overview | undefined }) => {
           }
         >
           <Text type="supporting" color="secondary">
-            {t("overview.bytesOf", {
+            {t("overview.limitUsed", {
               used: t.bytes(known.used),
               capacity: t.bytes(known.capacity),
             })}
@@ -231,6 +238,7 @@ const OperationsPanel = () => {
   return (
     <Panel
       title={t("overview.operations")}
+      description={t("overview.operationsHelp")}
       action={
         <Text type="supporting" color="secondary">
           {t("overview.last24Hours")}
