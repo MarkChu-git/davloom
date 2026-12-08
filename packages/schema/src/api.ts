@@ -107,7 +107,9 @@ export const Me = Schema.Struct({
   username: Schema.NullOr(Schema.String),
   email: Schema.NullOr(Schema.String),
   twoFactorEnabled: Schema.Boolean,
-  verifiedAt: Count.annotate({ description: "When the session last proved presence, in ms." }),
+  verifiedAt: Count.annotate({
+    description: "When the owner last confirmed their identity, in ms.",
+  }),
 }).annotate({ identifier: "Me" });
 
 // --- Storage, Mounts and API Keys ------------------------------------------------------------

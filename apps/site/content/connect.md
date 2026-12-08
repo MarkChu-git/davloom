@@ -1,17 +1,17 @@
-# Connect a client
+# Connect your device
 
-A WebDAV client signs in with an API Key, never with the administrator's password.
+A WebDAV client (any app that opens files over WebDAV, such as Finder or rclone) signs in with an API Key, never with the administrator's password.
 
 ## Create an API Key
 
-1. In the Dashboard, open **Credentials** and create an API Key. Choose Read Only or Read / Write, and optionally an expiry, some Mounts or a folder.
+1. In the Dashboard, open **Credentials** and create an API Key. Choose Read Only or Read / Write, and optionally an expiry, some Mounts (storage locations) or a folder.
 2. Copy the key. Davloom shows the whole key once.
 
-## Mount Davloom
+## Connect Davloom as a drive
 
-Mount `https://<your host>/dav/` in your client. The username can be anything; the password is the key.
+Add `https://<your host>/dav/` to your client as a network drive (this is called mounting). The username can be anything; the password is the key.
 
-| Client       | How                                                                                                                 |
+| Client       | Steps                                                                                                               |
 | ------------ | ------------------------------------------------------------------------------------------------------------------- |
 | macOS Finder | Go, Connect to Server (⌘K), `https://<host>` or `https://<host>/dav/`                                               |
 | Windows      | Map network drive, `https://<host>/dav/`                                                                            |

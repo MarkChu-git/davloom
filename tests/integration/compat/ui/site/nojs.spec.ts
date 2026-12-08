@@ -34,13 +34,13 @@ test.describe("without JavaScript", () => {
 
   test("the links of the bar and the sidebar are real links", async ({ page }) => {
     await page.goto("/docs/quickstart", { waitUntil: "load" });
-    // The page's own breadcrumb has a "Docs" link too: the bar's is the one in the bar.
+    // The page's own breadcrumb has a "Documentation" link too: the bar's is the one in the bar.
     await expect(
       page
         .getByRole("navigation", { name: "Davloom" })
-        .getByRole("link", { name: "Docs", exact: true }),
+        .getByRole("link", { name: "Documentation", exact: true }),
     ).toHaveAttribute("href", "/docs");
-    await expect(page.getByRole("link", { name: "API", exact: true })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: "API reference", exact: true })).toHaveAttribute(
       "href",
       "/reference",
     );
@@ -54,7 +54,7 @@ test.describe("without JavaScript", () => {
   test("the language is the page's own, and each page links to the other one", async ({ page }) => {
     await page.goto("/zh/docs/quickstart", { waitUntil: "load" });
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/快速开始/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/部署指南/);
     await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute(
       "href",
       "https://davloom.hanyang.app/docs/quickstart",

@@ -289,7 +289,7 @@ describe("a diagram", () => {
     it("shows the mistake and the source in a block that says so, and no diagram", () => {
       const { container } = render(<Graph source={source} />);
       const alert = screen.getByRole("alert");
-      expect(alert.textContent).toContain("This diagram cannot be drawn.");
+      expect(alert.textContent).toContain("This diagram could not be drawn.");
       expect(alert.textContent).toContain("Line 3, column 12: Unsupported shape 'hexagon'");
       expect(alert.querySelector("pre")?.textContent).toBe(source);
       expect(container.querySelector("svg")).toBeNull();

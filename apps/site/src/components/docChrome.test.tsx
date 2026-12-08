@@ -12,18 +12,20 @@ afterEach(() => {
 describe("the frame of a page of the documentation", () => {
   it("shows where the page is: the documentation, its group, then the page", async () => {
     await openSite("/docs/deployment/docker");
-    const trail = screen.getByRole("navigation", { name: "Breadcrumb" });
+    const trail = screen.getByRole("navigation", { name: "You are here" });
     const crumbs = within(trail)
       .getAllByRole("listitem")
       .map((item) => item.textContent?.replace(/^\//, ""));
-    expect(crumbs).toEqual(["Docs", "Deployment", "Docker"]);
-    expect(within(trail).getByRole("link", { name: "Docs" }).getAttribute("href")).toBe("/docs");
+    expect(crumbs).toEqual(["Documentation", "Install and run", "Docker"]);
+    expect(within(trail).getByRole("link", { name: "Documentation" }).getAttribute("href")).toBe(
+      "/docs",
+    );
     expect(within(trail).getByText("Docker").closest("[aria-current]")).not.toBeNull();
   });
 
   it("writes the trail in Chinese, with the links in Chinese", async () => {
     await openSite("/zh/docs/deployment/docker");
-    const trail = screen.getByRole("navigation", { name: "面包屑导航" });
+    const trail = screen.getByRole("navigation", { name: "当前位置" });
     expect(within(trail).getByRole("link", { name: "文档" }).getAttribute("href")).toBe("/zh/docs");
   });
 
@@ -31,9 +33,11 @@ describe("the frame of a page of the documentation", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     await openSite("/docs/quickstart");
-    fireEvent.click(screen.getByRole("button", { name: "Copy Markdown" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Copied" })).toBeDefined());
-    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("# Quickstart"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy page as Markdown" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Copied to clipboard" })).toBeDefined(),
+    );
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("# Setup guide"));
   });
 
   it("takes the word back after two seconds", async () => {
@@ -41,37 +45,37 @@ describe("the frame of a page of the documentation", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     await openSite("/docs/quickstart");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    fireEvent.click(screen.getByRole("button", { name: "Copy Markdown" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy page as Markdown" }));
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getByRole("button", { name: "Copied" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Copied to clipboard" })).toBeDefined();
     act(() => {
       vi.advanceTimersByTime(2000);
     });
-    expect(screen.getByRole("button", { name: "Copy Markdown" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Copy page as Markdown" })).toBeDefined();
   });
 
   it("leaves the button as it was when the browser refuses the clipboard", async () => {
     const writeText = vi.fn().mockRejectedValue(new Error("denied"));
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     await openSite("/docs/quickstart");
-    fireEvent.click(screen.getByRole("button", { name: "Copy Markdown" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy page as Markdown" }));
     await waitFor(() => expect(writeText).toHaveBeenCalled());
-    expect(screen.getByRole("button", { name: "Copy Markdown" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Copy page as Markdown" })).toBeDefined();
   });
 
   it("offers the page as a Markdown file and to two assistants", async () => {
     await openSite("/zh/docs/quickstart");
-    fireEvent.click(screen.getByRole("button", { name: "在以下应用中打开" }));
-    const file = await screen.findByRole("menuitem", { name: "查看 Markdown" });
+    fireEvent.click(screen.getByRole("button", { name: "询问 AI 或查看源码" }));
+    const file = await screen.findByRole("menuitem", { name: "查看本页 Markdown 源码" });
     expect(file.getAttribute("href")).toBe("/zh/docs/quickstart.md");
-    const claude = screen.getByRole("menuitem", { name: "在 Claude 中打开" });
+    const claude = screen.getByRole("menuitem", { name: "向 Claude 询问本页" });
     expect(claude.getAttribute("href")).toMatch(
       /^https:\/\/claude\.ai\/new\?q=Read\+https%3A%2F%2Fdavloom\.hanyang\.app%2Fzh%2Fdocs%2Fquickstart\.md/,
     );
     expect(
-      screen.getByRole("menuitem", { name: "在 ChatGPT 中打开" }).getAttribute("href"),
+      screen.getByRole("menuitem", { name: "向 ChatGPT 询问本页" }).getAttribute("href"),
     ).toMatch(/^https:\/\/chatgpt\.com\/\?hints=search&q=Read/);
   });
 
@@ -107,6 +111,6 @@ describe("the frame of a page of the documentation", () => {
 
   it("has the table of contents above the text too, for a window with no room beside it", async () => {
     await openSite("/docs/quickstart");
-    expect(screen.getAllByText("On this page")).toHaveLength(2);
+    expect(screen.getAllByText("Sections on this page")).toHaveLength(2);
   });
 });

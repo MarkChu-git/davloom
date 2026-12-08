@@ -28,8 +28,8 @@ dash, is the line under the title.
 
 ```md example
 :::cards
-- [Quickstart](quickstart.md) — Deploy Davloom and sign in.
-- [Connect a client](connect.md) — Mount it in Finder, Explorer or rclone.
+- [Setup guide](quickstart.md) — Deploy Davloom and create your account.
+- [Connect your device](connect.md) — Open it as a drive in Finder, Explorer or rclone.
 :::
 ```
 

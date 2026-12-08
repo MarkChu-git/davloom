@@ -99,7 +99,7 @@ test.describe("the pager", () => {
     await page.goto("/zh/docs/deployment/docker");
     const next = page.getByRole("link", { name: /^下一页：/ });
     await expect(next).toHaveAttribute("href", /^\/zh\/docs\//);
-    await expect(next).toHaveAttribute("aria-label", "下一页：迁移实例");
+    await expect(next).toHaveAttribute("aria-label", "下一页：迁移到另一个环境");
   });
 });
 
@@ -190,9 +190,9 @@ test.describe("code", () => {
     const blocks = page.locator("pre");
     const count = await blocks.count();
     expect(count).toBeGreaterThanOrEqual(5);
-    // A block has one button, in the bar above its code or beside it, and it says "Copied" a moment
+    // A block has one button, in the bar above its code or beside it, and it says "Copied to clipboard" a moment
     // after a click: the nth button is the nth block's, whatever it says.
-    const buttons = page.getByRole("button", { name: /^(Copy code|Copied)$/ });
+    const buttons = page.getByRole("button", { name: /^(Copy code|Copied to clipboard)$/ });
     await expect(buttons).toHaveCount(count);
     for (let index = 0; index < count; index += 1) {
       const block = blocks.nth(index);

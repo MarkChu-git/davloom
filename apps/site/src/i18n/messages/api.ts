@@ -37,7 +37,7 @@ export const ZH_API_TEXT: Readonly<Record<string, string>> = {
     "作为 `before` 传入即可取下一页；最后一页为 null。",
   "Points the Mount at this backend; the name is then ignored.":
     "让挂载点指向这个后端；此时名称会被忽略。",
-  "Proves presence again for step-up actions": "为敏感操作再次确认是你本人",
+  "Confirms it is you again before a sensitive action": "为敏感操作再次确认是你本人",
   "Registers the owner, then closes registration": "注册所有者，并随即关闭注册",
   "Removes a Mount": "移除挂载点",
   "Removes a backend no Mount uses": "移除不再被任何挂载点使用的后端",
@@ -75,7 +75,7 @@ export const ZH_API_TEXT: Readonly<Record<string, string>> = {
   "WebDAV operations of the last 24 hours": "最近 24 小时的 WebDAV 操作",
   "What the action named, such as a key's or a Mount's name; never a secret.":
     "操作所指对象的名称，例如密钥或挂载点的名称；绝不会是密钥内容。",
-  "When the session last proved presence, in ms.": "会话上一次确认身份的时间，单位为毫秒。",
+  "When the owner last confirmed their identity, in ms.": "会话上一次确认身份的时间，单位为毫秒。",
   "Where this instance runs": "实例运行在什么环境",
   "Whether the owner may still register": "是否仍可注册所有者账户",
   "Whether the server answers": "服务器是否在正常响应",

@@ -51,7 +51,7 @@ describe("the navigation", () => {
 
   it.each([
     ["", "Introduction"],
-    ["quickstart", "Quickstart"],
+    ["quickstart", "Setup guide"],
     ["/deployment/docker/", "Docker"],
     ["architecture", "Architecture"],
   ])("finds the page at %j", (slug, label) => {

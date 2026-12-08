@@ -22,6 +22,8 @@ import { translator, type MessageKey } from "./translate";
 afterEach(cleanup);
 
 const KEYS = Object.keys(en).filter((key): key is MessageKey => key in en);
+/** The messages that are a name, and so the same in both languages. */
+const PROPER_NOUNS: readonly MessageKey[] = ["brand.name", "doc.suffix", "landing.run.docker"];
 const placeholders = (text: string) =>
   [...text.matchAll(/\{(\w+)\}/g)]
     .map((match) => match[1])
@@ -62,10 +64,8 @@ describe("the messages", () => {
 
   it("are Chinese where they are words, not just copies of the English", () => {
     const same = KEYS.filter((key) => en[key] === zhCN[key]);
-    // Names, such as Davloom and GitHub, are the same in both.
-    expect(same.toSorted()).toEqual(
-      ["brand.name", "doc.suffix", "github.label", "landing.run.docker", "nav.api"].toSorted(),
-    );
+    // Names, such as Davloom and Docker, are the same in both.
+    expect(same.toSorted()).toEqual(PROPER_NOUNS.toSorted());
     for (const key of KEYS.filter((candidate) => !same.includes(candidate))) {
       expect(zhCN[key]).toMatch(/[一-鿿：]/);
     }
@@ -80,7 +80,7 @@ describe("the messages", () => {
 
 describe("the translator", () => {
   it("answers in the language it was made for", () => {
-    expect(translator("en")("nav.docs")).toBe("Docs");
+    expect(translator("en")("nav.docs")).toBe("Documentation");
     expect(translator("zh-CN")("nav.docs")).toBe("文档");
     expect(translator("zh-CN").locale).toBe("zh-CN");
   });
@@ -92,15 +92,15 @@ describe("the translator", () => {
     expect(translator("zh-CN")("pager.link", { direction: "下一页", label: "Docker" })).toBe(
       "下一页：Docker",
     );
-    expect(translator("en")("ref.response", { status: 200 })).toBe("Response 200");
+    expect(translator("en")("ref.response", { status: 200 })).toBe("Example response (200)");
     expect(translator("en")("pager.link", { direction: "Next" })).toBe("Next: {label}");
   });
 });
 
 describe("the provider", () => {
   it.each([
-    ["en", "en:Search"],
-    ["zh-CN", "zh-CN:搜索"],
+    ["en", "en:Search docs"],
+    ["zh-CN", "zh-CN:搜索文档"],
   ] as const)("gives a component the words of %s", (locale, text) => {
     render(
       <LocaleProvider locale={locale}>
@@ -112,7 +112,7 @@ describe("the provider", () => {
 
   it("is English outside any provider", () => {
     render(<Probe />);
-    expect(screen.getByText("en:Search")).toBeDefined();
+    expect(screen.getByText("en:Search docs")).toBeDefined();
   });
 });
 
@@ -210,9 +210,121 @@ describe("what the navigation says in Chinese", () => {
     expect(operationText({ id: "none", title: "None", summary: "Nothing" }, "zh-CN").title).toBe(
       "None",
     );
-    expect(groupTitle("Concepts", "en")).toBe("Concepts");
-    expect(groupTitle("Concepts", "zh-CN")).toBe("概念");
+    expect(groupTitle("How it works", "en")).toBe("How it works");
+    expect(groupTitle("How it works", "zh-CN")).toBe("工作原理");
     expect(operationGroupTitle("Storage", "zh-CN")).toBe("存储");
     expect(operationGroupTitle("Storage", "en")).toBe("Storage");
+  });
+});
+
+/**
+ * Labels that leave a first-time visitor guessing what a control is or does. A label is compared in
+ * full, ignoring case and a trailing ellipsis, so "Docs" is refused and "Docs on GitHub" is not.
+ */
+const VAGUE_LABELS = [
+  "docs",
+  "api",
+  "quickstart",
+  "open in",
+  "copy markdown",
+  "on this page",
+  "here",
+  "click here",
+  "more",
+  "read more",
+  "learn more",
+  "details",
+  "link",
+  "toggle",
+  "快速开始",
+  "更多",
+  "这里",
+  "点击这里",
+  "了解更多",
+  "详情",
+  "链接",
+  "在此打开",
+  "在以下应用中打开",
+  "本页目录",
+];
+
+/** The labels of buttons, links and icon-only controls: each says what happens or what it opens. */
+const ACTIONS: readonly MessageKey[] = [
+  "nav.open",
+  "nav.close",
+  "theme.toggle",
+  "language.label",
+  "github.label",
+  "search.trigger",
+  "doc.edit",
+  "doc.feedback",
+  "doc.copyMarkdown",
+  "doc.viewMarkdown",
+  "doc.openIn",
+  "doc.openClaude",
+  "doc.openChatGPT",
+  "code.copy",
+  "landing.getStarted",
+  "landing.deploy",
+  "landing.run.guide",
+  "landing.run.dockerGuide",
+  "landing.connect.button",
+  "landing.footer.source",
+  "notFound.home",
+];
+
+const normal = (label: string) =>
+  label
+    .trim()
+    .replace(/[….]+$/u, "")
+    .trim()
+    .toLowerCase();
+const words = (label: string) => label.trim().split(/\s+/u).length;
+
+describe("the copy a first-time visitor reads", () => {
+  it.each(KEYS)("%s is not a vague label, in either language", (key) => {
+    expect(VAGUE_LABELS).not.toContain(normal(en[key]));
+    expect(VAGUE_LABELS).not.toContain(normal(zhCN[key]));
+  });
+
+  it.each(ACTIONS)("%s names what it does or opens, in two words or more", (key) => {
+    expect(words(en[key]), en[key]).toBeGreaterThanOrEqual(2);
+    expect(en[key]).not.toBe(zhCN[key]);
+  });
+
+  it("has no page, group or operation labelled with a vague word, in either language", () => {
+    const labels = [
+      ...DOC_PAGES.flatMap((page) => [page.label, pageText(page, "zh-CN").label]),
+      ...DOC_GROUPS.flatMap((group) => [group.title, groupTitle(group.title, "zh-CN")]),
+      ...OPERATIONS.flatMap((operation) => [
+        operation.title,
+        operationText(operation, "zh-CN").title,
+      ]),
+      ...OPERATION_GROUPS.map((group) => group.title),
+    ];
+    for (const label of labels) expect(VAGUE_LABELS, label).not.toContain(normal(label));
+  });
+
+  it("says in Chinese what it says in English, for every group, page and operation", () => {
+    const names = new Set(["Docker"]);
+    for (const page of DOC_PAGES) {
+      const zh = pageText(page, "zh-CN");
+      if (!names.has(page.label)) expect(zh.label, page.file).not.toBe(page.label);
+      expect(zh.description, page.file).not.toBe(page.description);
+    }
+    for (const group of DOC_GROUPS) {
+      expect(groupTitle(group.title, "zh-CN")).not.toBe(group.title);
+    }
+    for (const operation of OPERATIONS) {
+      expect(operationText(operation, "zh-CN").title).not.toBe(operation.title);
+      expect(operationText(operation, "zh-CN").summary).not.toBe(operation.summary);
+    }
+  });
+
+  it("tells the visitor what to do when a search finds nothing", () => {
+    expect(en["search.empty"]).toMatch(/try/i);
+    expect(zhCN["search.empty"]).toMatch(/请|试/u);
+    expect(en["search.placeholder"]).toMatch(/type/i);
+    expect(zhCN["search.placeholder"]).toMatch(/输入/u);
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SHARE_IMAGE, languageLinks, pageMeta } from "./head";
 
 const SAMPLE = {
-  title: "Quickstart | Davloom",
+  title: "Setup guide | Davloom",
   description: "Deploy it.",
   path: "/docs/quickstart",
 };

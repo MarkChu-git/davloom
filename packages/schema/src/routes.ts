@@ -47,7 +47,7 @@ export const ROUTES = {
     public: true,
   },
   "POST /api/verify": {
-    summary: "Proves presence again for step-up actions",
+    summary: "Confirms it is you again before a sensitive action",
     body: Api.VerifyRequest,
     response: Api.Verified,
     status: 200,

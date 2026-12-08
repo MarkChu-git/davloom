@@ -73,7 +73,7 @@ test.describe("the toggle", () => {
     await expect.poll(() => isDark(page)).toBe(true);
     // A phone keeps the links in the menu.
     if (await bar(page, "en").menu.isVisible()) await bar(page, "en").menu.click();
-    await page.getByRole("link", { name: "Docs", exact: true }).first().click();
+    await page.getByRole("link", { name: "Documentation", exact: true }).first().click();
     await expect(page).toHaveURL(/\/docs$/);
     expect(await isDark(page)).toBe(true);
     await page.goto("/zh/reference/get-keys");
@@ -94,9 +94,11 @@ test.describe("the toggle", () => {
 
   test("is named in the language of the page", async ({ page }) => {
     await page.goto("/zh");
-    await expect(page.getByRole("button", { name: "切换颜色模式" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "切换浅色或深色模式" })).toBeVisible();
     await page.goto("/docs");
-    await expect(page.getByRole("button", { name: "Toggle color mode" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Switch between light and dark mode" }),
+    ).toBeVisible();
   });
 
   test("does not animate for a visitor who asked for less motion", async ({ page }) => {

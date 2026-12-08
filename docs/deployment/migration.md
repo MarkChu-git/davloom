@@ -1,4 +1,4 @@
-# Moving an instance
+# Move an instance to another host
 
 An export moves an instance's records to a new deployment: from Cloudflare Workers (D1) to Docker
 (SQLite), from Docker to Workers, or between two deployments of the same kind. It holds:
