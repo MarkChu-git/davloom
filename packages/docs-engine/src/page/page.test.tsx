@@ -57,6 +57,33 @@ describe("PageActions", () => {
     expect(file.getAttribute("target")).toBe("_blank");
     expect(file.getAttribute("rel")).toBe("noopener noreferrer");
   });
+
+  it("closes the list after a link is followed, and leaves the click to the browser", async () => {
+    render(<PageActions markdown="x" viewHref="/hi.md" assistants={assistants} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI or view source" }));
+    const claude = await screen.findByRole("link", { name: "Ask Claude about this page" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // What the page's own handlers made of the click: cancelled, the browser would not follow it.
+    // The test then stops the click itself, so the test window does not fetch the address.
+    let cancelledByPage: boolean | undefined;
+    const observe = (event: Event) => {
+      cancelledByPage = event.defaultPrevented;
+      event.preventDefault();
+    };
+    document.addEventListener("click", observe);
+    fireEvent.click(claude);
+    document.removeEventListener("click", observe);
+    expect(cancelledByPage).toBe(false);
+    // The list is still there while the click is being handled, and goes right after it.
+    expect(screen.queryByRole("link", { name: "Ask Claude about this page" })).not.toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    vi.useRealTimers();
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Ask Claude about this page" })).toBeNull(),
+    );
+  });
 });
 
 describe("Pager", () => {
