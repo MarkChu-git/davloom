@@ -1,74 +1,36 @@
-/** The site's two languages, as BCP 47 tags: the value of <html lang> and of Intl's locale. */
-export type Locale = "en" | "zh-CN";
+import { createLocales } from "@davloom/docs-engine/site";
+import { languages, type Locale } from "../identity";
 
-export const LOCALES: readonly Locale[] = ["en", "zh-CN"];
+// The site's languages and the addresses they have, from the list in site.ts: the engine computes
+// them, so this file only gives them the names the pages import.
+export type { Locale };
 
-export const DEFAULT_LOCALE: Locale = "en";
+const locales = createLocales(languages);
+
+export const LOCALES: readonly Locale[] = locales.LOCALES;
+
+export const DEFAULT_LOCALE: Locale = locales.DEFAULT_LOCALE;
 
 /** What a language calls itself, so a reader finds theirs whichever language the page shows. */
-export const LANGUAGE_NAMES: Readonly<Record<Locale, string>> = {
-  en: "English",
-  "zh-CN": "简体中文",
-};
+export const LANGUAGE_NAMES: Readonly<Record<Locale, string>> = locales.LANGUAGE_NAMES;
 
 /** Where the choice of language is kept, in this browser. */
-export const LANGUAGE_STORAGE_KEY = "davloom-site-language";
-
-// The default language has no segment in its addresses: /docs is English and /zh/docs is Chinese.
-const SEGMENTS: Readonly<Record<Locale, string>> = { en: "", "zh-CN": "zh" };
+export const LANGUAGE_STORAGE_KEY = locales.LANGUAGE_STORAGE_KEY;
 
 /** The language an address is in: its first segment is `zh` for Chinese, English otherwise. */
-export const localeOfPath = (pathname: string): Locale =>
-  pathname === "/zh" || pathname.startsWith("/zh/") ? "zh-CN" : "en";
+export const localeOfPath = locales.localeOfPath;
 
 /** The language a route's `locale` parameter names; `undefined` for a segment no language has. */
-export const localeOfSegment = (segment: string | undefined): Locale | undefined =>
-  segment === undefined ? "en" : segment === "zh" ? "zh-CN" : undefined;
+export const localeOfSegment = locales.localeOfSegment;
 
 /** An address without its language segment: `/zh/docs` is `/docs`, and `/zh` is `/`. */
-export const withoutLocale = (pathname: string): string => {
-  if (localeOfPath(pathname) === "en") return pathname;
-  // `/zh//host/x` is no address on another host: leading slashes collapse to one.
-  return "/" + pathname.slice(3).replace(/^[/\\]+/, "");
-};
+export const withoutLocale = locales.withoutLocale;
 
 /** The address of a path, in a language: `/docs` for English, `/zh/docs` for Chinese. */
-export const withLocale = (path: string, locale: Locale): string => {
-  const segment = SEGMENTS[locale];
-  if (segment === "") return path;
-  return path === "/" ? `/${segment}` : `/${segment}${path}`;
-};
+export const withLocale = locales.withLocale;
 
-/**
- * Runs in <head> before <body> is parsed and takes a reader to the language they chose: the stored
- * choice first, and with none, Chinese when the browser prefers Chinese. A reader who chose nothing
- * and whose browser prefers anything else stays on the page they opened, in whatever language it
- * is, so a link to a Chinese page is never turned away. The browser runs this function's source on
- * its own, so it refers to nothing outside its body but the browser's globals.
- */
-export function applyLanguage(key: string): void {
-  let stored: string | null = null;
-  try {
-    stored = localStorage.getItem(key);
-  } catch {
-    // Without storage, only the browser's own languages decide.
-  }
-  const path = location.pathname;
-  const onChinese = path === "/zh" || path.indexOf("/zh/") === 0;
-  const languages =
-    navigator.languages && navigator.languages.length > 0
-      ? navigator.languages
-      : [navigator.language || ""];
-  const browserWantsChinese = languages.some((tag) => /^zh(?:-|$)/i.test(tag));
-  let target: string | null = null;
-  if (stored === "zh-CN" || (stored !== "en" && browserWantsChinese)) {
-    if (!onChinese) target = path === "/" ? "/zh" : "/zh" + path;
-  } else if (stored === "en" && onChinese) {
-    // One leading slash, never two: `/zh//host/x` must not become the address `//host/x`.
-    target = "/" + path.slice(3).replace(/^[/\\]+/, "");
-  }
-  if (target !== null) location.replace(target + location.search + location.hash);
-}
+/** Keeps the language a reader chose in this browser, where the first-paint script reads it. */
+export const rememberLanguage = locales.rememberLanguage;
 
-/** The inline script of every page. */
-export const LANGUAGE_SCRIPT = `try{(${applyLanguage.toString()})(${JSON.stringify(LANGUAGE_STORAGE_KEY)})}catch(e){}`;
+/** The inline script of every page: takes a reader to the language they chose. */
+export const LANGUAGE_SCRIPT = locales.LANGUAGE_SCRIPT;

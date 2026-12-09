@@ -1,18 +1,16 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { OPERATIONS, OPERATION_GROUPS } from "../api/spec";
-import { DOC_GROUPS, DOC_PAGES } from "../content/nav";
+import { DOC_GROUPS, DOC_PAGES, groupTitle, pageText } from "../content/nav";
 import { LocaleProvider, useT } from "./context";
 import {
   ZH_GROUPS,
   ZH_OPERATIONS,
   ZH_OPERATION_GROUPS,
   ZH_PAGES,
-  groupTitle,
   operationGroupTitle,
   operationDescription,
   operationText,
-  pageText,
 } from "./messages/content";
 import { en } from "./messages/en";
 import { zhCN } from "./messages/zh-CN";

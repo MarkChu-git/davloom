@@ -23,7 +23,7 @@ export const thresholds = {
   "packages/client/src/**": { lines: 100, branches: 100, functions: 100 },
   "packages/core/src/**": { lines: 100, branches: 98, functions: 100 },
   "packages/database/src/**": { lines: 93, branches: 95 },
-  "packages/docs-engine/src/**": { lines: 99, branches: 95, functions: 100 },
+  "packages/docs-engine/src/**": { lines: 99, branches: 96, functions: 100 },
   "packages/laws/src/**": { lines: 100, branches: 97 },
   "packages/migrate/src/**": { lines: 100, branches: 89 },
   "packages/schema/src/**": { lines: 100, branches: 86, functions: 100 },

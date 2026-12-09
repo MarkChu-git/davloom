@@ -2,10 +2,9 @@ import { loadMathFor, mathLinks } from "@davloom/docs-engine/math";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { DocView } from "../../../components/DocView";
 import { sourceOf, titleOf } from "../../../content/docs";
-import { basePath, pageBySlug } from "../../../content/nav";
+import { basePath, pageBySlug, pageText } from "../../../content/nav";
 import { languageLinks, pageMeta } from "../../../i18n/head";
 import { DEFAULT_LOCALE, localeOfSegment } from "../../../i18n/locale";
-import { pageText } from "../../../i18n/messages/content";
 
 export const Route = createFileRoute("/{-$locale}/docs/$")({
   loader: async ({ params }) => {

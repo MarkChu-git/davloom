@@ -1,0 +1,201 @@
+import type { DocsFind, DocsSearchResult } from "../chrome/host";
+import { atxHeading, headingsOf } from "../markdown/headings";
+import type { SitePage } from "../site/config";
+import type { SiteNav } from "../site/nav";
+
+/** One result of the search: a page, a heading inside one, or an entry the host adds (an API operation). */
+export interface SearchEntry {
+  /** Where the result goes. */
+  readonly id: string;
+  readonly label: string;
+  /** The page's label for a heading, and the page's description for a page. */
+  readonly detail: string;
+  readonly group: string;
+  /**
+   * `page` and `heading` are the engine's, from the Markdown. `extra` is any other thing the host
+   * lists, such as the operations of an API reference: it ranks after a page and before a heading.
+   */
+  readonly kind: "page" | "heading" | "extra";
+  /** What the section says, as plain text: a page's own text before its first heading, or a heading's. */
+  readonly text?: string;
+}
+
+const LINE_BREAK = /[\n\r\u2028\u2029]/;
+
+/**
+ * `[text](destination)` and `![alt](source)` turned into `text` and `alt`, read once from left to
+ * right: a `[` with no `]` after it, or a `]` that no `(` follows, is looked for again by each
+ * `[` after it, so each place the scan looks for is found once and kept while later openings reach it.
+ */
+const withoutLinkMarks = (line: string): string => {
+  let out = "";
+  let at = 0;
+  let from = 0;
+  let close = -1;
+  let paren = -1;
+  for (;;) {
+    const open = line.indexOf("[", from);
+    if (open === -1) break;
+    from = open + 1;
+    if (close < open) close = line.indexOf("]", open + 1);
+    if (close === -1) break;
+    if (line[close + 1] !== "(") continue;
+    if (paren < close) paren = line.indexOf(")", close + 2);
+    if (paren === -1) break;
+    // An image's `!` belongs to the mark that is removed, unless an earlier mark has taken it.
+    const start = open > at && line[open - 1] === "!" ? open - 1 : open;
+    out += line.slice(at, start) + line.slice(open + 1, close);
+    at = from = paren + 1;
+  }
+  return out + line.slice(at);
+};
+
+/**
+ * The start of the line that a Markdown mark takes: up to three spaces, then `#` to `######` and a
+ * space, `>` and perhaps a space, a bullet and a space, or a number with a dot and a space.
+ */
+const LINE_MARK = /^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+\.\s+)/;
+
+/** Markdown as the words a reader would type: no marks of links, code, emphasis, tables or containers. */
+const plain = (line: string): string => {
+  const unmarked = line.replace(LINE_MARK, "");
+  // A container's opening or closing line: three or more colons and the rest of a line of its own.
+  const unfenced = unmarked.startsWith(":::") && !LINE_BREAK.test(unmarked) ? "" : unmarked;
+  return withoutLinkMarks(unfenced.replace(/^\[!\w+\]\s*/, "")).replace(/[`*_|~]/g, " ");
+};
+
+/**
+ * The text of a page by section, in the order of the headings `headingsOf` finds: what comes before
+ * the first heading, then what is under each heading, with the level of that heading. Code blocks
+ * count as text, as a reader searches for a command as often as for a word.
+ */
+export const sectionTexts = (markdown: string): { level: number; text: string }[] => {
+  const sections: { level: number; lines: string[] }[] = [{ level: 0, lines: [] }];
+  let fence: string | undefined;
+  for (const line of markdown.split("\n")) {
+    const opening = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (opening !== undefined) {
+      if (fence === undefined) fence = opening;
+      else if (opening.startsWith(fence)) fence = undefined;
+      continue;
+    }
+    const heading = fence === undefined ? atxHeading(line) : undefined;
+    if (heading !== undefined) sections.push({ level: heading.level, lines: [] });
+    else sections.at(-1)?.lines.push(fence === undefined ? plain(line) : line);
+  }
+  return sections.map(({ level, lines }) => ({
+    level,
+    text: lines.join(" ").replace(/\s+/g, " ").trim(),
+  }));
+};
+
+/** The index of the search: each page, and each heading below a page's own title. */
+export const buildIndex = <L extends string>(
+  nav: SiteNav<L>,
+  sources: readonly (readonly [SitePage, string])[],
+  locale: L,
+): SearchEntry[] =>
+  sources.flatMap(([page, markdown]) => {
+    const sections = sectionTexts(markdown);
+    // The page's own text is what is outside the headings below its title.
+    const pageBody = sections
+      .filter((section) => section.level <= 1)
+      .map((section) => section.text)
+      .join(" ");
+    const headingBodies = sections.filter((section) => section.level > 1);
+    const text = nav.pageText(page, locale);
+    const group = nav.groupTitle(nav.groupOf(page)?.title ?? nav.groups[0]?.title ?? "", locale);
+    const headings = headingsOf(markdown).filter((heading) => heading.level > 1);
+    return [
+      {
+        id: nav.docPath(page, locale),
+        label: text.label,
+        detail: text.description,
+        group,
+        kind: "page" as const,
+        text: pageBody,
+      },
+      ...headings.map((heading, index) => ({
+        id: `${nav.docPath(page, locale)}#${heading.id}`,
+        label: heading.text,
+        detail: text.label,
+        group,
+        kind: "heading" as const,
+        text: headingBodies[index]?.text,
+      })),
+    ];
+  });
+
+const MAX_RESULTS = 30;
+const SNIPPET_RADIUS = 48;
+
+/** The entry with the words around the first word the text holds, in place of its detail. */
+const withSnippet = (entry: SearchEntry, words: readonly string[]): SearchEntry => {
+  const text = entry.text ?? "";
+  const lower = text.toLowerCase();
+  const at = Math.min(...words.map((word) => lower.indexOf(word)).filter((found) => found !== -1));
+  const from = Math.max(0, at - SNIPPET_RADIUS);
+  const to = Math.min(text.length, at + SNIPPET_RADIUS);
+  const snippet = `${from > 0 ? "…" : ""}${text.slice(from, to).trim()}${to < text.length ? "…" : ""}`;
+  // A heading keeps the name of its page in front, so the result still says where it is.
+  return { ...entry, detail: entry.kind === "heading" ? `${entry.detail}: ${snippet}` : snippet };
+};
+
+/**
+ * The entries whose label, or whose detail for a page, holds every word of the query, pages before
+ * headings and a label that starts with the query before the others. The query "" lists the pages.
+ */
+export const searchIndex = (index: readonly SearchEntry[], query: string): SearchEntry[] => {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return index.filter((entry) => entry.kind === "page");
+  const phrase = words.join(" ");
+  const scored = index.flatMap((entry) => {
+    const label = entry.label.toLowerCase();
+    const named = entry.kind === "heading" ? label : `${label} ${entry.detail.toLowerCase()}`;
+    const body = entry.text?.toLowerCase() ?? "";
+    // A word may be in the name or in the text, and a result that needs the text ranks last.
+    if (!words.every((word) => named.includes(word) || body.includes(word))) return [];
+    const isNamed = words.every((word) => named.includes(word));
+    const score =
+      (entry.kind === "page" ? 0 : entry.kind === "extra" ? 1 : 2) +
+      (label.startsWith(phrase) ? 0 : 1) +
+      (label.includes(phrase) ? 0 : 1) +
+      (isNamed ? 0 : 4);
+    return [{ entry: isNamed ? entry : withSnippet(entry, words), score }];
+  });
+  return scored
+    .toSorted((a, b) => a.score - b.score)
+    .slice(0, MAX_RESULTS)
+    .map(({ entry }) => entry);
+};
+
+const toResult = (entry: SearchEntry): DocsSearchResult => ({
+  href: entry.id,
+  label: entry.label,
+  detail: entry.detail,
+  group: entry.group,
+});
+
+/**
+ * The search the chrome's palette calls, over the entries of each language: `entries` gives a
+ * language's, and each is built once, when first asked. A language the site does not have is
+ * searched in the default one. The host loads this with a dynamic `import()`, so the text of every
+ * page reaches a visitor who searches, not one who only reads.
+ */
+export const createDocsFinder = <L extends string>(
+  nav: SiteNav<L>,
+  entries: (locale: L) => readonly SearchEntry[],
+): DocsFind => {
+  const indexes = new Map<L, readonly SearchEntry[]>();
+  const indexOf = (locale: L): readonly SearchEntry[] => {
+    const known = indexes.get(locale);
+    if (known !== undefined) return known;
+    const built = entries(locale);
+    indexes.set(locale, built);
+    return built;
+  };
+  return (query, locale) => {
+    const language = nav.locales.LOCALES.find((candidate) => candidate === locale);
+    return searchIndex(indexOf(language ?? nav.locales.DEFAULT_LOCALE), query).map(toResult);
+  };
+};

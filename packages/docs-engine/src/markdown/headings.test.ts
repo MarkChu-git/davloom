@@ -70,6 +70,50 @@ describe("headingSlug and headingsOf", () => {
     expect(headingsOf(line)).toMatchObject([{ level, text, line: 0 }]);
   });
 
+  it.each([
+    // Blanks and then a line break after the `#`: the last blank that is no line break, the first
+    // being the space the heading needs, as the regular expression `^(#{1,6})\s+(.+?)\s*#*\s*$` read it.
+    ["#  ", 1, " "],
+    ["##\t\t", 2, "\t"],
+    ["#  \r", 1, " "],
+    ["# \t\r", 1, "\t"],
+    ["#   \r\r", 1, " "],
+    ["#\u2028 ", 1, " "],
+  ])(
+    "reads the line %j, which holds only blanks, as a heading of the text %j",
+    (line, level, text) => {
+      expect(headingsOf(line)).toMatchObject([
+        { level, text: text === undefined ? "" : text, line: 0 },
+      ]);
+    },
+  );
+
+  it.each(["# \r", "#\r\r", "# \r\r"])(
+    "does not read %j as a heading, for no blank is left to be its text",
+    (line) => {
+      expect(headingsOf(line)).toEqual([]);
+    },
+  );
+
+  it("reads every one-line text the way the regular expression it replaced read it", () => {
+    const old = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
+    const piece = fc.constantFrom("#", " ", "\t", "\r", " ", " ", "a", "b c", " ");
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 12 }), (pieces) => {
+        const line = pieces.join("");
+        const match = old.exec(line);
+        const found = headingsOf(line);
+        // `.` does not match a line terminator, so the old expression also refused such a text.
+        if (match === null) {
+          expect(found).toEqual([]);
+        } else {
+          expect(found.map((h) => [h.level, h.text])).toEqual([[match[1]?.length, match[2]]]);
+        }
+      }),
+      { numRuns: 5000 },
+    );
+  });
+
   it.each(["####### seven", "#nospace", "plain text", "", "#", "# "])(
     "does not read %j as a heading",
     (line) => {

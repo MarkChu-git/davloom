@@ -1,0 +1,350 @@
+/* oxlint-disable unicorn/consistent-function-scoping -- the helpers of a test sit beside the cases that use them */
+import * as fc from "fast-check";
+import { describe, expect, it, vi } from "vitest";
+import type { DocsSearchResult } from "../chrome/host";
+import { tinyContent, tinyNav } from "../site/fixture";
+import {
+  buildIndex,
+  createDocsFinder,
+  searchIndex,
+  sectionTexts,
+  type SearchEntry,
+} from "./search";
+
+const index = buildIndex(tinyNav, tinyContent.allSources(), "en");
+const portuguese = buildIndex(tinyNav, tinyContent.allSources("pt-BR"), "pt-BR");
+const byLabel = (entries: readonly SearchEntry[]) => entries.map((entry) => entry.label);
+
+describe("the search index of the tiny site", () => {
+  it("holds every page once, in the order of the sidebar, and each heading below a title", () => {
+    expect(index.filter((entry) => entry.kind === "page").map((entry) => entry.id)).toEqual(
+      tinyNav.pages.map((page) => tinyNav.docPath(page)),
+    );
+    expect(index.filter((entry) => entry.kind === "heading").map((entry) => entry.id)).toEqual([
+      "/docs#what-it-is",
+      "/docs/install#requirements",
+      "/docs/install#steps",
+      "/docs/guide/usage#commands",
+      "/docs/guide/usage#options",
+      "/docs/guide/config#options",
+      "/docs/faq#is-it-free",
+      "/docs/faq#is-it-big",
+    ]);
+  });
+
+  it("gives each entry its group and its page's words, in the language", () => {
+    const first = portuguese.find((entry) => entry.id === "/pt/docs");
+    const heading = portuguese.find((entry) => entry.id === "/pt/docs/install#requisitos");
+    expect(first).toMatchObject({
+      id: "/pt/docs",
+      label: "Início",
+      detail: "O que é Tinydocs.",
+      group: "Começar",
+      kind: "page",
+    });
+    expect(heading).toMatchObject({
+      id: "/pt/docs/install#requisitos",
+      label: "Requisitos",
+      detail: "Instalar",
+      group: "Começar",
+      kind: "heading",
+    });
+    expect(index.find((entry) => entry.label === "Usage")?.group).toBe("Guide");
+  });
+
+  it("keeps a page's own text apart from the text under its headings", () => {
+    const page = index.find((entry) => entry.id === "/docs/install");
+    expect(page?.text?.trim()).toBe("");
+    const home = index.find((entry) => entry.id === "/docs");
+    expect(home?.text?.trim()).toBe("A tiny site. See Install and Usage.");
+    const steps = index.find((entry) => entry.id === "/docs/install#steps");
+    expect(steps?.text).toContain("bun add tiny");
+    expect(steps?.text).toContain("Then read Configuration or the source.");
+  });
+
+  it("falls back to the first group's title for a page that no group lists", () => {
+    const stray = { slug: "stray", file: "docs/stray.md", label: "Stray", description: "Lost." };
+    const entries = buildIndex(tinyNav, [[stray, "# Stray\n\n## Part\n"]], "en");
+    expect(entries.map((entry) => entry.group)).toEqual(["Start", "Start"]);
+  });
+});
+
+describe("searchIndex", () => {
+  it("lists the pages for an empty query", () => {
+    expect(searchIndex(index, "")).toEqual(index.filter((entry) => entry.kind === "page"));
+    expect(searchIndex(index, "   ")).toEqual(searchIndex(index, ""));
+  });
+
+  it.each([
+    ["install", "Install"],
+    ["INSTALL", "Install"],
+    ["conf", "Configuration"],
+    ["free", "Is it free?"],
+    ["bun add", "Steps"],
+    ["tiny serve", "Commands"],
+  ])("finds %j, with %j among the results", (query, label) => {
+    expect(byLabel(searchIndex(index, query))).toContain(label);
+  });
+
+  it("puts a page before a heading, and a label that starts with the query first", () => {
+    const results = searchIndex(index, "options");
+    expect(results.map((entry) => entry.label)).toEqual(["Options", "Options"]);
+    const install = searchIndex(index, "install");
+    expect(install[0]).toMatchObject({ kind: "page", label: "Install" });
+  });
+
+  it("ranks an entry the host adds after a page and before a heading", () => {
+    const extra: SearchEntry = {
+      id: "/changelog",
+      label: "Options changelog",
+      detail: "What changed.",
+      group: "Changes",
+      kind: "extra",
+    };
+    const labels = byLabel(searchIndex([...index, extra], "options"));
+    expect(labels).toEqual(["Options changelog", "Options", "Options"]);
+    expect(searchIndex([...index, extra], "").every((entry) => entry.kind === "page")).toBe(true);
+  });
+
+  it("finds a page by what its description says, and a section by the words under it", () => {
+    expect(byLabel(searchIndex(index, "configure"))).toContain("Configuration");
+    const hit = searchIndex(index, "bun add")[0];
+    expect(hit?.detail).toBe("Install: bun add tiny Then read Configuration or the sour…");
+    expect(searchIndex(index, "requirements bun")[0]?.detail).toBe("Install: Bun.");
+  });
+
+  it("returns nothing for a query that matches nothing, never more than 30 results, and needs every word", () => {
+    expect(searchIndex(index, "zzzzqqqq")).toEqual([]);
+    expect(searchIndex(index, "install zzzzqqqq")).toEqual([]);
+    const many: SearchEntry[] = Array.from({ length: 80 }, (_, number) => ({
+      id: `/p${number}`,
+      label: `Page ${number}`,
+      detail: "d",
+      group: "g",
+      kind: "page",
+    }));
+    expect(searchIndex(many, "page")).toHaveLength(30);
+  });
+
+  it("puts the words around the match in place of the detail of a page", () => {
+    const entries: SearchEntry[] = [
+      {
+        id: "/p",
+        label: "Alpha",
+        detail: "A page",
+        group: "g",
+        kind: "page",
+        text: "the quick brown fox jumps over the lazy dog while a very long fence line of text goes on and on and on and on and on and on and on",
+      },
+    ];
+    const [hit] = searchIndex(entries, "fence");
+    expect(hit?.detail.startsWith("…")).toBe(true);
+    expect(hit?.detail.endsWith("…")).toBe(true);
+    expect(hit?.detail).toContain("fence");
+    expect(searchIndex(entries, "quick")[0]?.detail.startsWith("the quick")).toBe(true);
+  });
+
+  it("is stable: the same query gives the same results, and equal scores keep the index's order", () => {
+    fc.assert(
+      fc.property(fc.constantFrom("o", "t", "in", "a b", "bun", "it", "s", "e e"), (query) => {
+        const first = searchIndex(index, query);
+        expect(searchIndex(index, query)).toEqual(first);
+        // Equal scores keep the order of the index: look at the order the entries have in it.
+        const positions = first.map((entry) =>
+          index.findIndex((candidate) => candidate.id === entry.id),
+        );
+        const scored = first.map((entry) => entry.kind);
+        for (let at = 1; at < first.length; at++) {
+          if (scored[at] === scored[at - 1] && first[at]?.label === first[at - 1]?.label) {
+            expect(positions[at]).toBeGreaterThan(positions[at - 1] ?? -1);
+          }
+        }
+      }),
+    );
+  });
+
+  it("does not reorder what it finds when entries that do not match are added or removed", () => {
+    const noise: SearchEntry[] = Array.from({ length: 20 }, (_, number) => ({
+      id: `/noise${number}`,
+      label: `Zzz ${number}`,
+      detail: "qqq",
+      group: "g",
+      kind: number % 2 === 0 ? "page" : "extra",
+    }));
+    fc.assert(
+      fc.property(
+        fc.constantFrom("install", "options", "bun", "free", "tiny"),
+        fc.integer({ min: 0, max: 20 }),
+        (query, at) => {
+          const mixed = [...noise.slice(0, at), ...index, ...noise.slice(at)];
+          expect(searchIndex(mixed, query).map((entry) => entry.id)).toEqual(
+            searchIndex(index, query).map((entry) => entry.id),
+          );
+        },
+      ),
+    );
+  });
+});
+
+describe("sectionTexts", () => {
+  it("splits at the headings and writes each section as plain words", () => {
+    const sections = sectionTexts(
+      "Lead [link](x) text.\n\n# Title\n\nIntro **bold** and `code`.\n\n## One\n\n- item a\n- item b\n\n```bash\nrun --fast\n## not a heading\n```\n\n### Two\n\n> [!NOTE]\n> :::x\n:::note{title=a}\n| a | b |\n",
+    );
+    expect(sections.map((section) => section.level)).toEqual([0, 1, 2, 3]);
+    expect(sections[0]?.text).toBe("Lead link text.");
+    expect(sections[1]?.text).toBe("Intro bold and code .");
+    expect(sections[2]?.text).toBe("item a item b run --fast ## not a heading");
+    expect(sections[3]?.text).toBe("a b");
+  });
+
+  it.each([
+    ["see ![alt text](a.png) now", "see alt text now"],
+    ["[a](b) [c](d)", "a c"],
+    ["[a] (b) and [c]", "[a] (b) and [c]"],
+    ["[open and (never closed", "[open and (never closed"],
+    ["[a [b](c)", "a [b"],
+    ["!![i](j)", "!i"],
+    ["1. first", "first"],
+    ["   ### Not a heading in a list?", "Not a heading in a list?"],
+    ["> quoted", "quoted"],
+  ])("reads the line %j as %j", (line, expected) => {
+    expect(sectionTexts(line)[0]?.text).toBe(expected);
+  });
+
+  it("is what the regular expressions it replaces made of a page, on pages made of their own pieces", () => {
+    const old = (markdown: string) => {
+      const plain = (line: string): string =>
+        line
+          .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+\.\s+)/, "")
+          .replace(/^:{3,}.*$/, "")
+          .replace(/^\[!\w+\]\s*/, "")
+          .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+          .replace(/[`*_|~]/g, " ");
+      const sections: { level: number; lines: string[] }[] = [{ level: 0, lines: [] }];
+      let fence: string | undefined;
+      for (const line of markdown.split("\n")) {
+        const opening = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+        if (opening !== undefined) {
+          if (fence === undefined) fence = opening;
+          else if (opening.startsWith(fence)) fence = undefined;
+          continue;
+        }
+        const heading = fence === undefined ? /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line) : null;
+        if (heading !== null) sections.push({ level: heading[1]?.length ?? 1, lines: [] });
+        else sections.at(-1)?.lines.push(fence === undefined ? plain(line) : line);
+      }
+      return sections.map(({ level, lines }) => ({
+        level,
+        text: lines.join(" ").replace(/\s+/g, " ").trim(),
+      }));
+    };
+    const piece = fc.constantFrom(
+      "#",
+      "## ",
+      " ",
+      "  ",
+      "\t",
+      "```",
+      "~~~",
+      ":::",
+      ":::note{title=a}",
+      "[",
+      "]",
+      "(",
+      ")",
+      "!",
+      "-",
+      "*",
+      ">",
+      "1. ",
+      "|",
+      "`",
+      "_",
+      "~",
+      "a",
+      "b c",
+      "\r",
+      "\n",
+      "\n",
+      "[!NOTE]",
+      "[x](y)",
+      "![i](j)",
+      "9",
+    );
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 22 }), (parts) => {
+        const markdown = parts.join("");
+        expect(sectionTexts(markdown)).toEqual(old(markdown));
+      }),
+      { numRuns: 5000 },
+    );
+  });
+
+  it("reads long lines of marks, brackets and colons in a single pass", () => {
+    const started = performance.now();
+    for (const line of [
+      "[".repeat(100_000),
+      "![".repeat(50_000),
+      "[a]".repeat(50_000),
+      "[a](".repeat(50_000),
+      "[a](b".repeat(40_000),
+      `[${"]".repeat(100_000)}`,
+      `:::${":".repeat(100_000)}\r`,
+      `${":".repeat(100_000)}x`,
+      `#${" ".repeat(100_000)}x${" ".repeat(100_000)}`,
+      `1.${" ".repeat(100_000)}`,
+      `[!${"a".repeat(100_000)}`,
+    ]) {
+      sectionTexts(line);
+    }
+    expect(performance.now() - started).toBeLessThan(3000);
+  });
+});
+
+/** The results of a finder that answers at once, as the engine's does. */
+const now = (
+  answer: Promise<readonly DocsSearchResult[]> | readonly DocsSearchResult[],
+): readonly DocsSearchResult[] => {
+  if (answer instanceof Promise) throw new TypeError("the finder answered in a promise");
+  return answer;
+};
+
+describe("createDocsFinder", () => {
+  it("answers in the language asked, with results the palette shows, and in the default one for a language it lacks", () => {
+    const entries = vi.fn((locale: "en" | "pt-BR") => (locale === "en" ? index : portuguese));
+    const ask = createDocsFinder(tinyNav, entries);
+    const find = (query: string, locale: string) => now(ask(query, locale));
+    expect(find("install", "en")).toEqual([
+      expect.objectContaining({ href: "/docs/install", label: "Install", group: "Start" }),
+      expect.objectContaining({ href: "/docs", label: "Home" }),
+    ]);
+    expect(find("instalar", "pt-BR")[0]).toMatchObject({
+      href: "/pt/docs/install",
+      label: "Instalar",
+      group: "Começar",
+    });
+    expect(find("install", "fr")).toEqual(find("install", "en"));
+    expect(find("constructor", "constructor")).toEqual([]);
+    expect(Object.keys(find("", "en")[0] ?? {}).toSorted()).toEqual([
+      "detail",
+      "group",
+      "href",
+      "label",
+    ]);
+  });
+
+  it("builds the entries of a language once, when it is first asked", () => {
+    const entries = vi.fn((locale: "en" | "pt-BR") => (locale === "en" ? index : portuguese));
+    const ask = createDocsFinder(tinyNav, entries);
+    const find = (query: string, locale: string) => now(ask(query, locale));
+    expect(entries).not.toHaveBeenCalled();
+    find("a", "en");
+    find("b", "en");
+    find("c", "fr");
+    expect(entries).toHaveBeenCalledTimes(1);
+    find("a", "pt-BR");
+    find("b", "pt-BR");
+    expect(entries).toHaveBeenCalledTimes(2);
+  });
+});
