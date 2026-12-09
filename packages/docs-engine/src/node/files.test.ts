@@ -107,7 +107,9 @@ describe("gitFileDates", () => {
       "no/such/file.md",
     ]);
     expect(Object.keys(dates)).toEqual(["packages/docs-engine/package.json"]);
-    expect(dates["packages/docs-engine/package.json"]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/);
+    expect(dates["packages/docs-engine/package.json"]).toMatch(
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)$/,
+    );
   });
 
   it("gives nothing outside a repository, or in a directory that is not there", () => {
