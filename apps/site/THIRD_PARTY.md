@@ -2,6 +2,14 @@
 
 `apps/site` is under the AGPL-3.0-only license of the repository, except for the files below.
 
+## Fumadocs: the page actions
+
+The page actions in `@davloom/docs-engine` (`PageActions.tsx`) follow the "Open" popover of
+[Fumadocs](https://github.com/fuma-nama/fumadocs) (`page-actions.tsx` in its base UI layouts): a
+popover of plain links that each open in a tab of their own, and the sentence that asks an assistant
+to read the page's Markdown file, with the address ChatGPT takes it in (`prompt`). The code is
+written with Astryx and StyleX. Fumadocs is MIT-licensed, Copyright (c) 2023 Fuma.
+
 ## React Bits: LightRays and BranchedMenu
 
 `src/effects/LightRays.tsx` is the `LightRays` background of

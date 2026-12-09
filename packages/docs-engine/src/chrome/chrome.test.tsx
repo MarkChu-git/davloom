@@ -237,7 +237,7 @@ describe("the link of the page", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it("leaves another site, a protocol-relative address and a link with a target to the browser", () => {
+  it("leaves another site, a protocol-relative address, a file and a link with a target to the browser", () => {
     const { host, navigate } = makeHost();
     render(
       inHost(
@@ -247,13 +247,15 @@ describe("the link of the page", () => {
           <DocsLink href="/x" target="_blank">
             blank
           </DocsLink>
+          <DocsLink href="/guide/start.md">file</DocsLink>
+          <DocsLink href="/llms.txt#top">text</DocsLink>
           <DocsLink href="#top">fragment</DocsLink>
           <DocsLink>nowhere</DocsLink>
         </>,
         host,
       ),
     );
-    for (const name of ["elsewhere", "relative", "blank", "fragment"]) {
+    for (const name of ["elsewhere", "relative", "blank", "fragment", "file", "text"]) {
       const link = screen.getByText(name);
       // happy-dom would try to load the page; the click is the browser's, which the test only watches.
       link.addEventListener("click", (event) => event.preventDefault());

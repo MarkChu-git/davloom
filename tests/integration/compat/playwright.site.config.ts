@@ -17,6 +17,12 @@ const EVERYWHERE = [
   "docs.spec.ts",
   "reference.spec.ts",
   "menu.spec.ts",
+  "page-actions.spec.ts",
+  "blocks.spec.ts",
+  "code-blocks.spec.ts",
+  "diagrams-math.spec.ts",
+  "page-chrome.spec.ts",
+  "resilience.spec.ts",
   "landing.spec.ts",
   "a11y.spec.ts",
 ];

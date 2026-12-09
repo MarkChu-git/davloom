@@ -312,7 +312,11 @@ export const feedbackUrl = (
   return `${REPOSITORY_URL}/issues/new?${query}`;
 };
 
-/** Where a reader asks an assistant about a page: it opens with a prompt that names the page. */
+/**
+ * Where a reader asks an assistant about a page: it opens with a prompt that names the page.
+ * ChatGPT takes the prompt in `prompt`; it redirects the older `q` to it, and that redirect can
+ * lose the text (Fumadocs moved its link to `prompt` for this reason).
+ */
 export const assistantUrl = (
   assistant: "claude" | "chatgpt",
   page: DocPage,
@@ -321,5 +325,5 @@ export const assistantUrl = (
   const prompt = `Read ${SITE_URL}${markdownPath(page, locale)} so I can ask questions about it.`;
   return assistant === "claude"
     ? `https://claude.ai/new?${new URLSearchParams({ q: prompt })}`
-    : `https://chatgpt.com/?${new URLSearchParams({ hints: "search", q: prompt })}`;
+    : `https://chatgpt.com/?${new URLSearchParams({ prompt, hints: "search" })}`;
 };
