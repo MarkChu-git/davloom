@@ -8,7 +8,7 @@
   ],
   "exports": {
     ".": "./src/index.ts",
-    "./build": "./src/build/index.ts",
+    "./build": "./src/node/index.ts",
     "./chrome": "./src/chrome/index.ts",
     "./code": "./src/code/index.ts",
     "./content": "./src/content/index.ts",

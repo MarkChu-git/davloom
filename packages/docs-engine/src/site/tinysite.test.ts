@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { siteFiles } from "../build/files";
+import { siteFiles } from "../node/files";
 import { buildIndex, createDocsFinder } from "../search/search";
 import {
   TINY_SOURCES,
@@ -74,7 +74,7 @@ describe("a site built from a description and Markdown alone", () => {
       "../content/content.ts",
       "../search/search.ts",
       "../seo/seo.ts",
-      "../build/files.ts",
+      "../node/files.ts",
     ]) {
       const text = readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8");
       expect(text, file).not.toMatch(NAMES_DAVLOOM);
