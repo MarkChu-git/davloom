@@ -71,7 +71,7 @@ describe("the language of an address", () => {
     ["/zh///evil.example", "/evil.example"],
     ["/zh/\\evil.example", "/evil.example"],
   ])("takes the language out of %s: %s", (path, expected) => {
-    expect(withoutLocale(path)).toBe(expected.replace(/^\/$/, "/"));
+    expect(withoutLocale(path)).toBe(expected);
   });
 
   it("goes there and back for every language and path", () => {
