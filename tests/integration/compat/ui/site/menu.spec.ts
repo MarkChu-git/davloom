@@ -128,7 +128,11 @@ test.describe("on a phone", () => {
     await page.keyboard.press("Escape");
     await bar(page, "en").search.tap();
     await expect(page.getByRole("dialog")).toBeVisible();
+    // Escape counts once the dialog has the focus (see search.spec.ts); before that the page behind
+    // it gets the key and the open dialog covers the buttons below.
+    await expect(page.getByRole("combobox")).toBeFocused();
     await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
     await bar(page, "en").theme.tap();
     await bar(page, "en").language.tap();
     await expect(page.getByRole("menu")).toBeVisible();

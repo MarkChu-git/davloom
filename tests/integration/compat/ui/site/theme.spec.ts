@@ -272,7 +272,12 @@ test.describe("a second tab", () => {
     await expect.poll(() => isDark(other)).toBe(true);
     await other.keyboard.press("Control+k");
     await expect(other.getByRole("dialog")).toBeVisible();
+    // The dialog is on screen before it listens for Escape (Astryx registers it as a layer in an
+    // effect after showModal); the focus in its field is what says it does. An Escape sent before
+    // that goes to the page behind it, and the open dialog then covers the toggle.
+    await expect(other.getByRole("combobox")).toBeFocused();
     await other.keyboard.press("Escape");
+    await expect(other.getByRole("dialog")).toBeHidden();
     await bar(other, "en").theme.click();
     await expect.poll(() => isDark(other)).toBe(false);
   });
