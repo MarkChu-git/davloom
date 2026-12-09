@@ -65,13 +65,26 @@ test.describe("the trail above a page", () => {
   });
 });
 
+/** The page's HTML without its comments (React writes `<!-- -->` between texts), by a linear scan. */
+const withoutComments = (html: string): string => {
+  let text = "";
+  let from = 0;
+  for (;;) {
+    const open = html.indexOf("<!--", from);
+    const close = open === -1 ? -1 : html.indexOf("-->", open + 4);
+    if (close === -1) return text + html.slice(from);
+    text += html.slice(from, open);
+    from = close + 3;
+  }
+};
+
 test.describe("the date a page last changed", () => {
   test("is on every page of the documentation, in the words and the form of its language", async ({
     request,
   }) => {
     for (const entry of DOCS) {
       const html = await (await request.get(entry.path)).text();
-      const line = DAY[entry.locale].exec(html.replaceAll(/<!--.*?-->/g, ""))?.[0];
+      const line = DAY[entry.locale].exec(withoutComments(html))?.[0];
       expect(line, entry.path).toBeDefined();
       const [year] = (line ?? "").match(/\d{4}/) ?? [];
       expect(Number(year), entry.path).toBeGreaterThanOrEqual(2026);
