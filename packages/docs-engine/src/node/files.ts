@@ -33,14 +33,18 @@ export const siteFiles = async <L extends string>({
     LOCALES.flatMap((locale) =>
       nav.pages.map(
         async (page) =>
-          [nav.markdownPath(page, locale).slice(1), await read(nav.contentFile(page.file, locale))] as const,
+          [
+            nav.markdownPath(page, locale).slice(1),
+            await read(nav.contentFile(page.file, locale)),
+          ] as const,
       ),
     ),
   );
   const english = new Map<string, string>(
     await Promise.all(
       nav.pages.map(
-        async (page) => [page.file, await read(nav.contentFile(page.file, DEFAULT_LOCALE))] as const,
+        async (page) =>
+          [page.file, await read(nav.contentFile(page.file, DEFAULT_LOCALE))] as const,
       ),
     ),
   );
