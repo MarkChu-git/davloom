@@ -44,16 +44,18 @@ describe("PageActions", () => {
     );
     expect(screen.getByRole("group", { name: "页面操作" })).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "询问 AI 或查看源码" }));
-    const file = await screen.findByRole("menuitem", { name: "查看本页 Markdown 源码" });
+    const file = await screen.findByRole("link", { name: "查看本页 Markdown 源码" });
     expect(file.getAttribute("href")).toBe("/zh/hi.md");
-    const claude = screen.getByRole("menuitem", { name: "向 Claude 询问本页" });
+    const claude = screen.getByRole("link", { name: "向 Claude 询问本页" });
     expect(claude.getAttribute("href")).toBe(assistants.claude);
     expect(claude.getAttribute("target")).toBe("_blank");
     expect(claude.getAttribute("rel")).toBe("noopener noreferrer");
-    expect(screen.getByRole("menuitem", { name: "向 ChatGPT 询问本页" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "向 ChatGPT 询问本页" }).getAttribute("href")).toBe(
       assistants.chatgpt,
     );
-    expect(file.hasAttribute("target")).toBe(false);
+    // Every item opens in a tab of its own, so the page stays and no router answers for a file.
+    expect(file.getAttribute("target")).toBe("_blank");
+    expect(file.getAttribute("rel")).toBe("noopener noreferrer");
   });
 });
 

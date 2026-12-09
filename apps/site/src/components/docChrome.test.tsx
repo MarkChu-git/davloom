@@ -68,26 +68,26 @@ describe("the frame of a page of the documentation", () => {
   it("offers the page as a Markdown file and to two assistants", async () => {
     await openSite("/zh/docs/quickstart");
     fireEvent.click(screen.getByRole("button", { name: "询问 AI 或查看源码" }));
-    const file = await screen.findByRole("menuitem", { name: "查看本页 Markdown 源码" });
+    const file = await screen.findByRole("link", { name: "查看本页 Markdown 源码" });
     expect(file.getAttribute("href")).toBe("/zh/docs/quickstart.md");
-    const claude = screen.getByRole("menuitem", { name: "向 Claude 询问本页" });
+    const claude = screen.getByRole("link", { name: "向 Claude 询问本页" });
     expect(claude.getAttribute("href")).toMatch(
       /^https:\/\/claude\.ai\/new\?q=Read\+https%3A%2F%2Fdavloom\.hanyang\.app%2Fzh%2Fdocs%2Fquickstart\.md/,
     );
-    expect(
-      screen.getByRole("menuitem", { name: "向 ChatGPT 询问本页" }).getAttribute("href"),
-    ).toMatch(/^https:\/\/chatgpt\.com\/\?hints=search&q=Read/);
+    expect(screen.getByRole("link", { name: "向 ChatGPT 询问本页" }).getAttribute("href")).toMatch(
+      /^https:\/\/chatgpt\.com\/\?prompt=Read\+https%3A%2F%2Fdavloom\.hanyang\.app%2Fzh%2Fdocs%2Fquickstart\.md\+so\+I\+can\+ask\+questions\+about\+it\.&hints=search$/,
+    );
   });
 
   it("puts a logo before each item of the menu, hidden from assistive technology", async () => {
     await openSite("/docs/quickstart");
     fireEvent.click(screen.getByRole("button", { name: "Ask AI or view source" }));
-    await screen.findByRole("menuitem", { name: "View page as Markdown" });
+    await screen.findByRole("link", { name: "View page as Markdown" });
     const items = [
       "View page as Markdown",
       "Ask Claude about this page",
       "Ask ChatGPT about this page",
-    ].map((name) => screen.getByRole("menuitem", { name }));
+    ].map((name) => screen.getByRole("link", { name }));
     expect(items.map((item) => item.textContent)).toEqual([
       "View page as Markdown",
       "Ask Claude about this page",
