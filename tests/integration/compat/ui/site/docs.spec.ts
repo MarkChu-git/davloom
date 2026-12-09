@@ -241,6 +241,10 @@ test.describe("links", () => {
   }
 
   test("between pages keep the language of the page", async ({ page }) => {
+    // One page load for every page of the documentation in both languages: about 10 s in Chromium
+    // and 20 s in WebKit on an idle machine, against the 30 s of one test. The work is the loop
+    // itself, not a hang, so the test gets the longer budget of `test.slow()`.
+    test.slow();
     let seen = 0;
     for (const locale of LOCALES) {
       for (const href of await order(page, locale)) {
@@ -302,6 +306,8 @@ test.describe("the page itself", () => {
   });
 
   test("gives every table a header", async ({ page }) => {
+    // One page load for each of the documentation's pages (see "between pages keep the language").
+    test.slow();
     for (const doc of DOCS) {
       await page.goto(doc.path);
       const headless = await page
