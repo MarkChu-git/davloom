@@ -8,13 +8,18 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./build": "./src/build/index.ts",
     "./chrome": "./src/chrome/index.ts",
     "./code": "./src/code/index.ts",
+    "./content": "./src/content/index.ts",
     "./headings": "./src/markdown/headings.ts",
     "./i18n": "./src/i18n/index.ts",
     "./math": "./src/math.ts",
     "./messages": "./src/i18n/messages.ts",
     "./page": "./src/page/index.ts",
+    "./search": "./src/search/index.ts",
+    "./seo": "./src/seo/index.ts",
+    "./site": "./src/site/index.ts",
     "./heading-anchor.css": "./src/styles/heading-anchor.css"
   },
   "scripts": {

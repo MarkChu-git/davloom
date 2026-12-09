@@ -8,14 +8,15 @@ import {
   editUrl,
   feedbackUrl,
   groupOf,
+  groupTitle,
   markdownPath,
   neighbours,
+  pageText,
   rewriteLinks,
   type DocPage,
 } from "../content/nav";
 import { useT } from "../i18n/context";
 import { withLocale } from "../i18n/locale";
-import { groupTitle, pageText } from "../i18n/messages/content";
 import { GithubMark } from "./GithubMark";
 import { docsNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";

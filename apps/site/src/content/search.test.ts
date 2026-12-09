@@ -75,7 +75,7 @@ describe("operationEntries", () => {
     expect(entries.map((entry) => entry.id)).toEqual(
       OPERATIONS.map((operation) => referencePath(operation)),
     );
-    expect(entries.every((entry) => entry.kind === "operation")).toBe(true);
+    expect(entries.every((entry) => entry.kind === "extra")).toBe(true);
   });
 
   it.each([

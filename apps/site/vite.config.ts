@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
+import { gitFileDates } from "@davloom/docs-engine/build";
 import stylex from "@stylexjs/unplugin/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
@@ -12,20 +12,9 @@ const root = resolve(import.meta.dirname, "../..");
 
 // The date of the last commit of each documentation file, for "Last updated". A file git does not
 // know, or a checkout with no history, has none, and its page shows none.
-const docDates = Object.fromEntries(
-  LOCALES.flatMap((locale) => DOC_PAGES.map((page) => contentFile(page.file, locale))).flatMap(
-    (file) => {
-      try {
-        const date = execFileSync("git", ["log", "-1", "--format=%cI", "--", file], {
-          cwd: root,
-          encoding: "utf8",
-        }).trim();
-        return date === "" ? [] : [[file, date]];
-      } catch {
-        return [];
-      }
-    },
-  ),
+const docDates = gitFileDates(
+  root,
+  LOCALES.flatMap((locale) => DOC_PAGES.map((page) => contentFile(page.file, locale))),
 );
 
 export default defineConfig({

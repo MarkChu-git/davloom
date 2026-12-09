@@ -1,10 +1,10 @@
 import type { DocsNavigation } from "@davloom/docs-engine/chrome";
 import { OPERATION_GROUPS, referencePath, type Operation } from "../api/spec";
-import { DOC_GROUPS, docPath, type DocPage } from "../content/nav";
+import { DOC_GROUPS, docPath, groupTitle, pageText, type DocPage } from "../content/nav";
 import { translator } from "../i18n/translate";
 import type { Locale } from "../i18n/locale";
 import { withLocale } from "../i18n/locale";
-import { groupTitle, operationGroupTitle, operationText, pageText } from "../i18n/messages/content";
+import { operationGroupTitle, operationText } from "../i18n/messages/content";
 import { MethodToken } from "./MethodToken";
 
 /** The sidebar of the documentation: every page, in groups, the current one selected. */

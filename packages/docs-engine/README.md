@@ -1,11 +1,18 @@
 # @davloom/docs-engine
 
-The part of the Davloom website that turns a page of Markdown into a documentation page: the
-Markdown renderer with its extra blocks, the code blocks and the diagrams, and the page around
-it: the top bar, the sidebar, the search, the language and color mode controls and the page
-layout. It was moved out of
-`apps/site` without a change to what a reader sees, and is meant to become a package of its own.
-It is private to this repository until then.
+A static documentation site engine: it turns a description of a site and a set of Markdown files
+into the pages, the navigation, the search, the sitemap and the files a model reads. It has the
+Markdown renderer with its extra blocks, the code blocks and the diagrams, the page around them
+(the top bar, the sidebar, the search, the language and color mode controls and the page layout),
+and, beside them, everything that is computed from the site's pages: the languages and their
+addresses, the navigation, the search index, the tags of a page's head, `sitemap.xml`, `robots.txt`,
+`llms.txt`, `llms-full.txt` and the Markdown of each page. It was moved out of `apps/site` without a
+change to what a reader sees, and is meant to become a package of its own. It is private to this
+repository until then.
+
+The engine names no site, address or copy. A host (today `apps/site`) gives it a description,
+`defineDocsSite`, and the text of its Markdown files, and keeps its own content, its theme, its
+landing page and the wiring of its router.
 
 ## What it renders
 
@@ -25,8 +32,100 @@ The package entry (`@davloom/docs-engine`) has all of the above. A host's module
 the first page of documentation do should import the parts that leave the renderer out, so a
 visitor of the landing page does not download it: `./chrome` (the shell, the host, `DocsLink` and
 `lazyOptional`), `./page` (the parts of a page that have no Markdown), `./i18n` (the provider and the messages),
-`./messages` (the messages alone, with no React), `./headings`, `./code` (`shell`, `useCopied`) and
-`./math` (`loadMathFor`, `mathLinks`).
+`./messages` (the messages alone, with no React), `./headings`, `./code` (`shell`, `useCopied`),
+`./math` (`loadMathFor`, `mathLinks`) and the entries of the next section: `./site`, `./content`,
+`./search`, `./seo` and `./build`.
+
+## Describing a site
+
+A site is a description and Markdown. `defineDocsSite` checks the description (it throws for two
+pages with one slug or file, or an address that is not one) and fills in the defaults; every other
+piece is made from it by a function that takes the one before.
+
+| Entry       | Function                                                         | What it makes                                                                                                                                                                                                                   |
+| ----------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `./site`    | `defineDocsSite(config)`                                         | The checked description, `DocsSite`.                                                                                                                                                                                            |
+| `./site`    | `createLocales(site.languages)`                                  | The languages and their addresses: `LOCALES`, `withLocale`, `localeOfPath`, `withoutLocale`, `localeOfSegment`, `rememberLanguage` and `LANGUAGE_SCRIPT`, the inline script that takes a reader to the language they chose.     |
+| `./site`    | `createSiteNav(site)`                                            | The navigation: `pages`, `groups`, `docPath`, `markdownPath`, `neighbours`, `pageBySlug`, `pageByPath`, `prerenderedPaths`, `pageText` and `groupTitle` in a language, `resolveLink`, `editUrl`, `feedbackUrl`, `assistantUrl`. |
+| `./site`    | `createHead(site)`                                               | The tags of a page's head: `languageLinks` (canonical and one alternate per language, plus the default) and `pageMeta` (title, description, Open Graph and Twitter).                                                            |
+| `./content` | `createDocsContent(nav, { sources, updated? })`                  | `sourceOf` and `titleOf` a page in a language, `allSources`, `anchorAcross` and `settledFragment` (a reader's heading anchor carried to another language), `languageChoices`, `lastUpdated`.                                    |
+| `./search`  | `buildIndex(nav, content.allSources(locale), locale)`            | The entries of a language's index; `searchIndex(entries, query)` ranks them.                                                                                                                                                    |
+| `./search`  | `createDocsFinder(nav, entries)`                                 | The `find(query, locale)` the chrome's palette calls; it builds each language's index once, on first use.                                                                                                                       |
+| `./seo`     | `createSeo(nav, { summary, full, extraPages?, extraSections? })` | `sitemapXml()`, `robotsTxt()`, `llmsTxt()` and `llmsFullTxt(sourceOf)`.                                                                                                                                                         |
+| `./build`   | `siteFiles`, `writeSiteFiles({ nav, seo, root, outDir })`        | The files written beside the prerendered pages: each page's Markdown in each language at its address plus `.md`, and the four above. Node and Bun only.                                                                         |
+| `./build`   | `gitFileDates(root, files)`                                      | The date of each file's last commit, for "last updated".                                                                                                                                                                        |
+
+`./site` loads no Markdown and no search index, so a root route and a landing page can import it
+without pulling the renderer or the text of every page into their first script. `./content` holds the
+text of every page and `./search` builds an index of it: import `./search` with a dynamic `import()`
+when a reader first reaches for the search (the host's `search.load`).
+
+### What a host provides
+
+- **The description** (`DocsSiteConfig`): `name` and `origin` (no path or trailing slash);
+  `languages` (`default`, a `list` of `{ tag, segment, name, ogLocale }` where the default language
+  has the empty segment, and a `storageKey`); `groups` of pages, each `{ slug, file, label,
+  description }`, in the order of the sidebar; `translationsRoot` (the other languages' files:
+  `content/de/` below it, with the page's own path) and `translations` (a group's title and a page's
+  label and description in a language); `repository` (`url`, and optionally `branch`,
+  `feedbackLabel`, `feedbackTitle`, `feedbackBody`); `docsBase` (default `/docs`);
+  `assistantPrompt`; and `shareImage` (`{ path, width, height }`: without one a page's head has no
+  image tags).
+- **The Markdown**, as an object from file to text. The engine reads no file and uses no bundler
+  feature, so the host passes what its bundler read (`import.meta.glob(..., { query: "?raw",
+  eager: true })` in a Vite host). A page's text must be in it for each language, at the file
+  `nav.contentFile(page.file, locale)` names. There is no front matter: a page's title is its
+  first heading and its description is in the configuration.
+- **Dates**, optionally: `updated(file)` of `createDocsContent`; `gitFileDates` finds them at build
+  time.
+- **The routes.** The host maps its router's paths to `nav.pageByPath` and `nav.prerenderedPaths`
+  and renders a page with `DocPage` and `DocMarkdown`. Its search, theme and landing page are its own.
+
+### A minimal site
+
+```ts
+import { createDocsContent } from "@davloom/docs-engine/content";
+import { createSeo } from "@davloom/docs-engine/seo";
+import { createHead, createSiteNav, defineDocsSite } from "@davloom/docs-engine/site";
+
+const site = defineDocsSite<"en" | "pt-BR">({
+  name: "Tinydocs",
+  origin: "https://tiny.example",
+  languages: {
+    default: "en",
+    list: [
+      { tag: "en", segment: "", name: "English", ogLocale: "en_US" },
+      { tag: "pt-BR", segment: "pt", name: "Português", ogLocale: "pt_BR" },
+    ],
+    storageKey: "tiny-language",
+  },
+  translationsRoot: "content",
+  translations: {
+    "pt-BR": { pages: { "content/index.md": { label: "Início", description: "O que é." } } },
+  },
+  repository: { url: "https://git.example/tiny/docs" },
+  groups: [
+    {
+      title: "Start",
+      pages: [{ slug: "", file: "content/index.md", label: "Home", description: "What it is." }],
+    },
+  ],
+});
+
+const nav = createSiteNav(site); //   nav.docPath(page, "pt-BR") is "/pt/docs"
+const head = createHead(site);
+const content = createDocsContent(nav, {
+  sources: { "content/index.md": "# Tinydocs\n", "content/pt-BR/index.md": "# Tinydocs\n" },
+});
+const seo = createSeo(nav, {
+  summary: "Tinydocs is a tiny documentation site.",
+  full: { title: "Everything in one text", note: "all the pages in full." },
+});
+```
+
+`seo.sitemapXml()` and the other files are written by `writeSiteFiles` from a build script, once
+the pages are prerendered. `src/site/fixture.ts` is a complete site of two languages and five pages
+that the tests of every piece above run on: it proves the engine needs nothing of any real site.
 
 ## What it draws around a page
 
@@ -47,7 +146,8 @@ visitor of the landing page does not download it: `./chrome` (the shell, the hos
   `localStorage`, with the script for `<head>` that sets it before the page paints.
 
 The engine is built on Astryx components and StyleX, as the rest of the repository is. It does not
-read files, route, build a search index or choose a theme; those stay with the host.
+read files, route or choose a theme; those stay with the host, which passes in what it read (see
+"Describing a site").
 
 ## The seam: the host of the chrome
 
@@ -116,3 +216,5 @@ and Simplified Chinese, typed as `EngineMessages`. A test keeps both languages i
 The engine imports nothing from `apps/site`. `src/independence.test.ts` fails when a file of the
 engine names `apps/site`, `@davloom/site`, a relative path outside the package, another package of
 this repository, or a package that `package.json` does not declare.
+`src/site/tinysite.test.ts` checks the other way: a site with no Davloom in its description gets no
+Davloom in anything the engine writes.

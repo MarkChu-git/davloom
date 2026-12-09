@@ -50,20 +50,21 @@ const withoutLinks = (text: string): string => {
  * The level and text of an ATX heading line (`## Title ##`), or undefined for any other line.
  * Done by hand, not with one regular expression, so a long line of `#` or spaces costs a single pass.
  */
-const atxHeading = (line: string): { level: number; text: string } | undefined => {
+export const atxHeading = (line: string): { level: number; text: string } | undefined => {
   let level = 0;
   while (level < line.length && line[level] === "#") level++;
   if (level < 1 || level > 6 || !/\s/.test(line[level] ?? "")) return undefined;
   const rest = line.slice(level);
   const body = rest.trimStart();
-  const spaces = rest.length - body.length;
   let end = body.trimEnd().length;
   while (end > 0 && body[end - 1] === "#") end--;
   const closed = body.slice(0, end).trimEnd();
   // A line holding nothing but `#` or spaces still counts, as the regular expression it replaces
-  // counted it: the text is its first `#`, or its last space when two or more follow the `#`s.
-  const text =
-    closed || (body === "" ? (spaces > 1 ? rest.slice(spaces - 1, spaces) : "") : body.slice(0, 1));
+  // counted it: the text is its first `#`, or, when only blanks follow the `#`s, the last one of
+  // them that is no line break and is not the first (the first is the space the heading needs).
+  let blank = rest.length - 1;
+  while (blank > 0 && /[\n\r\u2028\u2029]/.test(rest[blank] ?? "")) blank--;
+  const text = closed || (body === "" ? (blank > 0 ? (rest[blank] ?? "") : "") : body.slice(0, 1));
   return text === "" || /[\r\u2028\u2029]/.test(text) ? undefined : { level, text };
 };
 
