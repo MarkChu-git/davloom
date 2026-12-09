@@ -1,16 +1,17 @@
 import { LinkProvider } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
+import { DocsLink, DocsNavigationProvider } from "@davloom/docs-engine/chrome";
 import {
   createRootRoute,
   HeadContent,
   Outlet,
   Scripts,
+  useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { APPEARANCE_SCRIPT, useAppearanceMode } from "../components/appearance";
 import { NotFound } from "../components/NotFound";
-import { RouterLink } from "../components/RouterLink";
 import geistFace from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 import geistMonoFace from "@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?url";
 import globals from "../styles/globals.css?url";
@@ -43,11 +44,26 @@ const Document = ({ children }: { children: ReactNode }) => {
   );
 };
 
+/**
+ * Every Astryx link renders through the engine's `DocsLink`, which goes to a path of the site
+ * through the router instead of reloading the page. The router is all it asks of this site, so
+ * the rest of what the engine's chrome asks for (`SiteChrome`) loads with the frame, not here.
+ */
+export const RouterLinks = ({ children }: { children: ReactNode }) => {
+  const router = useRouter();
+  const navigate = useCallback((href: string) => router.navigate({ href }), [router]);
+  return (
+    <DocsNavigationProvider navigate={navigate}>
+      <LinkProvider component={DocsLink}>{children}</LinkProvider>
+    </DocsNavigationProvider>
+  );
+};
+
 const Root = () => (
   <Theme theme={davloomSiteTheme} mode={useAppearanceMode()}>
-    <LinkProvider component={RouterLink}>
+    <RouterLinks>
       <Outlet />
-    </LinkProvider>
+    </RouterLinks>
   </Theme>
 );
 

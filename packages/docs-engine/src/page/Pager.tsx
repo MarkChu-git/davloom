@@ -5,7 +5,7 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { useT } from "../i18n/context";
+import { useEngineT } from "../i18n/context";
 
 const styles = stylex.create({
   // Side by side while two cards fit a row, one above the other on a narrow phone.
@@ -25,7 +25,7 @@ const PageLink = ({
   target: PagerTarget | undefined;
   direction: "previous" | "next";
 }) => {
-  const t = useT();
+  const t = useEngineT();
   if (target === undefined) return <span />;
   const isNext = direction === "next";
   const word = t(isNext ? "pager.next" : "pager.previous");

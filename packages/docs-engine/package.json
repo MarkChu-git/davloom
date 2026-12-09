@@ -8,11 +8,13 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./chrome": "./src/chrome/index.ts",
     "./code": "./src/code/index.ts",
     "./headings": "./src/markdown/headings.ts",
     "./i18n": "./src/i18n/index.ts",
     "./math": "./src/math.ts",
     "./messages": "./src/i18n/messages.ts",
+    "./page": "./src/page/index.ts",
     "./heading-anchor.css": "./src/styles/heading-anchor.css"
   },
   "scripts": {
@@ -22,6 +24,7 @@
     "@astryxdesign/core": "0.7.16",
     "@dagrejs/dagre": "3.1.4",
     "@stylexjs/stylex": "0.19.2",
+    "@tanstack/react-store": "0.11.2",
     "katex": "0.19.1",
     "lucide-react": "1.74.0",
     "react": "19.3.1",

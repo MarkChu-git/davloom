@@ -34,7 +34,9 @@ describe("the engine's messages", () => {
 
   it.each(ENGINE_MESSAGE_KEYS)("%s is Chinese in Chinese, with full-width punctuation", (key) => {
     expect(zhCN[key]).not.toBe(en[key]);
-    expect(zhCN[key]).toMatch(/[一-鿿]/u);
+    // A message that is only its placeholders joined by a full-width colon (`pager.link`) has no
+    // Chinese character of its own; the colon is what makes it Chinese, as in the site's own check.
+    expect(zhCN[key]).toMatch(/[一-鿿：]/u);
     expect(zhCN[key]).not.toMatch(/[一-鿿][,;:?!]/u);
   });
 

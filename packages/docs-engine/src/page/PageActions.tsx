@@ -1,19 +1,30 @@
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { HStack } from "@astryxdesign/core/Layout";
-import { useCopied } from "@davloom/docs-engine/code";
 import { Check, Copy, FileText } from "lucide-react";
-import { assistantUrl, markdownPath, type DocPage } from "../content/nav";
-import { useT } from "../i18n/context";
+import { useCopied } from "../code/useCopied";
+import { useEngineT } from "../i18n/context";
 import { ClaudeMark, MarkdownMark, OpenAIMark } from "./brandMarks";
+
+/** An assistant a page can be handed to. */
+export type PageAssistant = "claude" | "chatgpt";
 
 /**
  * What a reader can do with the text of a page: copy it as Markdown, open it as a file, or hand it
- * to an assistant, as the page actions of Fumadocs. `markdown` is the text of the page as written.
+ * to an assistant, as the page actions of Fumadocs. `markdown` is the text of the page as written;
+ * `viewHref` is where the Markdown file is, and `assistants` the address that asks each assistant
+ * to read the page (the host builds them, as only it knows where the page is published).
  */
-export const PageActions = ({ page, markdown }: { page: DocPage; markdown: string }) => {
-  const t = useT();
-  const { locale } = t;
+export const PageActions = ({
+  markdown,
+  viewHref,
+  assistants,
+}: {
+  markdown: string;
+  viewHref: string;
+  assistants: Readonly<Record<PageAssistant, string>>;
+}) => {
+  const t = useEngineT();
   const [isCopied, copy] = useCopied(markdown);
   return (
     <HStack gap={2} align="center" wrap="wrap" role="group" aria-label={t("doc.actions")}>
@@ -34,18 +45,18 @@ export const PageActions = ({ page, markdown }: { page: DocPage; markdown: strin
         placement="below"
         alignment="end"
         items={[
-          { label: t("doc.viewMarkdown"), icon: MarkdownMark, href: markdownPath(page, locale) },
+          { label: t("doc.viewMarkdown"), icon: MarkdownMark, href: viewHref },
           {
             label: t("doc.openClaude"),
             icon: ClaudeMark,
-            href: assistantUrl("claude", page, locale),
+            href: assistants.claude,
             target: "_blank",
             rel: "noopener noreferrer",
           },
           {
             label: t("doc.openChatGPT"),
             icon: OpenAIMark,
-            href: assistantUrl("chatgpt", page, locale),
+            href: assistants.chatgpt,
             target: "_blank",
             rel: "noopener noreferrer",
           },

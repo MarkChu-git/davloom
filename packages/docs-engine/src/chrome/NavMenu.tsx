@@ -4,7 +4,8 @@ import { Popover } from "@astryxdesign/core/Popover";
 import { SideNavItem } from "@astryxdesign/core/SideNav";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
-import { useT } from "../i18n/context";
+import { useEngineT } from "../i18n/context";
+import type { DocsTopLink } from "./nav";
 
 const NARROW = "@media (max-width: 760px)";
 
@@ -51,12 +52,6 @@ const MenuGlyph = ({ isOpen }: { isOpen: boolean }) => (
   </svg>
 );
 
-export interface MenuLink {
-  label: string;
-  href: string;
-  isSelected: boolean;
-}
-
 /**
  * The navigation of a phone: a card that grows out of the menu button and floats over the page,
  * clear of the screen edges. It holds the links of the top bar and then the sidebar's sections.
@@ -69,10 +64,10 @@ export const NavMenu = ({
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
-  links: readonly MenuLink[];
+  links: readonly DocsTopLink[];
   children?: ReactNode;
 }) => {
-  const t = useT();
+  const t = useEngineT();
   return (
     <Popover
       label={t("nav.menu")}

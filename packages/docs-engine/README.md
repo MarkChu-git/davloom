@@ -1,7 +1,9 @@
 # @davloom/docs-engine
 
 The part of the Davloom website that turns a page of Markdown into a documentation page: the
-Markdown renderer with its extra blocks, the code blocks and the diagrams. It was moved out of
+Markdown renderer with its extra blocks, the code blocks and the diagrams, and the page around
+it: the top bar, the sidebar, the search, the language and color mode controls and the page
+layout. It was moved out of
 `apps/site` without a change to what a reader sees, and is meant to become a package of its own.
 It is private to this repository until then.
 
@@ -21,12 +23,58 @@ It is private to this repository until then.
 
 The package entry (`@davloom/docs-engine`) has all of the above. A host's modules that load before
 the first page of documentation do should import the parts that leave the renderer out, so a
-visitor of the landing page does not download it: `./i18n` (the provider and the messages),
+visitor of the landing page does not download it: `./chrome` (the shell, the host, `DocsLink` and
+`lazyOptional`), `./page` (the parts of a page that have no Markdown), `./i18n` (the provider and the messages),
 `./messages` (the messages alone, with no React), `./headings`, `./code` (`shell`, `useCopied`) and
 `./math` (`loadMathFor`, `mathLinks`).
 
+## What it draws around a page
+
+- `DocsShell` (`./chrome`): the top bar with the brand, the links, the search button, the language
+  menu, the color mode toggle and the actions the host adds; the sidebar; the phone menu; and the
+  search palette, which loads only when the reader asks for it. It takes `brand`, `links`,
+  `navigation` (the sidebar: pages and titled groups of pages) and `actions`.
+- `DocsLink`: an anchor that navigates through the host without a reload. Give it to Astryx's
+  `LinkProvider` so every Astryx link does the same.
+- `DocPage` (the package entry): the layout of a page of documentation. The breadcrumb, the
+  buttons for the text of the page, the Markdown, the links to edit and give feedback, the date of
+  the last update, the table of contents (folded on a phone, beside the page on a wide window) and
+  the cards to the page before and after.
+- `PageActions`, `Pager` and `TocRail` (`./page`): the parts of that layout alone, for a page that
+  has no Markdown, such as a page of an API reference. `TocRail` takes a `renderTree` function, so a
+  host can draw the tree of headings with its own component.
+- `createAppearance(storageKey)` (`./chrome`): the color mode a reader chose, kept in
+  `localStorage`, with the script for `<head>` that sets it before the page paints.
+
 The engine is built on Astryx components and StyleX, as the rest of the repository is. It does not
-read files, route, search or choose a theme; those stay with the host.
+read files, route, build a search index or choose a theme; those stay with the host.
+
+## The seam: the host of the chrome
+
+The chrome never imports a router, a search index or a store. The host describes itself with one
+object of plain values and functions, `DocsChromeHost`, and puts it in `DocsChromeProvider`:
+
+| Field                      | What it is                                                                                                                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pathname`                 | The address of the page that is open. The phone menu closes when it changes.                                                                                                                                 |
+| `navigate(href)`           | Opens a page of the site without a reload.                                                                                                                                                                   |
+| `replaceUrl(href)`         | Changes the address without a new entry in the history (the heading a reader scrolled to).                                                                                                                   |
+| `languages`                | The languages of this page: `{ locale, name, href }` each, where `href` is the same page in that language.                                                                                                   |
+| `rememberLanguage(locale)` | Called when a reader picks a language, so the host can keep it.                                                                                                                                              |
+| `settleFragment?(request)` | Optional. Gives the heading anchor to scroll to when the address has a fragment that a language has no heading for.                                                                                          |
+| `search.load()`            | Resolves to `find(query, locale)`, which returns `{ href, label, detail, group }` results, at once or in a promise. Called on the first sign of interest, so the index loads only for a reader who searches. |
+| `appearance`               | `{ subscribe, getMode, setMode }`: the color mode, as a store. `createAppearance` makes one.                                                                                                                 |
+
+`DocsNavigationProvider` alone carries `navigate`, for the modules of a host's root route that need
+`DocsLink` but not the chrome. The chrome's own words (`nav.*`, `theme.toggle`, `language.label`,
+`search.*`, `doc.*`, `pager.*`) are in the engine's two catalogs and follow `DocsEngineProvider`.
+`src/chrome/chrome.test.tsx` runs the chrome against a fake host with no router.
+
+Two things a host should know. The root route of a site should import only `./chrome`'s
+`DocsNavigationProvider` and `DocsLink`, never `DocsChromeProvider` and the shell, so the page
+chrome is not in the first script of every page. And the mask in the color mode toggle keeps the id
+`davloom-theme-bite`: it is in the HTML of every page of `apps/site`, so renaming it would change
+them all.
 
 ## What the host provides
 

@@ -44,7 +44,7 @@ import type { MessageKey } from "../i18n/translate";
 import { REPOSITORY_URL } from "../content/nav";
 import { Container } from "./Container";
 import { GithubMark } from "./GithubMark";
-import { lazyOptional } from "./lazyOptional";
+import { lazyOptional } from "@davloom/docs-engine/chrome";
 import { Screenshot } from "./Screenshot";
 
 const DEPLOY_URL = `https://deploy.workers.cloudflare.com/?url=${REPOSITORY_URL}`;
