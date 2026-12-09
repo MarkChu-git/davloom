@@ -25,7 +25,7 @@ import { codeTag, linkTo } from "../i18n/tags";
 import { apiText } from "../i18n/messages/api";
 import { FieldList } from "./FieldList";
 import { MethodToken } from "./MethodToken";
-import { Pager, type PagerTarget } from "./Pager";
+import { Pager, type PagerTarget } from "@davloom/docs-engine/page";
 import { referenceNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";
 

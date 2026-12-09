@@ -2,7 +2,7 @@ import { Kbd } from "@astryxdesign/core/Kbd";
 import { colorVars, radiusVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Search } from "lucide-react";
-import { useT } from "../i18n/context";
+import { useEngineT } from "../i18n/context";
 
 // One element for every width: below this the label and the shortcut hint fold away and the
 // button shrinks to its icon, the way the search of a documentation site does.
@@ -55,7 +55,7 @@ export const SearchTrigger = ({
   /** Called when a pointer or the keyboard reaches the button, so the palette can load first. */
   onIntent?: () => void;
 }) => {
-  const t = useT();
+  const t = useEngineT();
   return (
     <span {...stylex.props(styles.host)}>
       <button

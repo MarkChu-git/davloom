@@ -1,7 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
 import * as stylex from "@stylexjs/stylex";
-import { setAppearanceMode, useAppearanceMode } from "./appearance";
-import { useT } from "../i18n/context";
+import { useSyncExternalStore } from "react";
+import { useEngineT } from "../i18n/context";
+import { prerenderedMode } from "./appearance";
+import { useDocsChrome } from "./host";
 
 const DARK = "@media (prefers-color-scheme: dark)";
 // <html data-theme> is what the page shows: the script in <head> sets it before the first paint
@@ -88,6 +90,7 @@ const ThemeGlyph = ({ look }: { look: Look }) => (
     {...stylex.props(styles.glyph)}
   >
     <defs>
+      {/* The id is part of the pages the site already serves; it is not renamed with the engine. */}
       <mask
         id="davloom-theme-bite"
         maskUnits="userSpaceOnUse"
@@ -121,14 +124,15 @@ const ThemeGlyph = ({ look }: { look: Look }) => (
  * the page shows now. With no mode chosen that is the browser's.
  */
 export const ThemeToggle = () => {
-  const t = useT();
-  const mode = useAppearanceMode();
+  const t = useEngineT();
+  const { appearance } = useDocsChrome();
+  const mode = useSyncExternalStore(appearance.subscribe, appearance.getMode, prerenderedMode);
   const flip = () => {
     const showsDark =
       mode === "system"
         ? window.matchMedia("(prefers-color-scheme: dark)").matches
         : mode === "dark";
-    setAppearanceMode(showsDark ? "light" : "dark");
+    appearance.setMode(showsDark ? "light" : "dark");
   };
   return (
     <Button

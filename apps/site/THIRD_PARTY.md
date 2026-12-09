@@ -15,8 +15,10 @@ these changes: the `"use client"` line is gone; there is no icon library (an ico
 sample items have none); a section or a row may be a link; the page may choose the selected row, which
 opens its section and closes the others; the landmark may have a name; the menu works without
 `ResizeObserver`; a link looks as a button does, shows where the keyboard is, and a long name is cut
-short. The page's tree of headings, its scroll position and the choice of settings are in
-`components/TocRail.tsx`, which is the site's own.
+short. The page's tree of headings and its scroll position are in `TocRail` of
+`@davloom/docs-engine`, which draws the tree through a function the host gives it; the choice of
+settings is in `components/TocRail.tsx`, which is the site's own. The component stays in this
+site and is not part of the engine, so the engine does not redistribute it.
 
 These files stay under the license below, not the AGPL. It is used here as part of a website. The
 license does not let anyone sell, sublicense or redistribute the component itself, alone, in a bundle

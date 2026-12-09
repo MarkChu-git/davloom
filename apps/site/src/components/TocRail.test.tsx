@@ -1,66 +1,12 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TocRail, currentIndex, treeOf } from "./TocRail";
+import { TocRail } from "./TocRail";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.body.innerHTML = "";
-});
-
-describe("currentIndex", () => {
-  it.each([
-    [[], 81, null],
-    [[200, 400], 81, 0],
-    [[-300, 20, 400], 81, 1],
-    [[-300, -20, -5], 81, 2],
-    [[81, 200], 81, 0],
-    [[82, 200], 81, 0],
-  ])("tops %j at line %d is %s", (tops, line, expected) => {
-    expect(currentIndex(tops, line)).toBe(expected);
-  });
-});
-
-describe("treeOf", () => {
-  it.each([
-    [[], []],
-    [[{ id: "t", label: "T", level: 1 }], []],
-    [
-      [
-        { id: "a", label: "A", level: 2 },
-        { id: "b", label: "B", level: 2 },
-      ],
-      [
-        { label: "A", value: "a", href: "#a" },
-        { label: "B", value: "b", href: "#b" },
-      ],
-    ],
-    [
-      [
-        { id: "a", label: "A", level: 2 },
-        { id: "a1", label: "A1", level: 3 },
-        { id: "a2", label: "A2", level: 4 },
-        { id: "b", label: "B", level: 2 },
-      ],
-      [
-        {
-          label: "A",
-          value: "a",
-          href: "#a",
-          children: [
-            { label: "A1", value: "a1", href: "#a1" },
-            { label: "A2", value: "a2", href: "#a2" },
-          ],
-        },
-        { label: "B", value: "b", href: "#b" },
-      ],
-    ],
-    // A lesser heading before any section stands as a section of its own.
-    [[{ id: "x", label: "X", level: 3 }], [{ label: "X", value: "x", href: "#x" }]],
-  ])("%j is %j", (items, tree) => {
-    expect(treeOf(items)).toEqual(tree);
-  });
 });
 
 const ITEMS = [

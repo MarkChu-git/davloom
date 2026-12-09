@@ -1,10 +1,11 @@
 /**
- * The words the engine's own blocks show a reader: the title of a callout, the label of the button
- * that copies a code block, the name of a diagram. A host may replace any of them through
+ * The words the engine's own blocks and page chrome show a reader: the title of a callout, the
+ * label of the button that copies a code block, the name of a diagram, the labels of the top bar,
+ * the search and the buttons of a page. A host may replace any of them through
  * `DocsEngineProvider` and gives the engine its language the same way.
  *
- * Braces hold a placeholder, such as `{name}`; none is used yet. The Chinese is written as the
- * rest of Davloom writes it: natural Chinese, with full-width punctuation next to Chinese.
+ * Braces hold a placeholder, such as `{date}`. The Chinese is written as the rest of Davloom
+ * writes it: natural Chinese, with full-width punctuation next to Chinese.
  */
 export const en = {
   "callout.note": "Note",
@@ -22,6 +23,28 @@ export const en = {
   "doc.example.markdown": "Markdown source",
   "doc.example.preview": "Result",
   "doc.onThisPage": "Sections on this page",
+  "nav.menu": "Menu",
+  "nav.site": "Main pages",
+  "nav.open": "Open menu",
+  "nav.close": "Close menu",
+  "theme.toggle": "Switch between light and dark mode",
+  "language.label": "Change language",
+  "search.trigger": "Search docs",
+  "search.dialog": "Search the documentation and the API reference",
+  "search.placeholder": "Type to search the docs and API reference…",
+  "search.empty": "No results. Try a different or shorter word.",
+  "doc.lastUpdated": "Last updated {date}",
+  "doc.breadcrumb": "You are here",
+  "doc.actions": "Page actions",
+  "doc.copyMarkdown": "Copy page as Markdown",
+  "doc.copied": "Copied to clipboard",
+  "doc.viewMarkdown": "View page as Markdown",
+  "doc.openIn": "Ask AI or view source",
+  "doc.openClaude": "Ask Claude about this page",
+  "doc.openChatGPT": "Ask ChatGPT about this page",
+  "pager.previous": "Previous",
+  "pager.next": "Next",
+  "pager.link": "{direction}: {label}",
 } as const;
 
 /** A key of the engine's messages. */
@@ -47,6 +70,28 @@ export const zhCN: EngineMessages = {
   "doc.example.markdown": "Markdown 源码",
   "doc.example.preview": "效果",
   "doc.onThisPage": "本页小节",
+  "nav.menu": "菜单",
+  "nav.site": "主要页面",
+  "nav.open": "打开菜单",
+  "nav.close": "关闭菜单",
+  "theme.toggle": "切换浅色或深色模式",
+  "language.label": "切换语言",
+  "search.trigger": "搜索文档",
+  "search.dialog": "搜索文档和 API 参考",
+  "search.placeholder": "输入关键词，搜索文档和 API 参考……",
+  "search.empty": "没有找到结果。请换个词，或者少输几个字。",
+  "doc.lastUpdated": "最后更新于 {date}",
+  "doc.breadcrumb": "当前位置",
+  "doc.actions": "页面操作",
+  "doc.copyMarkdown": "复制本页 Markdown",
+  "doc.copied": "已复制到剪贴板",
+  "doc.viewMarkdown": "查看本页 Markdown 源码",
+  "doc.openIn": "询问 AI 或查看源码",
+  "doc.openClaude": "向 Claude 询问本页",
+  "doc.openChatGPT": "向 ChatGPT 询问本页",
+  "pager.previous": "上一页",
+  "pager.next": "下一页",
+  "pager.link": "{direction}：{label}",
 };
 
 /** Every key the engine asks for, for a host that builds its overrides from its own catalog. */

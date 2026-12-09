@@ -1,21 +1,23 @@
-import { useRouter } from "@tanstack/react-router";
 import type { AnchorHTMLAttributes, MouseEvent } from "react";
+import { useDocsNavigate } from "./host";
 
 const opensElsewhere = (event: MouseEvent<HTMLAnchorElement>): boolean =>
   event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
 /**
- * Every Astryx link renders through this component (LinkProvider in routes/__root.tsx). A plain
- * click on a path of the site navigates through the router instead of reloading the page; new-tab
- * clicks, other targets and external URLs keep the browser's own behavior.
+ * The link Astryx's components render through: the host gives it to Astryx's `LinkProvider`
+ * (`<LinkProvider component={DocsLink}>`) once, above the page. A plain click on a path of the
+ * site goes through the host's `navigate` instead of reloading the page; new-tab clicks, other
+ * targets and external addresses keep the browser's own behavior. It needs
+ * `DocsNavigationProvider` or `DocsChromeProvider` above it.
  */
-export const RouterLink = ({
+export const DocsLink = ({
   href,
   onClick,
   target,
   ...props
 }: AnchorHTMLAttributes<HTMLAnchorElement>) => {
-  const router = useRouter();
+  const navigate = useDocsNavigate();
   return (
     <a
       {...props}
@@ -28,7 +30,7 @@ export const RouterLink = ({
           return;
         }
         event.preventDefault();
-        void router.navigate({ href });
+        void navigate(href);
       }}
     />
   );
