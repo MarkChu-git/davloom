@@ -393,7 +393,9 @@ describe("assistantUrl and feedbackUrl", () => {
     const chatgpt = new URL(tinyNav.assistantUrl("chatgpt", config!));
     expect(chatgpt.origin).toBe("https://chatgpt.com");
     expect(chatgpt.searchParams.get("hints")).toBe("search");
-    expect(chatgpt.searchParams.get("prompt")).toContain("https://tiny.example/docs/guide/config.md");
+    expect(chatgpt.searchParams.get("prompt")).toContain(
+      "https://tiny.example/docs/guide/config.md",
+    );
 
     const feedback = new URL(tinyNav.feedbackUrl(usage!, "Usage", "pt-BR"));
     expect(feedback.origin + feedback.pathname).toBe("https://git.example/tiny/docs/issues/new");
