@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { parseShard, projectsForShard, type Weights } from "./shards/plan";
 import { SITE_ORIGIN, SITE_PORT } from "./ui/instances";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
@@ -42,6 +44,61 @@ const chromium = {
   launchOptions: executablePath ? { executablePath } : {},
 };
 
+/** Every project of the website's specs, each with the files it runs. */
+const SITE_PROJECTS = [
+  { name: "site-desktop", testMatch: [...EVERYWHERE, ...ONCE], use: { ...chromium } },
+  {
+    name: "site-desktop-dark",
+    testMatch: ["theme.spec.ts", "landing.spec.ts", "a11y.spec.ts", "layout.spec.ts"],
+    use: { ...chromium, colorScheme: "dark" as const },
+  },
+  {
+    name: "site-tablet",
+    testMatch: AT_THE_SIZE_OF_THE_DEVICE,
+    use: { ...chromium, viewport: { width: 820, height: 1180 } },
+  },
+  {
+    name: "site-phone",
+    testMatch: AT_THE_SIZE_OF_THE_DEVICE,
+    use: { ...devices["Pixel 7"], launchOptions: chromium.launchOptions },
+  },
+  {
+    name: "site-phone-320-dark",
+    testMatch: AT_THE_SIZE_OF_THE_DEVICE,
+    use: {
+      ...chromium,
+      viewport: { width: 320, height: 640 },
+      isMobile: true,
+      hasTouch: true,
+      colorScheme: "dark" as const,
+    },
+  },
+  { name: "site-firefox", testMatch: EVERYWHERE, use: { ...devices["Desktop Firefox"] } },
+  { name: "site-webkit", testMatch: EVERYWHERE, use: { ...devices["Desktop Safari"] } },
+  {
+    name: "site-webkit-phone",
+    testMatch: AT_THE_SIZE_OF_THE_DEVICE,
+    use: { ...devices["iPhone 13"] },
+  },
+];
+
+/**
+ * `SITE_SHARD=3/16` runs the third of sixteen shards: the files that shards/plan.ts gives it by the
+ * seconds they took (site-weights.json), a file of Chinese and other pages in two projects when one
+ * file alone is too long for a shard. Without it every project runs every file, as on a laptop.
+ */
+const shard = parseShard(process.env.SITE_SHARD);
+const weights: Weights = JSON.parse(
+  readFileSync(resolve(import.meta.dirname, "site-weights.json"), "utf8"),
+);
+const useOf = new Map(SITE_PROJECTS.map(({ name, use }) => [name, use]));
+const projects = shard
+  ? projectsForShard(SITE_PROJECTS, weights, shard).map(({ base, ...project }) => ({
+      ...project,
+      use: useOf.get(base),
+    }))
+  : SITE_PROJECTS;
+
 /**
  * The website's production build, in local workerd with the asset rules of apps/site/wrangler.jsonc
  * (`scripts/serve-site.ts`), in a browser. Run `bun run --filter @davloom/site build` first.
@@ -55,42 +112,7 @@ export default defineConfig({
   fullyParallel: true,
   reporter: "list",
   use: { ...chromium, baseURL: SITE_ORIGIN, timezoneId: "UTC", locale: "en-US" },
-  projects: [
-    { name: "site-desktop", testMatch: [...EVERYWHERE, ...ONCE], use: { ...chromium } },
-    {
-      name: "site-desktop-dark",
-      testMatch: ["theme.spec.ts", "landing.spec.ts", "a11y.spec.ts", "layout.spec.ts"],
-      use: { ...chromium, colorScheme: "dark" },
-    },
-    {
-      name: "site-tablet",
-      testMatch: AT_THE_SIZE_OF_THE_DEVICE,
-      use: { ...chromium, viewport: { width: 820, height: 1180 } },
-    },
-    {
-      name: "site-phone",
-      testMatch: AT_THE_SIZE_OF_THE_DEVICE,
-      use: { ...devices["Pixel 7"], launchOptions: chromium.launchOptions },
-    },
-    {
-      name: "site-phone-320-dark",
-      testMatch: AT_THE_SIZE_OF_THE_DEVICE,
-      use: {
-        ...chromium,
-        viewport: { width: 320, height: 640 },
-        isMobile: true,
-        hasTouch: true,
-        colorScheme: "dark",
-      },
-    },
-    { name: "site-firefox", testMatch: EVERYWHERE, use: { ...devices["Desktop Firefox"] } },
-    { name: "site-webkit", testMatch: EVERYWHERE, use: { ...devices["Desktop Safari"] } },
-    {
-      name: "site-webkit-phone",
-      testMatch: AT_THE_SIZE_OF_THE_DEVICE,
-      use: { ...devices["iPhone 13"] },
-    },
-  ],
+  projects,
   webServer: {
     command: `bun tests/integration/compat/scripts/serve-site.ts ${SITE_PORT}`,
     cwd: REPO_ROOT,

@@ -149,12 +149,19 @@ jobs:
       - run: bun run laws:setup
       - run: bun run laws:check
 
-  # Builds the Dashboard, serves the production Worker in local workerd and runs Lighthouse three
-  # times on every Dashboard page with the desktop and the mobile preset. It fails when the median
-  # score of any category is below the threshold in tests/integration/compat/scripts/lighthouse.ts.
-  lighthouse:
+  # Builds what it measures (the Dashboard or the website), serves its production build in local
+  # workerd and runs Lighthouse three times on every page with one preset. The four combinations of
+  # target and preset run side by side, and each fails when the median score of any category is
+  # below the threshold in tests/integration/compat/scripts/lighthouse.ts.
+  lighthouse-run:
+    name: lighthouse (${{ matrix.target }}, ${{ matrix.preset }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [dashboard, site]
+        preset: [desktop, mobile]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -181,16 +188,35 @@ jobs:
       - name: Install Chromium
         working-directory: tests/integration/compat
         run: bunx --bun playwright install chromium
-      - name: Run Lighthouse on every Dashboard page
-        run: bun run lighthouse
+      - name: Run Lighthouse on every ${{ matrix.target }} page with the ${{ matrix.preset }} preset
+        env:
+          TARGET: ${{ matrix.target }}
+          PRESET: ${{ matrix.preset }}
+        run: bun run lighthouse --target="$TARGET" --preset="$PRESET"
       # Also after a failure, which is when the reports say what to fix.
       - name: Upload the Lighthouse reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lighthouse-reports
+          name: lighthouse-reports-${{ matrix.target }}-${{ matrix.preset }}
           path: reports/lighthouse/
           if-no-files-found: warn
+
+  # The one check the main Ruleset requires of Lighthouse: it passes when all four runs passed.
+  lighthouse:
+    if: ${{ always() }}
+    needs: [lighthouse-run]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check that every Lighthouse run passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then exit 1; fi
+          done
 
   # The Playwright specs of the website (apps/site) against its production build, served from
   # Miniflare with the Worker's asset rules: every page in both languages on five Chromium
@@ -221,12 +247,14 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Build the site
         run: bun run --filter @davloom/site build
+      # SITE_SHARD makes the config run the spec files that tests/integration/compat/shards/plan.ts
+      # gives this shard by the seconds they took (site-weights.json), not an equal count of tests.
       - name: Run shard ${{ matrix.shard }} of 16 of the site specs
         working-directory: tests/integration/compat
         env:
-          SHARD: ${{ matrix.shard }}
+          SITE_SHARD: ${{ matrix.shard }}/16
           HOME: /root
-        run: bunx --bun playwright test -c playwright.site.config.ts --shard="$SHARD/16"
+        run: bunx --bun playwright test -c playwright.site.config.ts
       - name: Print the Playwright failure context
         if: failure()
         shell: bash

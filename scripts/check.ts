@@ -9,6 +9,8 @@ const STEPS: [name: string, command: string[]][] = [
   ["typecheck", ["bun", "--bun", "run", "typecheck"]],
   ["unit tests", ["bun", "--bun", "run", "test"]],
   ["build", ["bun", "--bun", "run", "build:all"]],
+  // After the build, because the site specs read the pages it wrote to name their tests.
+  ["site shards", ["bun", "--bun", "run", "--filter", "@davloom/compat-tests", "test:site:shards"]],
 ];
 
 const failed: string[] = [];
