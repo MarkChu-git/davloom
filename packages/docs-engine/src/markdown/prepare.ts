@@ -13,13 +13,74 @@ export const SLOT_LANGUAGE = "davloomslot";
 /** What ends the address of an image that is inside a link, so the renderer does not zoom it. */
 export const LINKED_IMAGE = "#davloom-linked";
 
-/** An image inside a link, `[![alt](src)](href)`, gets `LINKED_IMAGE` after its address. */
-const markLinkedImages = (line: string): string =>
-  line.replace(
-    /\[!\[([^\]]*)\]\(([^)\s#]+)((?:\s+"[^"]*")?)\)\]\(/g,
-    (_all, alt: string, src: string, title: string) =>
-      `[![${alt}](${src}${LINKED_IMAGE}${title})](`,
-  );
+// The few things the line scanners below ask of a character. `SPACE` is a regular expression's `\s`,
+// tried on one character, so the scanners agree with the expressions they replaced.
+const SPACE = /\s/;
+const LINE_BREAK = /[\n\r\u2028\u2029]/;
+const isSpace = (ch: string | undefined): boolean => ch !== undefined && SPACE.test(ch);
+const skipBlanks = (text: string, from: number): number => {
+  let at = from;
+  while (text[at] === " " || text[at] === "\t") at++;
+  return at;
+};
+
+/**
+ * An image inside a link, `[![alt](src)](href)`, gets `LINKED_IMAGE` after its address. Read with one
+ * pass over the line, not with one regular expression: where an opening `[![` has no `]` after it,
+ * or its address runs on, every later opening would read the same text again. So each place the
+ * scan looks for, the next `]`, the end of an address and the end of a title, is found once and kept
+ * for as long as the openings after it still reach it.
+ */
+export const markLinkedImages = (line: string): string => {
+  let out = "";
+  let copied = 0;
+  let from = 0;
+  let close = -1;
+  let stop = -1;
+  let titled = -1;
+  let titleEnd = -1;
+  for (;;) {
+    const open = line.indexOf("[![", from);
+    if (open === -1) break;
+    from = open + 1;
+    // The alt text runs to the first `]`, which the `(` of the address must follow.
+    if (close < open + 3) close = line.indexOf("]", open + 3);
+    if (close === -1) break;
+    if (line[close + 1] !== "(") continue;
+    const start = close + 2;
+    // The address ends at a `)`, a space or a `#`.
+    if (stop < start) {
+      stop = start;
+      while (
+        stop < line.length &&
+        line[stop] !== ")" &&
+        line[stop] !== "#" &&
+        !isSpace(line[stop])
+      ) {
+        stop++;
+      }
+    }
+    if (stop === start) continue;
+    let after = stop;
+    if (line[stop] !== ")") {
+      // An address that a space ends may be followed by a title: a quoted text.
+      if (!isSpace(line[stop])) continue;
+      if (titled !== stop) {
+        titled = stop;
+        let quote = stop;
+        while (isSpace(line[quote])) quote++;
+        titleEnd = line[quote] === '"' ? line.indexOf('"', quote + 1) : -1;
+      }
+      if (titleEnd === -1) continue;
+      after = titleEnd + 1;
+    }
+    if (!line.startsWith(")](", after)) continue;
+    const alt = line.slice(open + 3, close);
+    out += `${line.slice(copied, open)}[![${alt}](${line.slice(start, stop)}${LINKED_IMAGE}${line.slice(stop, after)})](`;
+    copied = from = after + 3;
+  }
+  return out + line.slice(copied);
+};
 
 /** A fenced code block, with what its info string asked for. */
 export interface CodeSpec {
@@ -59,10 +120,92 @@ export interface Prepared {
 /** The info string of a Markdown fence that is an example: `md example`, also `markdown example`. */
 const EXAMPLE_INFO = /^(?:md|markdown)[ \t]+(?:\S+[ \t]+)*example(?:[ \t]|$)/;
 
-const FENCE_OPEN = /^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$/;
-const DIRECTIVE_OPEN = /^:{3,}[ \t]*([a-z][a-z0-9-]*)[ \t]*(?:\{([^}]*)\})?[ \t]*$/;
 const DIRECTIVE_CLOSE = /^:{3,}[ \t]*$/;
-const ALERT_OPEN = /^>[ \t]*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(.*)$/i;
+
+/**
+ * The opening line of a fence: up to three spaces, three or more backticks or tildes, spaces or
+ * tabs, and the rest of the line, which holds no line break. Read left to right by hand, not by
+ * one regular expression, because the blanks before the rest and the rest itself both match a tab.
+ */
+export const matchFence = (
+  line: string,
+): { indent: string; marks: string; info: string } | undefined => {
+  let indent = 0;
+  while (indent < 3 && line[indent] === " ") indent++;
+  const mark = line[indent];
+  if (mark !== "`" && mark !== "~") return undefined;
+  let end = indent + 1;
+  while (line[end] === mark) end++;
+  const rest = line.slice(end);
+  if (end - indent < 3 || LINE_BREAK.test(rest)) return undefined;
+  return {
+    indent: line.slice(0, indent),
+    marks: line.slice(indent, end),
+    info: rest.slice(skipBlanks(rest, 0)),
+  };
+};
+
+/** A character of a container's name: `a-z`, `0-9` or a hyphen. */
+const isNameCode = (code: number): boolean =>
+  (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code === 45;
+
+/**
+ * The opening line of a container: three or more colons, a name of lower-case letters, digits and
+ * hyphens that starts with a letter, an optional `{…}` list, and nothing else but blanks. `attrs`
+ * is what is inside the braces, or undefined when there are none. Read by hand for the same reason
+ * as `matchFence`: the blanks before the braces and the blanks after them sit side by side.
+ */
+export const matchDirective = (
+  line: string,
+): { name: string; attrs: string | undefined } | undefined => {
+  let at = 0;
+  while (line[at] === ":") at++;
+  if (at < 3) return undefined;
+  at = skipBlanks(line, at);
+  const first = line.charCodeAt(at);
+  if (!(first >= 97 && first <= 122)) return undefined;
+  const nameStart = at++;
+  while (isNameCode(line.charCodeAt(at))) at++;
+  const name = line.slice(nameStart, at);
+  at = skipBlanks(line, at);
+  let attrs: string | undefined;
+  if (line[at] === "{") {
+    const close = line.indexOf("}", at + 1);
+    if (close === -1) return undefined;
+    attrs = line.slice(at + 1, close);
+    at = skipBlanks(line, close + 1);
+  }
+  return at === line.length ? { name, attrs } : undefined;
+};
+
+const ALERT_KINDS = ["note", "tip", "important", "warning", "caution"];
+
+/** Whether `text` has `word`, in lower case, at `at`, in any mix of the ASCII cases. */
+const hasWordAt = (text: string, at: number, word: string): boolean => {
+  for (let index = 0; index < word.length; index++) {
+    let code = text.charCodeAt(at + index);
+    if (code >= 65 && code <= 90) code += 32;
+    if (code !== word.charCodeAt(index)) return false;
+  }
+  return true;
+};
+
+/**
+ * The first line of a GitHub alert, `> [!NOTE] text`: the kind as it was written, in any case, and
+ * the text after it, which holds no line break. Read by hand, as `matchFence` is.
+ */
+export const matchAlert = (line: string): { kind: string; text: string } | undefined => {
+  if (line[0] !== ">") return undefined;
+  const at = skipBlanks(line, 1);
+  if (line[at] !== "[" || line[at + 1] !== "!") return undefined;
+  const kind = ALERT_KINDS.find(
+    (name) => hasWordAt(line, at + 2, name) && line[at + 2 + name.length] === "]",
+  );
+  if (kind === undefined) return undefined;
+  const rest = line.slice(at + 3 + kind.length);
+  if (LINE_BREAK.test(rest)) return undefined;
+  return { kind: line.slice(at + 2, at + 2 + kind.length), text: rest.slice(skipBlanks(rest, 0)) };
+};
 
 /** The container a GitHub alert becomes: the five kinds GitHub has, in the names this site uses. */
 const ALERT_NAMES: Readonly<Record<string, string>> = {
@@ -126,6 +269,65 @@ export const readMarkers = (code: string): { code: string; lines: number[]; diff
   };
 };
 
+/** One part of an info string: `key="value"` (or in single quotes), a `{1,3-5}` list, or a word. */
+export type InfoPart =
+  | { readonly kind: "pair"; readonly key: string; readonly text: string }
+  | { readonly kind: "lines" | "word"; readonly text: string };
+
+const isWordCode = (code: number): boolean =>
+  (code >= 48 && code <= 57) ||
+  (code >= 65 && code <= 90) ||
+  (code >= 97 && code <= 122) ||
+  code === 95 ||
+  code === 45;
+
+/**
+ * The parts of an info string, read from left to right, each where the one before it ended. At a
+ * word character a `key="value"` pair is tried first, then a `{…}` list at a `{`, and what is
+ * left up to the next space is a word. Done by hand so that a long run of one character costs a
+ * single pass: a quote with no match after it means no later quote of its kind has one either.
+ */
+export const infoParts = (info: string): InfoPart[] => {
+  const parts: InfoPart[] = [];
+  let at = 0;
+  while (at < info.length) {
+    if (isSpace(info[at])) {
+      at++;
+      continue;
+    }
+    let keyEnd = at;
+    while (isWordCode(info.charCodeAt(keyEnd))) keyEnd++;
+    const quote = info[keyEnd + 1];
+    if (keyEnd > at && info[keyEnd] === "=" && (quote === '"' || quote === "'")) {
+      const close = info.indexOf(quote, keyEnd + 2);
+      if (close !== -1) {
+        parts.push({
+          kind: "pair",
+          key: info.slice(at, keyEnd),
+          text: info.slice(keyEnd + 2, close),
+        });
+        at = close + 1;
+        continue;
+      }
+    }
+    if (info[at] === "{") {
+      // Digits, commas, spaces and hyphens, then the closing brace.
+      let end = at + 1;
+      while (/[\d,\s-]/.test(info[end] ?? "")) end++;
+      if (info[end] === "}") {
+        parts.push({ kind: "lines", text: info.slice(at + 1, end) });
+        at = end + 1;
+        continue;
+      }
+    }
+    let end = at;
+    while (end < info.length && !isSpace(info[end])) end++;
+    parts.push({ kind: "word", text: info.slice(at, end) });
+    at = end;
+  }
+  return parts;
+};
+
 /** What the line after the opening backticks says: the language, then words and `key="value"`. */
 export const parseInfo = (info: string): Omit<CodeSpec, "code"> => {
   let lang = "";
@@ -136,17 +338,14 @@ export const parseInfo = (info: string): Omit<CodeSpec, "code"> => {
   let diff = false;
   let wrap = false;
   let isFirst = true;
-  const words = /([\w-]+)="([^"]*)"|([\w-]+)='([^']*)'|\{([\d,\s-]*)\}|(\S+)/g;
-  for (const match of info.matchAll(words)) {
-    const key = match[1] ?? match[3];
-    const value = match[2] ?? match[4];
-    if (key !== undefined) {
-      if (key === "title") title = value;
-      else if (key === "tab") tab = value;
-    } else if (match[5] !== undefined) {
-      lines = [...lines, ...parseLineList(match[5])];
+  for (const part of infoParts(info)) {
+    if (part.kind === "pair") {
+      if (part.key === "title") title = part.text;
+      else if (part.key === "tab") tab = part.text;
+    } else if (part.kind === "lines") {
+      lines = [...lines, ...parseLineList(part.text)];
     } else {
-      const word = match[6] ?? "";
+      const word = part.text;
       if (isFirst) lang = word;
       else if (word === "showLineNumbers" || word === "lineNumbers") lineNumbers = true;
       else if (word === "diff") diff = true;
@@ -185,11 +384,22 @@ const isBlank = (line: string) => line.trim() === "";
 /** The index of the line that closes the fence opened at `start`, or the end of the text. */
 const fenceEnd = (lines: readonly string[], start: number, marks: string): number => {
   const mark = marks.startsWith("`") ? "`" : "~";
-  const closing = new RegExp(`^ {0,3}${mark}{${marks.length},}[ \\t]*$`);
   for (let index = start + 1; index < lines.length; index++) {
-    if (closing.test(lines[index] ?? "")) return index;
+    if (closesFence(lines[index] ?? "", mark, marks.length)) return index;
   }
   return lines.length;
+};
+
+/**
+ * Whether a line closes a fence: up to three spaces, `count` or more of `mark`, and nothing but
+ * blanks after them. Read by hand, as `matchFence` is, so a long line costs a single pass.
+ */
+export const closesFence = (line: string, mark: string, count: number): boolean => {
+  let at = 0;
+  while (at < 3 && line[at] === " ") at++;
+  const first = at;
+  while (line[at] === mark) at++;
+  return at - first >= count && skipBlanks(line, at) === line.length;
 };
 
 /**
@@ -201,10 +411,10 @@ const directiveEnd = (lines: readonly string[], start: number): number => {
   let depth = 0;
   for (let index = start; index < lines.length; index++) {
     const line = lines[index] ?? "";
-    const fence = FENCE_OPEN.exec(line);
-    if (fence !== null) {
-      index = fenceEnd(lines, index, fence[2] ?? "```");
-    } else if (DIRECTIVE_OPEN.test(line)) {
+    const fence = matchFence(line);
+    if (fence !== undefined) {
+      index = fenceEnd(lines, index, fence.marks);
+    } else if (matchDirective(line) !== undefined) {
       depth++;
     } else if (DIRECTIVE_CLOSE.test(line) && --depth === 0) {
       return index;
@@ -226,6 +436,22 @@ const dedent = (lines: readonly string[], indent: number): string =>
 export const ANCHOR_MARK = "\u2063";
 
 /**
+ * Where the end of a heading's line starts that the anchor takes the place of: the blanks the line
+ * ends with and, when blanks and then `#` precede them, that closing run of `#` and the blanks
+ * before it (`## Title ##`). Found from the end of the line, in one pass.
+ */
+export const headingTailStart = (line: string): number => {
+  let blanks = line.length;
+  while (blanks > 0 && isSpace(line[blanks - 1])) blanks--;
+  let hashes = blanks;
+  while (hashes > 0 && line[hashes - 1] === "#") hashes--;
+  if (hashes === blanks || hashes === 0 || !isSpace(line[hashes - 1])) return blanks;
+  let start = hashes - 1;
+  while (start > 0 && isSpace(line[start - 1])) start--;
+  return start;
+};
+
+/**
  * Writes the anchor `headingsOf` gives each heading at the end of its line. The renderer numbers the
  * headings of each of its instances on its own, and a step, a tab or a callout is an instance of
  * its own, so two of them that need the same anchor, as every Chinese heading does, would share it
@@ -236,10 +462,8 @@ const anchored = (source: string): string => {
   for (const heading of headingsOf(source)) {
     const line = lines[heading.line] ?? "";
     if (line.includes(ANCHOR_MARK)) continue;
-    lines[heading.line] = line.replace(
-      /(?:\s+#+)?\s*$/,
-      ` ${ANCHOR_MARK}${heading.id}${ANCHOR_MARK}`,
-    );
+    lines[heading.line] =
+      `${line.slice(0, headingTailStart(line))} ${ANCHOR_MARK}${heading.id}${ANCHOR_MARK}`;
   }
   return lines.join("\n");
 };
@@ -263,15 +487,15 @@ export const prepare = (source: string): Prepared => {
 
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index] ?? "";
-    const fence = FENCE_OPEN.exec(line);
-    if (fence !== null) {
-      const indent = fence[1] ?? "";
-      const end = fenceEnd(lines, index, fence[2] ?? "```");
-      const info = parseInfo(fence[3] ?? "");
+    const fence = matchFence(line);
+    if (fence !== undefined) {
+      const indent = fence.indent;
+      const end = fenceEnd(lines, index, fence.marks);
+      const info = parseInfo(fence.info);
       const body = dedent(lines.slice(index + 1, end), indent.length);
       index = end;
       // A word inside a quoted value, as in `title="an example"`, is not the flag.
-      if (EXAMPLE_INFO.test((fence[3] ?? "").trim().replace(/"[^"]*"|'[^']*'/g, '""'))) {
+      if (EXAMPLE_INFO.test(fence.info.trim().replace(/"[^"]*"|'[^']*'/g, '""'))) {
         place({ kind: "example", code: body }, indent);
         tabbed = undefined;
         continue;
@@ -327,22 +551,22 @@ export const prepare = (source: string): Prepared => {
         spec.tab === undefined ? undefined : { block: blocks.length - 1, outLength: out.length };
       continue;
     }
-    const opening = DIRECTIVE_OPEN.exec(line);
-    const end = opening === null ? -1 : directiveEnd(lines, index);
-    if (opening !== null && end !== -1) {
+    const opening = matchDirective(line);
+    const end = opening === undefined ? -1 : directiveEnd(lines, index);
+    if (opening !== undefined && end !== -1) {
       place({
         kind: "directive",
-        name: opening[1] ?? "",
-        attrs: parseAttributes(opening[2]),
+        name: opening.name,
+        attrs: parseAttributes(opening.attrs),
         body: lines.slice(index + 1, end).join("\n"),
       });
       tabbed = undefined;
       index = end;
       continue;
     }
-    const alert = ALERT_OPEN.exec(line);
-    if (alert !== null) {
-      const quoted = alert[2] === "" ? [] : [alert[2] ?? ""];
+    const alert = matchAlert(line);
+    if (alert !== undefined) {
+      const quoted = alert.text === "" ? [] : [alert.text];
       let last = index;
       while (lines[last + 1]?.startsWith(">") === true) {
         last++;
@@ -350,7 +574,7 @@ export const prepare = (source: string): Prepared => {
       }
       place({
         kind: "directive",
-        name: ALERT_NAMES[(alert[1] ?? "").toLowerCase()] ?? "note",
+        name: ALERT_NAMES[alert.kind.toLowerCase()] ?? "note",
         attrs: {},
         body: quoted.join("\n"),
       });

@@ -5,7 +5,14 @@ import {
   LINKED_IMAGE,
   PACKAGE_MANAGERS,
   SLOT_LANGUAGE,
+  closesFence,
   convertCommand,
+  headingTailStart,
+  infoParts,
+  markLinkedImages,
+  matchAlert,
+  matchDirective,
+  matchFence,
   parseAttributes,
   parseInfo,
   prepare,
@@ -376,5 +383,244 @@ describe("a Markdown example", () => {
       '```bash tab="a"\n1\n```\n\n```md example\nx\n```\n\n```bash tab="b"\n2\n```',
     );
     expect(prepared.blocks.map((block) => block.kind)).toEqual(["code", "example", "code"]);
+  });
+});
+
+describe("reading a line without backtracking", () => {
+  it.each([
+    ["[![a](x.svg)](u)", `[![a](x.svg${LINKED_IMAGE})](u)`],
+    ['[![a](x.svg\t"T")](u)', `[![a](x.svg${LINKED_IMAGE}\t"T")](u)`],
+    ['[![a](x.svg  "T")]( more', `[![a](x.svg${LINKED_IMAGE}  "T")]( more`],
+    ["[![a](x.svg )](u)", "[![a](x.svg )](u)"],
+    ['[![a](x.svg "T" )](u)', '[![a](x.svg "T" )](u)'],
+    ['[![a](x.svg "T)](u)', '[![a](x.svg "T)](u)'],
+    ["[![a](x.svg#top)](u)", "[![a](x.svg#top)](u)"],
+    ["[![a]()](u)", "[![a]()](u)"],
+    ["[![a] (x)](u)", "[![a] (x)](u)"],
+    ["[![a](x)]", "[![a](x)]"],
+    ["[![a [b]](x)](u)", "[![a [b]](x)](u)"],
+    ["[![[![a](x)](u)", `[![[![a](x${LINKED_IMAGE})](u)`],
+    ["[![a](x[![b](y)](u)", `[![a](x[![b](y${LINKED_IMAGE})](u)`],
+    ["[![a](x)](u)[![b](y)](v)", `[![a](x${LINKED_IMAGE})](u)[![b](y${LINKED_IMAGE})](v)`],
+    ["[![a](x)](u", `[![a](x${LINKED_IMAGE})](u`],
+    ["[![", "[!["],
+    ["", ""],
+  ])("marks the images inside links in %j", (line, expected) => {
+    expect(markLinkedImages(line)).toBe(expected);
+  });
+
+  it.each([
+    ["```", { indent: "", marks: "```", info: "" }],
+    ["~~~~  ts title=x", { indent: "", marks: "~~~~", info: "ts title=x" }],
+    ["   ```\t \tjs\t", { indent: "   ", marks: "```", info: "js\t" }],
+    ["```js`", { indent: "", marks: "```", info: "js`" }],
+    ["`````````", { indent: "", marks: "`````````", info: "" }],
+  ])("reads %j as an opening fence", (line, expected) => {
+    expect(matchFence(line)).toEqual(expected);
+  });
+
+  it.each(["``", "~~", "    ```", "`~`", "```js\r", "``` js\u2028", "```\n", "", " ", "x```"])(
+    "does not read %j as an opening fence",
+    (line) => {
+      expect(matchFence(line)).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ["```", "`", 3, true],
+    ["````", "`", 3, true],
+    ["   ```\t ", "`", 3, true],
+    ["    ```", "`", 3, false],
+    ["```", "`", 4, false],
+    ["```js", "`", 3, false],
+    ["```\r", "`", 3, false],
+    ["~~~", "`", 3, false],
+    ["~~~~~", "~", 4, true],
+    ["", "`", 3, false],
+  ])("asks whether %j closes a fence of %j x %i: %s", (line, mark, count, closes) => {
+    expect(closesFence(line, mark, count)).toBe(closes);
+  });
+
+  it.each([
+    [":::note", { name: "note", attrs: undefined }],
+    [":::  a-1 \t", { name: "a-1", attrs: undefined }],
+    ["::::tabs {group=os}\t ", { name: "tabs", attrs: "group=os" }],
+    [":::a{}", { name: "a", attrs: "" }],
+    [":::a {x}", { name: "a", attrs: "x" }],
+    [":::a {x\ny}", { name: "a", attrs: "x\ny" }],
+  ])("reads %j as an opening container", (line, expected) => {
+    expect(matchDirective(line)).toEqual(expected);
+  });
+
+  it.each([
+    "::note",
+    ":::",
+    ":::   ",
+    ":::Note",
+    ":::1a",
+    ":::-a",
+    ":::a b",
+    ":::a {x",
+    ":::a {x} y",
+    ":::a {x}{y}",
+    ":::a {x}}",
+    ":::a\r",
+    ": ::a",
+    " :::a",
+  ])("does not read %j as an opening container", (line) => {
+    expect(matchDirective(line)).toBeUndefined();
+  });
+
+  it.each([
+    ["> [!NOTE]", { kind: "NOTE", text: "" }],
+    [">[!tip]\ttext", { kind: "tip", text: "text" }],
+    ["> [!Caution]   two  words ", { kind: "Caution", text: "two  words " }],
+    [">\t\t[!WARNING]x", { kind: "WARNING", text: "x" }],
+    ["> [!important] [!note]", { kind: "important", text: "[!note]" }],
+  ])("reads %j as the first line of an alert", (line, expected) => {
+    expect(matchAlert(line)).toEqual(expected);
+  });
+
+  it.each([
+    "> [!NOTES]",
+    "> [!NOTE",
+    "> [! NOTE]",
+    "> [!]",
+    " > [!NOTE]",
+    "[!NOTE]",
+    "> [!NOTE]\r",
+    "> [!TIP]\u2028x",
+    "> [!\u0130\u017f]",
+    "> [!noTe] x\ny",
+  ])("does not read %j as the first line of an alert", (line) => {
+    expect(matchAlert(line)).toBeUndefined();
+  });
+
+  it.each([
+    ["", []],
+    ["  \t ", []],
+    [
+      'ts title="a b" {1,3-5} wrap',
+      [
+        { kind: "word", text: "ts" },
+        { kind: "pair", key: "title", text: "a b" },
+        { kind: "lines", text: "1,3-5" },
+        { kind: "word", text: "wrap" },
+      ],
+    ],
+    [
+      "a='x y'b",
+      [
+        { kind: "pair", key: "a", text: "x y" },
+        { kind: "word", text: "b" },
+      ],
+    ],
+    ['a="x', [{ kind: "word", text: 'a="x' }]],
+    ["a='x\"y'", [{ kind: "pair", key: "a", text: 'x"y' }]],
+    ["a=b", [{ kind: "word", text: "a=b" }]],
+    ['="x"', [{ kind: "word", text: '="x"' }]],
+    [
+      "{1 2}{x}",
+      [
+        { kind: "lines", text: "1 2" },
+        { kind: "word", text: "{x}" },
+      ],
+    ],
+    ["{1,2", [{ kind: "word", text: "{1,2" }]],
+    [
+      "{ 1 { 2 }",
+      [
+        { kind: "word", text: "{" },
+        { kind: "word", text: "1" },
+        { kind: "lines", text: " 2 " },
+      ],
+    ],
+    ["{}", [{ kind: "lines", text: "" }]],
+    ["x{1}", [{ kind: "word", text: "x{1}" }]],
+    [
+      "a\u00a0b",
+      [
+        { kind: "word", text: "a" },
+        { kind: "word", text: "b" },
+      ],
+    ],
+  ])("splits the info string %j", (info, expected) => {
+    expect(infoParts(info)).toEqual(expected);
+  });
+
+  it.each([
+    ["Title", 5],
+    ["Title  \t", 5],
+    ["Title ##", 5],
+    ["Title\t## \t", 5],
+    ["Title#", 6],
+    ["Title ## x", 10],
+    ["Title # #", 7],
+    ["## ##", 2],
+    ["#", 1],
+    [" #", 0],
+    ["\u00a0#\u00a0", 0],
+    ["", 0],
+    ["   ", 0],
+  ])("ends the text of the heading line %j at %i", (line, end) => {
+    expect(headingTailStart(line)).toBe(end);
+  });
+
+  it("keeps a heading's closing marks out of the anchored line", () => {
+    const { markdown } = prepare("## Closed ##\n\n# Open\t \n\n# Hash#");
+    expect(markdown.split("\n").filter((line) => line.includes(ANCHOR_MARK))).toEqual([
+      `## Closed ${ANCHOR_MARK}closed${ANCHOR_MARK}`,
+      `# Open ${ANCHOR_MARK}open${ANCHOR_MARK}`,
+      `# Hash# ${ANCHOR_MARK}hash${ANCHOR_MARK}`,
+    ]);
+  });
+
+  it("reads long runs of the characters that were ambiguous in a single pass", () => {
+    const big = 50_000;
+    const lines = [
+      // An opening `[![` over and over, with no `]`, an address that never ends, or no closing quote.
+      "[![".repeat(big),
+      "[![a](x".repeat(big / 4),
+      `${"[![a](x ".repeat(big / 4)}"`,
+      '[![a](x "'.repeat(big / 4),
+      `${"[![a](x\t".repeat(big / 4)}"t`,
+      `${"[![a]".repeat(big / 4)}(x)](u)`,
+      // Blanks that two neighbouring parts of one expression could both have taken.
+      `\`\`\`${"\t".repeat(big)}\r`,
+      `\`\`\`${" \t".repeat(big)}x\u2028`,
+      `~~~${"\t".repeat(big)}${"`".repeat(big)}\r`,
+      `:::a${"\t".repeat(big)}x`,
+      `:::a${" ".repeat(big)}{${"\t".repeat(big)}`,
+      `:::a${"{".repeat(big)}`,
+      `:::${":".repeat(big)}\t${"a".repeat(big)}\t`,
+      `>[!tip]${"\t".repeat(big)}\r`,
+      `>${"\t".repeat(big)}[!${"note".repeat(big / 4)}`,
+      `>${"[!tip]".repeat(big / 6)}${"\t".repeat(big)}\r`,
+      // The parts of an info string.
+      `a="${"x".repeat(big)}`,
+      'a="x '.repeat(big / 5),
+      "a='x ".repeat(big / 5),
+      "{ 1 ".repeat(big / 4),
+      `{${" 1,".repeat(big)}`,
+      `${"a".repeat(big)}=`,
+      `${"-".repeat(big)}="`,
+      // The end of a heading line.
+      `# a${" #".repeat(big)}x`,
+      `# a${"\t".repeat(big)}x${"\t".repeat(big)}`,
+      `# ${"#".repeat(big)}${" ".repeat(big)}x`,
+    ];
+    const started = performance.now();
+    for (const line of lines) {
+      markLinkedImages(line);
+      closesFence(line, "`", 3);
+      matchFence(line);
+      matchDirective(line);
+      matchAlert(line);
+      infoParts(line);
+      headingTailStart(line);
+      prepare(line);
+      prepare(`${line}\n\n:::note\n${line}\n:::\n\n> [!note] ${line}\n${line}`);
+    }
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 });
