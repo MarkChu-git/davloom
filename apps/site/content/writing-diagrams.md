@@ -47,6 +47,23 @@ flowchart LR
 ```
 ````
 
+A sequence diagram shows who sends what, in order:
+
+````md example
+```mermaid
+sequenceDiagram
+  accTitle: How a file is uploaded
+  accDescr: The client sends PUT to the Worker, the Worker stores the file and answers 201 Created.
+  participant C as WebDAV client
+  participant W as Worker
+  participant S as Storage
+  C->>W: PUT /dav/notes.txt
+  W->>S: Store the file
+  S-->>W: Stored
+  W-->>C: 201 Created
+```
+````
+
 ## Math
 
 Text between dollar signs is a formula in LaTeX syntax, set by [KaTeX](https://katex.org), as in

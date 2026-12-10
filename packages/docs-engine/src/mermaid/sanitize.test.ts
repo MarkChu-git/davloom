@@ -228,3 +228,106 @@ describe("the rules for values and attributes", () => {
     }
   });
 });
+
+describe("sanitizeSvg: elements where only text may be", () => {
+  const OUTSIDE = "example.invalid";
+
+  it.each([
+    [
+      "a style sheet in a title",
+      `<svg><title><style><g>{}body{background:url(https://${OUTSIDE}/x) red!important}</g></style></title></svg>`,
+    ],
+    [
+      "a style sheet in a description",
+      `<svg><desc><style>body{background:url(https://${OUTSIDE})}</style></desc></svg>`,
+    ],
+    [
+      "a group in a style sheet",
+      `<svg><style><g>body{background:url(https://${OUTSIDE})}</g></style></svg>`,
+    ],
+    [
+      "a text in a style sheet",
+      `<svg><style><text>body{background:url(https://${OUTSIDE})}</text></style></svg>`,
+    ],
+    [
+      "a style sheet in a style sheet",
+      `<svg><style><style>@import url(https://${OUTSIDE});</style></style></svg>`,
+    ],
+    [
+      "a link in a title",
+      `<svg><title><a href="#x"><style>*{background:url(https://${OUTSIDE})}</style></a></title></svg>`,
+    ],
+    [
+      "a group in a title",
+      `<svg><g><title><g><style>*{background:url(https://${OUTSIDE})}</style></g></title></g></svg>`,
+    ],
+    ["a group in a description", `<svg><desc><g id="x"><text>${OUTSIDE}</text></g></desc></svg>`],
+    [
+      "a label in a title",
+      `<svg><title><foreignObject><div>${OUTSIDE}</div></foreignObject></title></svg>`,
+    ],
+  ])("drops %s", (_name, xml) => {
+    const out = sanitizeSvg(xml);
+    expect(out).not.toContain(OUTSIDE);
+    expect(out).not.toMatch(/<(title|desc|style)[^>]*><[a-z]/);
+    expect(out.startsWith("<svg")).toBe(true);
+  });
+
+  it("keeps the text of a title, a description and a style sheet", () => {
+    expect(
+      sanitizeSvg("<svg><title>Flow</title><desc>A to B</desc><style>.a{fill:#fff}</style></svg>"),
+    ).toBe("<svg><title>Flow</title><desc>A to B</desc><style>.a{fill:#fff}</style></svg>");
+  });
+
+  it("checks the CSS of every text inside a style sheet", () => {
+    const out = sanitizeSvg(
+      `<svg><style>.a{fill:#fff}<![CDATA[body{background:url(https://${OUTSIDE})}]]>.b{fill:#000}</style></svg>`,
+    );
+    expect(out).not.toContain(OUTSIDE);
+    expect(out).toContain(".a{fill:#fff}");
+  });
+});
+
+describe("sanitizeSvg: attributes of HTML that fetch", () => {
+  it.each([
+    ["table", "background"],
+    ["td", "background"],
+    ["div", "background"],
+    ["span", "srcset"],
+    ["p", "poster"],
+    ["div", "ping"],
+    ["div", "data"],
+    ["div", "cite"],
+    ["div", "longdesc"],
+    ["div", "manifest"],
+    ["div", "src"],
+    ["div", "action"],
+    ["div", "formaction"],
+    ["div", "lowsrc"],
+    ["div", "unknown"],
+  ])("drops %s %s", (element, attribute) => {
+    const out = sanitizeSvg(
+      `<svg><foreignObject><${element} ${attribute}="https://example.invalid/x" class="kept">a</${element}></foreignObject></svg>`,
+    );
+    expect(out).not.toContain("example.invalid");
+    expect(out).toContain('class="kept"');
+  });
+
+  it.each(["background", "srcset", "ping", "data", "cite"])("drops %s on SVG", (attribute) => {
+    const out = sanitizeSvg(`<svg><g ${attribute}="https://example.invalid/x" id="kept"/></svg>`);
+    expect(out).not.toContain("example.invalid");
+    expect(out).toContain('id="kept"');
+  });
+
+  it.each([
+    [["class", "a"], true],
+    [["style", "color:red"], true],
+    [["aria-hidden", "true"], true],
+    [["colspan", "2"], true],
+    [["background", "x"], false],
+    [["width", "2"], false],
+    [["data-x", "1"], false],
+  ] as const)("on HTML, isSafeAttribute(%j) is %s", (attribute, expected) => {
+    expect(isSafeAttribute(attribute, true)).toBe(expected);
+  });
+});

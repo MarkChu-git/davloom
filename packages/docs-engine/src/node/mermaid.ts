@@ -69,7 +69,7 @@ export interface MermaidRenderOptions {
 }
 
 /** Changes when what the renderer writes changes, so every cached diagram is drawn again. */
-export const RENDERER_VERSION = "2";
+export const RENDERER_VERSION = "3";
 
 /** The address the page the diagrams are drawn in has; it never leaves the browser. */
 const ORIGIN = "https://docs-engine-mermaid.invalid";
@@ -83,22 +83,29 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
 };
 
 /**
- * What runs in the page for each diagram: waits for the fonts its text needs, then draws it once
- * per configuration and gives back each SVG as XML. A string, so that it reaches the browser as
- * written.
+ * What runs in a freshly loaded page for one drawing: waits for the fonts its text needs, draws the
+ * diagram in one configuration and gives back the SVG as XML, read in an inert document. Some
+ * diagrams call Math.random (a gitGraph names its commits with it), so the page's random numbers
+ * are a sequence seeded from the diagram's key (mulberry32): both drawings, and every build, get
+ * the same. A string, so that it reaches the browser as written.
  */
-export const BROWSER_DRAW = `async ({ source, id, configs, fontFamily }) => {
+export const BROWSER_DRAW = `async ({ source, id, config, fontFamily }) => {
+  let seed = 0;
+  for (const ch of id) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) >>> 0;
+  Math.random = () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
   try { await document.fonts.load("14px " + fontFamily, source); } catch {}
   await document.fonts.ready;
-  const drawn = [];
-  for (const config of configs) {
-    window.mermaid.initialize(config);
-    const { svg } = await window.mermaid.render(id, source);
-    const box = document.createElement("div");
-    box.innerHTML = svg;
-    drawn.push(new XMLSerializer().serializeToString(box.firstElementChild));
-  }
-  return drawn;
+  window.mermaid.initialize(config);
+  const { svg } = await window.mermaid.render(id, source);
+  const root = new DOMParser().parseFromString(svg, "text/html").body.firstElementChild;
+  if (root === null) throw new Error("Mermaid drew nothing");
+  return new XMLSerializer().serializeToString(root);
 }`;
 
 /** Where Mermaid is installed for a host, and its version, read from its `package.json`. */
@@ -115,11 +122,9 @@ export const mermaidPackage = async (
   return { dist: join(dirname(manifest), "dist"), version };
 };
 
-/** The two SVGs the page gave back, or an error when it gave anything else. */
-export const asDrawings = (value: unknown): [light: string, dark: string] => {
-  if (Array.isArray(value) && typeof value[0] === "string" && typeof value[1] === "string") {
-    return [value[0], value[1]];
-  }
+/** The SVG the page gave back, or an error when it gave anything else. */
+export const asDrawing = (value: unknown): string => {
+  if (typeof value === "string" && value !== "") return value;
   throw new Error("The page gave back no drawing");
 };
 
@@ -129,10 +134,9 @@ const sha256 = (text: string): string => createHash("sha256").update(text).diges
 const isInside = (path: string, directories: readonly string[]): boolean =>
   directories.some((directory) => path.startsWith(directory + sep));
 
-/** The page the diagrams are drawn in: the host's stylesheets, then Mermaid. */
+/** The page the diagrams are drawn in, which serves the host's stylesheets and their fonts. */
 const openPage = async (
   browser: RenderBrowser,
-  mermaidScript: string,
   stylesheets: readonly string[],
 ): Promise<RenderPage> => {
   const page = await browser.newPage();
@@ -160,9 +164,18 @@ const openPage = async (
       await route.fulfill({ status: 404, body: "" });
     }
   });
+  return page;
+};
+
+/**
+ * Loads the page again, with Mermaid new in it. Mermaid numbers the ids of some diagrams (the
+ * actors of a sequence, the classes of a class diagram) with counters that keep counting from one
+ * drawing to the next, so each drawing starts in a page of its own: the light and the dark drawing
+ * then have the same ids, and a diagram is drawn the same whichever was drawn before it.
+ */
+const loadMermaid = async (page: RenderPage, mermaidScript: string): Promise<void> => {
   await page.goto(`${ORIGIN}/`);
   await page.addScriptTag({ path: mermaidScript });
-  return page;
 };
 
 /** Playwright's Chromium, resolved from the host's directory. */
@@ -237,20 +250,25 @@ export const renderMermaid = async (
     return result;
   }
   try {
-    const page = await openPage(browser, mermaidScript, stylesheets);
+    const page = await openPage(browser, stylesheets);
     await mkdir(cacheDir, { recursive: true });
-    for (const source of missing) {
+    const drawIn = async (source: string, mode: "light" | "dark"): Promise<string> => {
+      await loadMermaid(page, mermaidScript);
       const id = diagramKey(source);
       const args = {
         source,
         id,
-        configs: [mermaidConfig(settings, "light", id), mermaidConfig(settings, "dark", id)],
+        config: mermaidConfig(settings, mode, id),
         fontFamily: settings.fontFamily,
       };
+      return sanitizeSvg(
+        asDrawing(await page.evaluate(`(${BROWSER_DRAW})(${JSON.stringify(args)})`)),
+      );
+    };
+    for (const source of missing) {
       let svg: string;
       try {
-        const drawn = asDrawings(await page.evaluate(`(${BROWSER_DRAW})(${JSON.stringify(args)})`));
-        svg = mergeSchemes(sanitizeSvg(drawn[0]), sanitizeSvg(drawn[1]));
+        svg = mergeSchemes(await drawIn(source, "light"), await drawIn(source, "dark"));
       } catch (error) {
         give(
           `The Mermaid diagram that starts "${source.split("\n")[0]}" was not drawn: ${messageOf(error)}.`,

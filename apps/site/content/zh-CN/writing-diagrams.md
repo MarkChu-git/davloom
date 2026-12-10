@@ -38,6 +38,23 @@ flowchart LR
 ```
 ````
 
+时序图按先后顺序展示谁向谁发送了什么：
+
+````md example
+```mermaid
+sequenceDiagram
+  accTitle: 文件如何上传
+  accDescr: 客户端向 Worker 发送 PUT，Worker 把文件存入存储，然后返回 201 Created。
+  participant C as WebDAV 客户端
+  participant W as Worker
+  participant S as 存储
+  C->>W: PUT /dav/notes.txt
+  W->>S: 保存文件
+  S-->>W: 已保存
+  W-->>C: 201 Created
+```
+````
+
 ## 数学公式
 
 美元符号之间的文字是 LaTeX 语法的公式，与 Fumadocs 一样由 [KaTeX](https://katex.org) 排版。单独占行的两个美元符号构成公式块，`math` 代码块也一样。KaTeX 的样式和字体只在有公式的页面加载。

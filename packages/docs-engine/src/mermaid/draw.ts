@@ -14,11 +14,12 @@ export type Drawing =
   | { readonly svg: string }
   | { readonly svg?: undefined; readonly light: string; readonly dark: string };
 
-/** The XML of the SVG Mermaid wrote, as the browser reads it. */
+/**
+ * The XML of the SVG Mermaid wrote, as the browser reads it, in an inert document of its own: the
+ * page's document never holds it before sanitizeSvg has cleaned it.
+ */
 const asXml = (svg: string): string => {
-  const box = document.createElement("div");
-  box.innerHTML = svg;
-  const root = box.firstElementChild;
+  const root = new DOMParser().parseFromString(svg, "text/html").body.firstElementChild;
   if (root === null) throw new Error("Mermaid drew nothing");
   return new XMLSerializer().serializeToString(root);
 };

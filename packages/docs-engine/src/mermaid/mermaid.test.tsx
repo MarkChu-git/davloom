@@ -166,6 +166,18 @@ describe("drawDiagram", () => {
     expect(drawing.svg).not.toContain("alert");
   });
 
+  it("reads Mermaid's SVG in an inert document, never in the page's", async () => {
+    const created = vi.spyOn(document, "createElement");
+    const parsed = vi.spyOn(DOMParser.prototype, "parseFromString");
+    const { api } = fakeMermaid();
+    await drawDiagram(api, "graph TD", DEFAULT_SETTINGS);
+    expect(created).not.toHaveBeenCalled();
+    expect(parsed).toHaveBeenCalledTimes(2);
+    expect(parsed.mock.calls.every(([, type]) => type === "text/html")).toBe(true);
+    created.mockRestore();
+    parsed.mockRestore();
+  });
+
   it("gives each mode its own picture when the two cannot be merged", async () => {
     const { api } = fakeMermaid({ shapes: true });
     const drawing = await drawDiagram(api, "graph TD", DEFAULT_SETTINGS);

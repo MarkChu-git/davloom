@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../mermaid/config";
 import {
-  asDrawings,
+  asDrawing,
   asServedScript,
   BROWSER_DRAW,
   DIAGRAMS_MODULE,
@@ -77,17 +77,28 @@ const hostDir = (options: { mermaid?: boolean | string; playwright?: boolean } =
 type Handler = Parameters<RenderPage["route"]>[1];
 
 /**
- * A browser whose page draws like Mermaid: a box in the configuration's primary color. `draw`
- * changes what the page gives back for a diagram's text.
+ * A browser whose page draws like Mermaid: a box in the configuration's primary color, in a group
+ * whose id comes from a counter that, as Mermaid's own, keeps counting until the page is loaded
+ * again. `draw` changes what the page gives back for a diagram's text.
  */
-const fakeBrowser = (draw?: (source: string, colors: string[]) => unknown) => {
-  const seen = { launched: 0, closed: 0, scripts: [] as string[], drawn: [] as string[] };
+const fakeBrowser = (draw?: (source: string, color: string, dark: boolean) => unknown) => {
+  const seen = {
+    launched: 0,
+    closed: 0,
+    loads: 0,
+    scripts: [] as string[],
+    drawn: [] as string[],
+  };
   let handler: Handler | undefined;
+  let counter = 0;
   const page: RenderPage = {
     route: async (_url, next) => {
       handler = next;
     },
-    goto: async () => undefined,
+    goto: async () => {
+      seen.loads++;
+      counter = 0;
+    },
     addScriptTag: async ({ path }) => {
       seen.scripts.push(path);
     },
@@ -97,15 +108,13 @@ const fakeBrowser = (draw?: (source: string, colors: string[]) => unknown) => {
       const args = JSON.parse(expression.slice(BROWSER_DRAW.length + 3, -1)) as {
         source: string;
         id: string;
-        configs: { themeVariables: { primaryColor: string } }[];
+        config: { themeVariables: { primaryColor: string; darkMode: boolean } };
       };
       seen.drawn.push(args.source);
-      const colors = args.configs.map((config) => config.themeVariables.primaryColor);
-      if (draw !== undefined) return draw(args.source, colors);
-      return colors.map(
-        (color) =>
-          `<svg id="${args.id}" viewBox="0 0 100 20"><rect fill="${color}"/><script>x</script></svg>`,
-      );
+      const { primaryColor, darkMode } = args.config.themeVariables;
+      if (draw !== undefined) return draw(args.source, primaryColor, darkMode);
+      const actor = `actor${counter++}`;
+      return `<svg id="${args.id}" viewBox="0 0 100 20"><g id="${actor}"><rect fill="${primaryColor}"/></g><script>x</script></svg>`;
     },
   };
   const browser: RenderBrowser = {
@@ -157,10 +166,19 @@ describe("renderMermaid", () => {
     expect(Object.keys(drawn)).toEqual(["graph TD", "graph LR"]);
     expect(drawn["graph TD"]).toContain("light-dark(#ffffff, #1e1e1e)");
     expect(drawn["graph TD"]).not.toContain("script");
-    expect(browser.seen).toMatchObject({ launched: 1, closed: 1, drawn: ["graph TD", "graph LR"] });
-    expect(browser.seen.scripts).toEqual([
-      join(root, "node_modules", "mermaid", "dist", "mermaid.min.js"),
-    ]);
+    expect(browser.seen).toMatchObject({
+      launched: 1,
+      closed: 1,
+      // Each drawing in a page loaded for it, so Mermaid's counters start again.
+      loads: 4,
+      drawn: ["graph TD", "graph TD", "graph LR", "graph LR"],
+    });
+    expect(drawn["graph TD"]).toContain('id="actor0"');
+    expect(browser.seen.scripts).toEqual(
+      Array.from({ length: 4 }, () =>
+        join(root, "node_modules", "mermaid", "dist", "mermaid.min.js"),
+      ),
+    );
     // In the host's cache by default.
     expect(readdirSync(join(root, "node_modules", ".cache", "docs-engine-mermaid"))).toHaveLength(
       2,
@@ -228,24 +246,21 @@ describe("renderMermaid", () => {
   });
 
   it.each([
-    ["gives back no drawing", () => "nothing", "The page gave back no drawing"],
+    ["gives back no drawing", () => "", "The page gave back no drawing"],
+    ["gives back something else", () => ["<svg/>"], "The page gave back no drawing"],
     ["throws Mermaid's error", () => Promise.reject(new Error("Parse error\nmore")), "Parse error"],
     [
       "draws other shapes in the dark mode",
-      (_source: string, colors: string[]) => [
-        `<svg><rect fill="${colors[0]}"/></svg>`,
-        `<svg><circle fill="${colors[1]}"/></svg>`,
-      ],
+      (_source: string, color: string, dark: boolean) =>
+        dark ? `<svg><circle fill="${color}"/></svg>` : `<svg><rect fill="${color}"/></svg>`,
       "other elements",
     ],
     ["throws something else", () => Promise.reject("odd"), "odd"],
   ])("leaves out a diagram whose page %s", async (_name, draw, message) => {
     const log = vi.fn();
     const { root } = hostDir();
-    const browser = fakeBrowser((source, colors) =>
-      source === "bad"
-        ? draw(source, colors)
-        : colors.map((color) => `<svg><g fill="${color}"/></svg>`),
+    const browser = fakeBrowser((source, color, dark) =>
+      source === "bad" ? draw(source, color, dark) : `<svg><g fill="${color}"/></svg>`,
     );
     const drawn = await renderMermaid({
       root,
@@ -258,7 +273,7 @@ describe("renderMermaid", () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining(message));
     expect(browser.seen.closed).toBe(1);
 
-    const strict = fakeBrowser(() => draw("bad", ["#fff", "#000"]));
+    const strict = fakeBrowser((source, color, dark) => draw(source, color, dark));
     await expect(
       renderMermaid({ root, sources: ["bad"], required: true, launch: strict.launch }),
     ).rejects.toThrow(MermaidBuildError);
@@ -339,26 +354,14 @@ describe("mermaidPackage", () => {
   });
 });
 
-describe("asDrawings", () => {
-  it.each([
-    [
-      ["a", "b"],
-      ["a", "b"],
-    ],
-    [
-      ["a", "b", "c"],
-      ["a", "b"],
-    ],
-  ])("takes %j", (value, drawings) => {
-    expect(asDrawings(value)).toEqual(drawings);
+describe("asDrawing", () => {
+  it("takes an SVG", () => {
+    expect(asDrawing("<svg/>")).toBe("<svg/>");
   });
 
-  it.each([[undefined], ["ab"], [["a"]], [["a", 1]], [[1, "b"]], [{ 0: "a", 1: "b" }]])(
-    "refuses %j",
-    (value) => {
-      expect(() => asDrawings(value)).toThrow("no drawing");
-    },
-  );
+  it.each([[undefined], [""], [["<svg/>"]], [1], [{ svg: "<svg/>" }]])("refuses %j", (value) => {
+    expect(() => asDrawing(value)).toThrow("no drawing");
+  });
 });
 
 describe("asServedScript", () => {
@@ -440,7 +443,7 @@ describe("docsMermaid", () => {
     expect(code).toContain('"graph TD":');
     expect(ctx.watched).toEqual([file]);
     await plugin.load.call(ctx, `\0${DIAGRAMS_MODULE}`);
-    expect(browser.seen.drawn).toEqual(["graph TD"]);
+    expect(browser.seen.drawn).toEqual(["graph TD", "graph TD"]);
 
     plugin.watchChange("/elsewhere.md");
     await plugin.load.call(ctx, `\0${DIAGRAMS_MODULE}`);

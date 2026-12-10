@@ -82,6 +82,56 @@ const HTML_ELEMENTS = new Set([
   "hr",
 ]);
 
+/**
+ * The elements that hold only text. `title` and `desc` are where an HTML page reads HTML again
+ * inside an SVG, so an element in them would be HTML, a `<style>` a stylesheet of the whole page;
+ * and an element in a `<style>` would hide its CSS from sanitizeCss.
+ */
+const TEXT_ONLY = new Set(["style", "title", "desc"]);
+
+/**
+ * The attributes an element of HTML inside a `foreignObject` keeps: none that names an address, as
+ * `background`, `src`, `srcset`, `poster`, `ping`, `data`, `cite` or `longdesc` do.
+ */
+const HTML_ATTRIBUTES = new Set([
+  "class",
+  "style",
+  "id",
+  "dir",
+  "lang",
+  "title",
+  "role",
+  "colspan",
+  "rowspan",
+  "align",
+  "valign",
+  "xmlns",
+]);
+
+/** The attributes of HTML that make a browser fetch or send to an address; none is kept anywhere. */
+const ADDRESS_ATTRIBUTES = new Set([
+  "src",
+  "srcset",
+  "srcdoc",
+  "background",
+  "poster",
+  "action",
+  "formaction",
+  "ping",
+  "data",
+  "cite",
+  "longdesc",
+  "manifest",
+  "codebase",
+  "archive",
+  "classid",
+  "lowsrc",
+  "dynsrc",
+  "usemap",
+  "profile",
+  "icon",
+]);
+
 /** The attributes with a namespace that are kept; any other with a `:` goes. */
 const NAMESPACED = new Set(["xmlns:xlink", "xlink:href", "xml:space", "xml:lang"]);
 
@@ -136,15 +186,16 @@ export const isSafeValue = (value: string): boolean => {
   return FORBIDDEN.every((word) => !text.includes(word)) && urlsAreLocal(text);
 };
 
-/** Whether an attribute is kept, by its name and value. */
-export const isSafeAttribute = ([name, value]: XmlAttribute): boolean => {
+/**
+ * Whether an attribute is kept, by its name and value, on an element of SVG or, with `html`, on an
+ * element of HTML inside a `foreignObject`.
+ */
+export const isSafeAttribute = ([name, value]: XmlAttribute, html = false): boolean => {
   const lower = name.toLowerCase();
-  if (lower.startsWith("on")) return false;
+  if (lower.startsWith("on") || ADDRESS_ATTRIBUTES.has(lower)) return false;
+  if (html && !HTML_ATTRIBUTES.has(lower) && !lower.startsWith("aria-")) return false;
   if (name.includes(":") && !NAMESPACED.has(name)) return false;
   if (lower === "href" || lower === "xlink:href") return value.trim().startsWith("#");
-  if (lower === "src" || lower === "srcdoc" || lower === "action" || lower === "formaction") {
-    return false;
-  }
   return isSafeValue(value);
 };
 
@@ -172,12 +223,14 @@ interface Open {
   readonly kept: boolean;
   /** Inside a `foreignObject`, where HTML is read. */
   readonly html: boolean;
+  /** Inside a `<style>`, so its text is CSS. */
+  readonly css: boolean;
 }
 
 /**
  * The SVG of a diagram with only what draws kept: the listed elements, their attributes without
- * event handlers, addresses outside the diagram or script in CSS, no comments and no processing
- * instructions. The text must be XML, as `XMLSerializer` writes it; the result is for the inside
+ * event handlers, addresses outside the diagram or script in CSS, no element inside a `style`,
+ * `title` or `desc`, no comments and no processing instructions. The text must be XML, as `XMLSerializer` writes it; the result is for the inside
  * of an HTML page.
  */
 export const sanitizeSvg = (xml: string): string => {
@@ -188,7 +241,7 @@ export const sanitizeSvg = (xml: string): string => {
     const parent = top();
     if (token.type === "text") {
       if (parent?.kept === false) continue;
-      out.push(parent?.name === "style" ? { type: "text", text: sanitizeCss(token.text) } : token);
+      out.push(parent?.css === true ? { type: "text", text: sanitizeCss(token.text) } : token);
       continue;
     }
     if (token.type === "close") {
@@ -203,9 +256,15 @@ export const sanitizeSvg = (xml: string): string => {
     const allowed = html ? HTML_ELEMENTS.has(token.name) : SVG_ELEMENTS.has(token.name);
     // The first element must be the `<svg>` itself.
     const kept =
-      parent?.kept !== false && allowed && (parent !== undefined || token.name === "svg");
-    if (kept) out.push({ ...token, attrs: token.attrs.filter(isSafeAttribute) });
-    if (!token.empty) stack.push({ name: token.name, kept, html });
+      parent?.kept !== false &&
+      allowed &&
+      !TEXT_ONLY.has(parent?.name ?? "") &&
+      (parent !== undefined || token.name === "svg");
+    if (kept) {
+      out.push({ ...token, attrs: token.attrs.filter((attr) => isSafeAttribute(attr, html)) });
+    }
+    const css = parent?.css === true || token.name === "style";
+    if (!token.empty) stack.push({ name: token.name, kept, html, css });
   }
   for (const open of stack.toReversed()) {
     if (open.kept) out.push({ type: "close", name: open.name });

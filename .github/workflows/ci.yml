@@ -245,7 +245,11 @@ jobs:
       # The build reads the date of each page's last commit from git for "Last updated".
       - name: Let git read the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # The image has the Chromium the build draws the Mermaid diagrams in, so every diagram must
+      # be drawn, as in the Deploy workflow.
       - name: Build the site
+        env:
+          DAVLOOM_MERMAID_REQUIRED: "1"
         run: bun run --filter @davloom/site build
       # SITE_SHARD makes the config run the spec files that tests/integration/compat/shards/plan.ts
       # gives this shard by the seconds they took (site-weights.json), not an equal count of tests.

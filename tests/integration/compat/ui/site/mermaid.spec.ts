@@ -24,6 +24,12 @@ const DIAGRAM = {
   },
 } as const;
 
+/** The guide's sequence diagram: its name and its participants, in each language. */
+const SEQUENCE = {
+  en: { name: "How a file is uploaded", actors: ["WebDAV client", "Worker", "Storage"] },
+  "zh-CN": { name: "文件如何上传", actors: ["WebDAV 客户端", "Worker", "存储"] },
+} as const;
+
 /** Mermaid's own files, which a page whose diagrams the build drew never asks for. */
 const MERMAID_FILES = /\/assets\/mermaid-\d[^/]*\//;
 
@@ -104,6 +110,28 @@ test.describe("a Mermaid diagram the build drew", () => {
       await expect(figure(page, locale).locator("pre")).toContainText(DIAGRAM[locale].source);
       await expect(page.getByRole("alert")).toHaveCount(0);
       expect(asked.filter((url) => MERMAID_FILES.test(url))).toEqual([]);
+    });
+  }
+
+  // Mermaid numbers the ids of a sequence diagram's parts, so the build draws each color mode in a
+  // page of its own; otherwise the two drawings cannot be made one and the diagram is not drawn.
+  for (const locale of LOCALES) {
+    test(`includes a sequence diagram as inline SVG, in ${locale}`, async ({ request, page }) => {
+      const { name, actors } = SEQUENCE[locale];
+      const html = await (await request.get(guide(locale))).text();
+      const start = html.indexOf(`aria-label="${name}"`);
+      expect(start).toBeGreaterThan(-1);
+      const diagram = html.slice(start, html.indexOf("</figure>", start));
+      expect(diagram).toContain("<svg");
+      expect(diagram).toContain('aria-roledescription="sequence"');
+      expect(diagram).toContain("light-dark(");
+      expect(diagram).not.toContain("<script");
+      await page.goto(guide(locale));
+      const sequence = page.getByRole("figure", { name }).getByRole("img", { name });
+      await expect(sequence).toBeVisible();
+      for (const actor of actors) {
+        await expect(sequence.getByText(actor, { exact: true }).first()).toBeVisible();
+      }
     });
   }
 
