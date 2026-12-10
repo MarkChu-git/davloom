@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { inMain, readHtml, readPage } from "./html";
 import {
   COPY,
+  DIST,
   GITHUB,
   LOCALES,
   PAGES,
@@ -30,19 +34,24 @@ const order = async (page: Page, locale: Locale) => {
 
 test.describe("the sidebar", () => {
   for (const locale of LOCALES) {
-    test(`lists every page in ${locale}, once, and marks the one that is open`, async ({
-      page,
-    }) => {
+    const pages = DOCS.filter((candidate) => candidate.locale === locale);
+
+    test(`lists every page in ${locale}, once`, async ({ page }) => {
       const hrefs = await order(page, locale);
-      expect(hrefs.length).toBe(DOCS.filter((candidate) => candidate.locale === locale).length);
+      expect(hrefs.length).toBe(pages.length);
       expect(new Set(hrefs).size).toBe(hrefs.length);
-      for (const href of hrefs) {
-        await page.goto(href);
-        const current = sidebarOf(page, locale).locator('[aria-current="page"]');
-        await expect(current, href).toHaveCount(1);
-        await expect(current).toHaveAttribute("href", href);
-      }
+      expect(hrefs.toSorted()).toEqual(pages.map((entry) => entry.path).toSorted());
     });
+
+    // One test for each page, so a page that is missing or marked wrong is named by its test.
+    for (const entry of pages) {
+      test(`marks ${entry.path} in ${locale} as the one that is open`, async ({ page }) => {
+        await page.goto(entry.path);
+        const current = sidebarOf(page, locale).locator('[aria-current="page"]');
+        await expect(current, entry.path).toHaveCount(1);
+        await expect(current).toHaveAttribute("href", entry.path);
+      });
+    }
   }
 
   test("takes the visitor to a page by a click", async ({ page }) => {
@@ -67,31 +76,49 @@ test.describe("the sidebar", () => {
 });
 
 test.describe("the pager", () => {
-  for (const locale of LOCALES) {
-    test(`walks the whole documentation forward and back in ${locale}`, async ({ page }) => {
-      const hrefs = await order(page, locale);
+  // The walk through the whole documentation, one step for each page: from the page, forward to
+  // the page the sidebar lists after it, and back. Together the steps are the walk, each in a
+  // budget of its own, and the first page has no way back and the last no way on.
+  for (const entry of DOCS) {
+    const locale = entry.locale;
+    test(`walks forward from ${entry.path} in ${locale} to the next page and back`, async ({
+      page,
+      request,
+    }) => {
+      // The sidebar's order is in the HTML of the first page: no browser is needed to read it.
+      const hrefs = await readPage(request, `${prefix(locale)}/docs`, (document) =>
+        [
+          ...(document
+            .querySelector(`nav[aria-label="${COPY[locale]["nav.documentation"]}"]`)
+            ?.querySelectorAll("a[href]") ?? []),
+        ].map((link) => link.getAttribute("href") ?? ""),
+      );
+      const at = hrefs.indexOf(entry.path);
+      expect(at, `${entry.path} is in the sidebar`).toBeGreaterThanOrEqual(0);
       const previous = page.getByRole("link", {
         name: new RegExp(`^${COPY[locale]["pager.previous"]}`),
       });
       const next = page.getByRole("link", { name: new RegExp(`^${COPY[locale]["pager.next"]}`) });
-      await page.goto(hrefs[0] ?? "/");
-      await expect(previous).toHaveCount(0);
-      for (const href of hrefs.slice(1)) {
-        // The page that was left still has its card for a moment, and a page that has just
-        // arrived scrolls to its top: a click that missed is made again.
+      await page.goto(entry.path);
+      if (at === 0) await expect(previous).toHaveCount(0);
+      const following = hrefs[at + 1];
+      if (following === undefined) {
+        await expect(next).toHaveCount(0);
+        return;
+      }
+      // The page that was left still has its card for a moment, and a page that has just
+      // arrived scrolls to its top: a click waits until the card is the one that leads to the
+      // page, and one that missed is made again, unless it already led there.
+      const goes = async (link: typeof next, href: string) => {
+        await expect(link).toHaveAttribute("href", href);
         await expect(async () => {
-          await follow(next);
+          if (new URL(page.url()).pathname === href) return;
+          await follow(link);
           await expect(page).toHaveURL(href, { timeout: 1500 });
         }).toPass();
-      }
-      await expect(next).toHaveCount(0);
-      for (const href of hrefs.toReversed().slice(1)) {
-        await expect(async () => {
-          await follow(previous);
-          await expect(page).toHaveURL(href, { timeout: 1500 });
-        }).toPass();
-      }
-      await expect(previous).toHaveCount(0);
+      };
+      await goes(next, following);
+      await goes(previous, entry.path);
     });
   }
 
@@ -223,101 +250,97 @@ test.describe("code", () => {
   });
 });
 
+// One test for each page of the documentation, so a failure names the page and Playwright spreads
+// the pages over its workers, each with a budget of its own.
 test.describe("links", () => {
-  for (const locale of LOCALES) {
-    test(`point the edit link at the page's source in ${locale}`, async ({ page }) => {
-      const hrefs = await order(page, locale);
-      for (const href of hrefs) {
-        await page.goto(href);
-        const edit = page.getByRole("link", { name: COPY[locale]["doc.edit"] });
-        await expect(edit, href).toHaveCount(1);
-        const target = await edit.getAttribute("href");
-        // A page's source is a Markdown file, or an MDX file for a page written in MDX.
-        expect(target, href).toMatch(
-          new RegExp(`^${GITHUB}/edit/main/(docs|apps/site/content)/.+\\.mdx?$`),
-        );
-        if (locale === "zh-CN") expect(target).toContain("/zh-CN/");
+  for (const entry of DOCS) {
+    // The accessible name of a link is what a browser works out, so this one loads the page.
+    test(`point the edit link of ${entry.path} in ${entry.locale} at the page's source`, async ({
+      page,
+    }) => {
+      await page.goto(entry.path);
+      const edit = page.getByRole("link", { name: COPY[entry.locale]["doc.edit"] });
+      await expect(edit, entry.path).toHaveCount(1);
+      const target = await edit.getAttribute("href");
+      // A page's source is a Markdown file, or an MDX file for a page written in MDX.
+      expect(target, entry.path).toMatch(
+        new RegExp(`^${GITHUB}/edit/main/(docs|apps/site/content)/.+\\.mdx?$`),
+      );
+      if (entry.locale === "zh-CN") expect(target).toContain("/zh-CN/");
+    });
+
+    // What a page links to is in its HTML: no browser is needed to read it.
+    test(`between pages keep the language of ${entry.path} in ${entry.locale}`, async ({
+      request,
+    }) => {
+      const internal = await readPage(request, entry.path, (document) =>
+        inMain(document, "a[href^='/']").map((link) => link.getAttribute("href") ?? ""),
+      );
+      for (const target of internal) {
+        if (entry.locale === "zh-CN") {
+          expect(target, `${entry.path} -> ${target}`).toMatch(/^\/zh(\/|$|#)/);
+        } else expect(target, `${entry.path} -> ${target}`).not.toMatch(/^\/zh(\/|$)/);
       }
     });
   }
 
-  test("between pages keep the language of the page", async ({ page }) => {
-    // One page load for every page of the documentation in both languages: about 10 s in Chromium
-    // and 20 s in WebKit on an idle machine, against the 30 s of one test. The work is the loop
-    // itself, not a hang, so the test gets the longer budget of `test.slow()`.
-    test.slow();
+  test("between pages are found at all: the documentation holds more than twenty of them", async () => {
+    // What no test of one page can notice: that the selector, which those tests rely on, finds
+    // nothing at all. Read from the files the build wrote, which is what the server serves.
     let seen = 0;
-    for (const locale of LOCALES) {
-      for (const href of await order(page, locale)) {
-        await page.goto(href);
-        const internal = await page
-          .getByRole("main")
-          .locator("a[href^='/']")
-          .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
-        seen += internal.length;
-        for (const target of internal) {
-          if (locale === "zh-CN") expect(target, `${href} -> ${target}`).toMatch(/^\/zh(\/|$|#)/);
-          else expect(target, `${href} -> ${target}`).not.toMatch(/^\/zh(\/|$)/);
-        }
-      }
+    for (const entry of DOCS) {
+      const html = readFileSync(resolve(DIST, `${entry.path.slice(1)}.html`), "utf8");
+      seen += await readHtml(html, (document) => inMain(document, "a[href^='/']").length);
     }
     expect(seen).toBeGreaterThan(20);
   });
 });
 
+// Each of these reads the page's HTML alone (`request.get`).
 test.describe("the page itself", () => {
-  test("has one main heading, whose text is the title of the page", async ({ page }) => {
-    for (const doc of DOCS) {
-      await page.goto(doc.path);
-      await expect(page.getByRole("heading", { level: 1 }), doc.path).toHaveCount(1);
-      const title = await page.title();
-      const heading = await page.getByRole("heading", { level: 1 }).innerText();
+  for (const doc of DOCS) {
+    test(`${doc.path} in ${doc.locale} has one main heading, whose text is the title of the page`, async ({
+      request,
+    }) => {
+      const { headings, title, heading } = await readPage(request, doc.path, (document) => ({
+        headings: document.querySelectorAll('h1, [role="heading"][aria-level="1"]').length,
+        title: document.title,
+        heading: document.querySelector("h1")?.textContent ?? "",
+      }));
+      expect(headings, doc.path).toBe(1);
       expect(title, doc.path).toContain(heading.trim().replace(/\s+/g, " ").slice(0, 8));
-    }
-  });
+    });
 
-  test("never skips a level of heading", async ({ page }) => {
-    for (const doc of DOCS) {
-      await page.goto(doc.path);
-      const levels = await page
-        .getByRole("main")
-        .locator("h1, h2, h3, h4, h5, h6")
-        .evaluateAll((headings) => headings.map((heading) => Number(heading.tagName.slice(1))));
+    test(`${doc.path} in ${doc.locale} never skips a level of heading`, async ({ request }) => {
+      const levels = await readPage(request, doc.path, (document) =>
+        inMain(document, "h1, h2, h3, h4, h5, h6").map((heading) =>
+          Number(heading.tagName.slice(1)),
+        ),
+      );
       let seen = 0;
       for (const level of levels) {
         expect(level, `${doc.path}: ${levels.join(",")}`).toBeLessThanOrEqual(seen + 1);
         seen = Math.max(seen, level);
       }
-    }
-  });
+    });
 
-  test("gives every image a description", async ({ page }) => {
-    for (const doc of DOCS) {
-      await page.goto(doc.path);
-      const bad = await page
-        .getByRole("main")
-        .locator("img")
-        .evaluateAll((images) =>
-          images
-            .filter((image) => (image.getAttribute("alt") ?? "").trim() === "")
-            .map((image) => image.getAttribute("src")),
-        );
+    test(`${doc.path} in ${doc.locale} gives every image a description`, async ({ request }) => {
+      const bad = await readPage(request, doc.path, (document) =>
+        inMain(document, "img")
+          .filter((image) => (image.getAttribute("alt") ?? "").trim() === "")
+          .map((image) => image.getAttribute("src")),
+      );
       expect(bad, doc.path).toEqual([]);
-    }
-  });
+    });
 
-  test("gives every table a header", async ({ page }) => {
-    // One page load for each of the documentation's pages (see "between pages keep the language").
-    test.slow();
-    for (const doc of DOCS) {
-      await page.goto(doc.path);
-      const headless = await page
-        .getByRole("main")
-        .locator("table")
-        .evaluateAll(
-          (tables) => tables.filter((table) => table.querySelector("th") === null).length,
-        );
+    test(`${doc.path} in ${doc.locale} gives every table a header`, async ({ request }) => {
+      const headless = await readPage(
+        request,
+        doc.path,
+        (document) =>
+          inMain(document, "table").filter((table) => table.querySelector("th") === null).length,
+      );
       expect(headless, doc.path).toBe(0);
-    }
-  });
+    });
+  }
 });
