@@ -84,18 +84,20 @@ test.describe("what a page fetches", () => {
     }
   });
 
-  test("asks for no Chinese font on an English page, and for one on a Chinese page", async ({
-    page,
-  }) => {
-    for (const entry of PAGES.filter(
-      (candidate) => candidate.locale === "en" && candidate.kind !== "endpoint",
-    )) {
+  // One test for each English page, so each has a budget of its own and a failure names the page.
+  for (const entry of PAGES.filter(
+    (candidate) => candidate.locale === "en" && candidate.kind !== "endpoint",
+  )) {
+    test(`asks for no Chinese font on the English page ${entry.path}`, async ({ page }) => {
       const files = await fetched(page, entry.path);
       expect(
         files.filter((file) => /noto|zh-[A-Za-z0-9_-]+\.css/i.test(file.url)),
         entry.path,
       ).toEqual([]);
-    }
+    });
+  }
+
+  test("asks for a Chinese font on a Chinese page", async ({ page }) => {
     const chinese = await fetched(page, "/zh/docs/quickstart");
     expect(chinese.some((file) => /zh-[A-Za-z0-9_-]+\.css$/.test(file.url))).toBe(true);
   });

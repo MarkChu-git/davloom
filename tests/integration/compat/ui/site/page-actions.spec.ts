@@ -299,19 +299,22 @@ test.describe("the Markdown file", () => {
 test.describe("the Markdown file of every page", () => {
   const DOCS = BUILT.filter((entry) => entry.kind === "docs");
 
-  test("is served for each page of the documentation, in each language, as the text the page is made from", async ({
-    request,
-  }) => {
+  test("is served for the documentation: it has at least twenty pages, in two languages", () => {
     expect(DOCS.length).toBeGreaterThanOrEqual(20);
-    for (const entry of DOCS) {
+  });
+
+  for (const entry of DOCS) {
+    test(`is served for ${entry.path} in ${entry.locale} as the text the page is made from`, async ({
+      request,
+    }) => {
       const response = await request.get(`${entry.path}.md`);
       expect(response.status(), entry.path).toBe(200);
       expect(response.headers()["content-type"], entry.path).toMatch(/^text\/plain\b/);
       const body = await response.text();
       expect(body, entry.path).toBe(markdownOnDisk(entry));
       expect(body, entry.path).toMatch(/^# \S/);
-    }
-  });
+    });
+  }
 
   test("is not offered by a page that has none: the API reference has no page actions", async ({
     page,

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "./fixtures";
+import { readPage } from "./html";
 import { COPY, DIST, PAGES, type SitePage } from "./site";
 
 // What search engines, link previews and crawlers get: the files the site ships, the head of every
@@ -206,14 +207,20 @@ test.describe("the head of a page", () => {
     });
   }
 
-  test("a Chinese page has a Chinese title and description", async ({ page }) => {
-    const chinese: SitePage[] = PAGES.filter((entry) => entry.locale === "zh-CN");
-    for (const entry of chinese) {
-      await page.goto(entry.path);
-      expect(await page.title(), entry.path).toMatch(/[一-鿿]/);
-      expect((await META(page, 'meta[name="description"]')) ?? "", entry.path).toMatch(/[一-鿿]/);
-    }
-  });
+  // One test for each Chinese page, reading its HTML alone: a failure names the page, and none of
+  // them waits for a browser to load every other page.
+  const chinese: SitePage[] = PAGES.filter((entry) => entry.locale === "zh-CN");
+  for (const entry of chinese) {
+    test(`${entry.path} has a Chinese title and description`, async ({ request }) => {
+      const { title, description } = await readPage(request, entry.path, (document) => ({
+        title: document.title,
+        description:
+          document.querySelector('meta[name="description"]')?.getAttribute("content") ?? "",
+      }));
+      expect(title, entry.path).toMatch(/[一-鿿]/);
+      expect(description, entry.path).toMatch(/[一-鿿]/);
+    });
+  }
 
   test("a page is not a duplicate of its other language: the descriptions differ", async ({
     page,
