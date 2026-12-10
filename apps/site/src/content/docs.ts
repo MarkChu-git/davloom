@@ -16,17 +16,25 @@ const sources = import.meta.glob<string>(
   { query: "?raw", import: "default", eager: true },
 );
 
+// The Markdown of the pages written in MDX, which the engine's MDX plugin makes (vite.config.ts),
+// for everything a Markdown page's text is read for. Their scripts are in pages.ts.
+const mdxSources = import.meta.glob<string>("../../content/**/*.mdx", {
+  query: "?markdown",
+  import: "default",
+  eager: true,
+});
+
 declare const DAVLOOM_DOC_DATES: Readonly<Record<string, string>> | undefined;
 
+/** A file's path from the repository root, from its path from this module. */
+const fromRoot = (path: string): string =>
+  path.replace(/^(\.\.\/)+docs\//, "docs/").replace(/^\.\.\/\.\.\/content\//, "apps/site/content/");
+
+const byRoot = <T>(files: Readonly<Record<string, T>>): Record<string, T> =>
+  Object.fromEntries(Object.entries(files).map(([path, value]) => [fromRoot(path), value]));
+
 const content = createDocsContent(nav, {
-  sources: Object.fromEntries(
-    Object.entries(sources).map(([path, text]) => [
-      path
-        .replace(/^(\.\.\/)+docs\//, "docs/")
-        .replace(/^\.\.\/\.\.\/content\//, "apps/site/content/"),
-      text,
-    ]),
-  ),
+  sources: { ...byRoot(sources), ...byRoot(mdxSources) },
   // The date of the last commit of each file, which the build looks up (vite.config.ts); there is
   // none where it was not, such as in the unit tests.
   updated: (file) =>

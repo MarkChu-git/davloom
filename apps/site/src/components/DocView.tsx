@@ -1,9 +1,12 @@
 import { DocPage as EngineDocPage, PageActions } from "@davloom/docs-engine";
+import { mdxComponents } from "@davloom/docs-engine/mdx";
 import { MessageSquareWarning } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { anchorIn, lastUpdated, sourceOf } from "../content/docs";
+import { mdxPages } from "../content/pages";
 import {
   assistantUrl,
+  contentFile,
   docPath,
   editUrl,
   feedbackUrl,
@@ -35,6 +38,8 @@ export const DocView = ({ page }: { page: DocPage }) => {
     (text: string) => rewriteLinks(page.file, text, locale, anchorIn(locale)),
     [page, locale],
   );
+  // A page written in MDX shows its own content; `markdown` still gives its headings.
+  const file = contentFile(page.file, locale);
   const { previous, next } = neighbours(page);
   const group = groupOf(page);
   const target = (other: DocPage) => ({
@@ -45,6 +50,11 @@ export const DocView = ({ page }: { page: DocPage }) => {
     <SiteShell navigation={docsNavigation(page, locale)} section="docs">
       <EngineDocPage
         markdown={markdown}
+        body={
+          mdxPages.isMdx(file) ? (
+            <mdxPages.Page file={file} components={mdxComponents} />
+          ) : undefined
+        }
         resolveLinks={resolveLinks}
         trailLabel={t("doc.breadcrumb")}
         crumbs={[

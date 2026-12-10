@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { gitFileDates } from "@davloom/docs-engine/build";
+import { docsMdx } from "@davloom/docs-engine/mdx/vite";
 import stylex from "@stylexjs/unplugin/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
@@ -20,6 +21,8 @@ const docDates = gitFileDates(
 export default defineConfig({
   define: { DAVLOOM_DOC_DATES: JSON.stringify(docDates) },
   plugins: [
+    // Pages written in MDX (content/*.mdx): compiled here, at build time, into a script each.
+    docsMdx(),
     stylex({
       useCSSLayers: true,
       // Astryx ships compiled without debug, so its style keys are bare hashes; see the same

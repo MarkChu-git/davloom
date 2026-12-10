@@ -26,9 +26,17 @@ export const siteFiles = async <L extends string>({
   nav,
   seo,
   root,
-  read = (file) => readFile(resolve(root, file), "utf8"),
+  read: readFileText = (file) => readFile(resolve(root, file), "utf8"),
 }: SiteFilesOptions<L>): Promise<readonly (readonly [string, string])[]> => {
   const { LOCALES, DEFAULT_LOCALE } = nav.locales;
+  // An MDX page's Markdown is its source without its code; the MDX parser that finds the code loads
+  // only for a site that has an MDX page.
+  const read = async (file: string): Promise<string> => {
+    const text = await readFileText(file);
+    if (!file.endsWith(".mdx")) return text;
+    const { markdownOfMdx } = await import("./mdxMarkdown");
+    return markdownOfMdx(text, file);
+  };
   const markdown = await Promise.all(
     LOCALES.flatMap((locale) =>
       nav.pages.map(

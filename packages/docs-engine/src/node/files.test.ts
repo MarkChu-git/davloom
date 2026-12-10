@@ -3,7 +3,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { TINY_SOURCES, tinyNav, tinySeo } from "../site/fixture";
+import { createSeo } from "../seo/seo";
+import { defineDocsSite } from "../site/config";
+import { TINY_SOURCES, tinyNav, tinySeo, tinySite, type TinyLocale } from "../site/fixture";
+import { createSiteNav } from "../site/nav";
 import { gitFileDates, siteFiles, writeSiteFiles } from "./files";
 
 const made: string[] = [];
@@ -46,6 +49,31 @@ describe("siteFiles", () => {
     expect(byPath.get("llms-full.txt")).toBe(
       tinySeo.llmsFullTxt((page) => TINY_SOURCES[page.file] ?? ""),
     );
+  });
+
+  it("writes an MDX page's Markdown, its source without its code, in each language", async () => {
+    const site = defineDocsSite<TinyLocale>({
+      ...tinySite,
+      groups: [
+        {
+          title: "Start",
+          pages: [{ slug: "", file: "content/index.mdx", label: "Home", description: "Home." }],
+        },
+      ],
+    });
+    const nav = createSiteNav(site);
+    const seo = createSeo(nav, { summary: "s", full: { title: "t", note: "n" } });
+    const sources: Record<string, string> = {
+      "content/index.mdx": 'import A from "./a";\n\n# Home\n\n<A />\n',
+      "content/pt-BR/index.mdx": "export const b = 1;\n\n# Início\n\n{/* nota */}\n\nTexto.\n",
+    };
+    const files = new Map(
+      await siteFiles({ nav, seo, root: "/unused", read: (file) => sources[file] ?? "" }),
+    );
+    expect(files.get("docs.md")).toBe("# Home\n\n<A />\n");
+    expect(files.get("pt/docs.md")).toBe("# Início\n\nTexto.\n");
+    expect(files.get("llms-full.txt")).toContain("# Home\n\n<A />");
+    expect(files.get("llms-full.txt")).not.toContain("import A");
   });
 
   it("reads the files from the root by default, and fails for one that is not there", async () => {

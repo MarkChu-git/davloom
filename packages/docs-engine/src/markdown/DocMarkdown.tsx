@@ -6,6 +6,7 @@ import { useEngineT } from "../i18n/context";
 import { Accordions } from "./Accordions";
 import { CardGrid } from "./CardGrid";
 import { Callout, isCalloutKind } from "./Callout";
+import { useMarkdownExtension } from "./extension";
 import { FileTree } from "./FileTree";
 import { InlineToc } from "./InlineToc";
 import { HeadingLink } from "./HeadingLink";
@@ -153,7 +154,12 @@ const BlocksContext = createContext<readonly Block[]>([]);
 /** What the renderer's code slot draws: a block of the page when the fence is a slot, else the code. */
 const Slot = ({ code, language }: { code: string; language?: string }) => {
   const blocks = use(BlocksContext);
+  const { renderCode } = useMarkdownExtension();
   const block = language === SLOT_LANGUAGE ? blocks[Number.parseInt(code, 10)] : undefined;
+  // A fence an extension draws, as it was written or as `prepare` placed it.
+  const fence = block?.kind === "code" ? block.spec : { code, lang: language };
+  const own = renderCode?.(fence.code, fence.lang);
+  if (own !== undefined) return own;
   return block === undefined ? (
     <DocCode code={code} language={language} />
   ) : (
@@ -176,9 +182,15 @@ export const DocMarkdown = ({
   prepared?: Prepared;
 }): ReactNode => {
   const page = useMemo(() => prepared ?? prepare(source ?? ""), [prepared, source]);
+  const { inlinePlugins } = useMarkdownExtension();
   return (
     <BlocksContext value={page.blocks}>
-      <Markdown contentWidth="100%" codeLanguages={CODE_LANGUAGES} components={COMPONENTS}>
+      <Markdown
+        contentWidth="100%"
+        codeLanguages={CODE_LANGUAGES}
+        components={COMPONENTS}
+        inlinePlugins={inlinePlugins}
+      >
         {page.markdown}
       </Markdown>
     </BlocksContext>

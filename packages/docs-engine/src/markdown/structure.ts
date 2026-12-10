@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 // The shapes inside a container, read from the Markdown the author wrote. Each is plain text that
 // reads well on GitHub as it is: a list of links, a list of names, headings.
 
@@ -6,6 +8,8 @@ export interface CardItem {
   readonly href?: string;
   /** Inline Markdown. */
   readonly description: string;
+  /** What the card says when it is written as JSX (an MDX `Card`'s children), in place of `description`. */
+  readonly content?: ReactNode;
 }
 
 /**

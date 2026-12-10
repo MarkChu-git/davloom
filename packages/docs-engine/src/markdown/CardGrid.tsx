@@ -20,10 +20,14 @@ const Body = ({ item }: { item: CardItem }) => (
     <Text type="large" weight="semibold">
       {item.title}
     </Text>
-    {item.description === "" ? null : (
-      <Text color="secondary">
-        <Markdown display="inline">{item.description}</Markdown>
-      </Text>
+    {item.content === undefined ? (
+      item.description === "" ? null : (
+        <Text color="secondary">
+          <Markdown display="inline">{item.description}</Markdown>
+        </Text>
+      )
+    ) : (
+      <Text color="secondary">{item.content}</Text>
     )}
   </VStack>
 );

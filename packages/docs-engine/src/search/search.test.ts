@@ -8,6 +8,7 @@ import {
   createDocsFinder,
   searchIndex,
   sectionTexts,
+  withoutComponentTags,
   type SearchEntry,
 } from "./search";
 
@@ -346,5 +347,40 @@ describe("createDocsFinder", () => {
     find("a", "pt-BR");
     find("b", "pt-BR");
     expect(entries).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("withoutComponentTags", () => {
+  it.each([
+    ["a line with no tag", "Plain text.", "Plain text."],
+    ["an opening and a closing tag", "<Callout>Text</Callout>", "  Text  "],
+    ["a tag with a title", '<Tab title="macOS">Open it', " macOS Open it"],
+    ["a closing tag of its own", "</Tabs>", "  "],
+    ["a tag that closes itself", '<Card title="Setup" href="/docs" />', " Setup /docs "],
+    [
+      "HTML's lower-case tags, which stay",
+      "a <br> and <link>x</link>",
+      "a <br> and <link>x</link>",
+    ],
+    ["a < that starts no tag", "1 < 2 and a <-arrow", "1 < 2 and a <-arrow"],
+    ["a tag that never closes", "<Callout title", "<Callout title"],
+    ["a < at the end", "a <", "a <"],
+    ["tags one after another", '<A x="1"><B y="2">z', " 1  2 z"],
+  ])("handles %s", (_, line, expected) => {
+    expect(withoutComponentTags(line)).toBe(expected);
+  });
+
+  it("takes time in line with the length of the line", () => {
+    const started = performance.now();
+    withoutComponentTags("<A ".repeat(50_000));
+    withoutComponentTags("<A>".repeat(50_000));
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it("gives an MDX page's search the text and titles of its components, not their names", () => {
+    const sections = sectionTexts(
+      '# Page\n\n<Accordions>\n<Accordion title="Is it free?">\n\nYes.\n\n</Accordion>\n</Accordions>\n',
+    );
+    expect(sections[1]?.text).toBe("Is it free? Yes.");
   });
 });
