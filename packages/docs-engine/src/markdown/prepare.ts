@@ -443,8 +443,8 @@ export const packageInstall = (body: string): string =>
     .split("\n")
     .map((line) => {
       const first = line.trim().split(/\s/, 1)[0] ?? "";
-      // A blank line stays; `npm-run-all` is a package, `npm` and `npx` a command.
-      if (first === "" || first === "npm" || first === "npx") return line;
+      // A blank line and a `#` comment stay; `npm-run-all` is a package, `npm` and `npx` a command.
+      if (first === "" || first.startsWith("#") || first === "npm" || first === "npx") return line;
       return `npm install ${line.trim()}`;
     })
     .join("\n");
@@ -543,9 +543,19 @@ const anchored = (source: string): string => {
  * is an empty line: a component of the page draws it.
  */
 export const anchoredHeading = (line: string, heading: DocHeading): string =>
-  heading.toc === "only"
-    ? ""
-    : `${line.slice(0, headingTextEnd(line))} ${ANCHOR_MARK}${heading.id}${ANCHOR_MARK}`;
+  heading.toc === "only" ? "" : `${line.slice(0, headingTextEnd(line))} ${anchorMark(heading.id)}`;
+
+/**
+ * The anchor written at the end of a heading, between two `ANCHOR_MARK`s, with a backslash before
+ * each ASCII punctuation character but `-`, `.` and `:`, which mean nothing inside a line: so
+ * Markdown and MDX read none of it (`a-_b_-c` is no emphasis), and the renderer shows the anchor
+ * exactly as `headingsOf` made it.
+ */
+export const anchorMark = (id: string): string => {
+  let escaped = "";
+  for (const ch of id) escaped += /^[!-,/;-@[-`{-~]$/.test(ch) ? `\\${ch}` : ch;
+  return `${ANCHOR_MARK}${escaped}${ANCHOR_MARK}`;
+};
 
 /**
  * Where the text of a heading's line ends: before the closing `#`s, the blanks at the end, and the
@@ -553,8 +563,9 @@ export const anchoredHeading = (line: string, heading: DocHeading): string =>
  */
 export const headingTextEnd = (line: string): number => {
   const head = line.slice(0, headingTailStart(line));
-  // The text starts after the `#`s and the blanks that follow them.
+  // The text starts after the up to three spaces, the `#`s and the blanks that follow them.
   let start = 0;
+  while (start < 3 && head[start] === " ") start++;
   while (head[start] === "#") start++;
   while (isSpace(head[start])) start++;
   return start + headingMarks(head.slice(start)).end;

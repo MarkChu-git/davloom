@@ -22,11 +22,18 @@ const MARKED = new RegExp(`\\s*${ANCHOR_MARK}([^${ANCHOR_MARK}]*)${ANCHOR_MARK}$
 /** The anchor `prepare` wrote at the end of a heading's text, and the text without it. */
 const unmark = (children: ReactNode): { anchor?: string; text: ReactNode } => {
   const parts = Children.toArray(children);
-  const last = parts.at(-1);
-  const found = typeof last === "string" ? MARKED.exec(last) : null;
-  if (typeof last !== "string" || found === null) return { text: children };
+  // The anchor is written with a backslash before each punctuation character, and the renderer
+  // may give each escaped character a text of its own: the texts at the end are read as one.
+  let first = parts.length;
+  let last = "";
+  for (let part = parts[first - 1]; typeof part === "string"; part = parts[first - 1]) {
+    last = part + last;
+    first--;
+  }
+  const found = first < parts.length ? MARKED.exec(last) : null;
+  if (found === null) return { text: children };
   const head = last.slice(0, found.index);
-  return { anchor: found[1], text: [...parts.slice(0, -1), head] };
+  return { anchor: found[1], text: [...parts.slice(0, first), head] };
 };
 
 /**

@@ -122,7 +122,10 @@ part of the page, and any other file a code block. The path starts from the page
 `:::section{#name}` container, or the lines of a code file between `#region name` and
 `#endregion`. `lang=` and `meta=` set the code block's language and what follows it. An include
 reads only the files of this repository: a path that leads outside it, or to something that is not
-a plain file, stops the build with an error that names the page.
+a plain file, stops the build with an error that names the page. A `.md` file included into an
+`.mdx` page stays Markdown there: its braces and tags show as text, as on its own page. Where that
+cannot be kept, such as a formula with braces in it, the build stops and names the page, the file
+and its line.
 
 ```md
 ::include[./_includes/shared-note.md]

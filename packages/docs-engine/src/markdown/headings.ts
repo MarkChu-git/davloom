@@ -68,28 +68,24 @@ export interface HeadingMarks {
 
 const isBlank = (ch: string | undefined): boolean => ch !== undefined && /\s/.test(ch);
 
-const NOT_IN_ANCHOR = "{}<>\"'`\\#[]";
+/** A character a chosen anchor may hold: a letter, mark or digit of any script, `-`, `_`, `.` or `:`. */
+const ANCHOR_CHARACTER = /^[\p{L}\p{M}\p{Nd}_.:-]$/u;
 
-/** Whether a chosen anchor is one word without a character that MDX, HTML or a link would read. */
+/**
+ * Whether a chosen anchor is made only of characters that mean the same in an address, in HTML and
+ * in Markdown and MDX text: a quote, an entity (`&quot;`), emphasis (`*x*`), a strikethrough or a
+ * formula would be read by the renderer, and the page's anchor would differ from its outline's.
+ */
 const isAnchorWord = (word: string): boolean => {
-  for (const ch of word) if (isBlank(ch) || NOT_IN_ANCHOR.includes(ch)) return false;
+  for (const ch of word) if (!ANCHOR_CHARACTER.test(ch)) return false;
   return true;
 };
 
-/** Text with each backslash escape of an ASCII punctuation character read as that character. */
-export const unescapeMarkdown = (text: string): string => {
-  let out = "";
-  for (let at = 0; at < text.length; at++) {
-    const ch = text[at];
-    const next = text[at + 1];
-    if (ch === "\\" && next !== undefined && isAsciiPunctuation(next)) {
-      out += next;
-      at++;
-    } else {
-      out += ch;
-    }
-  }
-  return out;
+/** Whether the character at `at` follows an odd number of backslashes, so it is escaped. */
+const isEscaped = (text: string, at: number): boolean => {
+  let slashes = 0;
+  while (at - slashes - 1 >= 0 && text[at - slashes - 1] === "\\") slashes++;
+  return slashes % 2 === 1;
 };
 
 const isAsciiPunctuation = (ch: string): boolean => {
@@ -116,7 +112,8 @@ export const headingMarks = (text: string): HeadingMarks => {
     while (close > 0 && isBlank(text[close - 1])) close--;
     if (close < 2 || text[close - 1] !== "]") break;
     const open = text.lastIndexOf("[", close - 2);
-    if (open === -1) break;
+    // An escaped bracket (`\[#id]`, `[#id\]`) is text the author wanted to show.
+    if (open === -1 || isEscaped(text, open) || isEscaped(text, close - 1)) break;
     const inside = text.slice(open + 1, close - 1);
     const chosen = inside.startsWith("#") ? inside.slice(1).trim() : "";
     // An anchor is one word an address and an MDX page take as it is: no blank, quote, brace,
@@ -136,6 +133,137 @@ export const headingMarks = (text: string): HeadingMarks => {
     ...(id === undefined ? {} : { id }),
     ...(toc === undefined ? {} : { toc }),
   };
+};
+
+/** A piece of a heading's text: what a reader sees, or a bracket or parenthesis a link may be made of. */
+type Piece = { readonly text: string } | { readonly mark: "[" | "]" | "(" | ")" };
+
+/** The length of the run of backticks that starts at `at`. */
+const tickRun = (text: string, at: number): number => {
+  let end = at;
+  while (text[end] === "`") end++;
+  return end - at;
+};
+
+/**
+ * The pieces of a heading's text, read left to right once as CommonMark reads inline text: a
+ * backslash before ASCII punctuation is that character; a code span (`` `x` ``, closed by a run of
+ * as many backticks) is its content as written, with no escape read in it; an unescaped bracket or
+ * parenthesis outside code is a mark a link may use. Where each run of backticks closes is looked up
+ * by its length, a cursor for each length going only forward, so a line of many runs costs one pass.
+ */
+const pieces = (raw: string): Piece[] => {
+  // Every run of backticks, by its length: where each starts, in order.
+  const runs = new Map<number, number[]>();
+  for (let at = 0; at < raw.length;) {
+    const length = tickRun(raw, at);
+    if (length === 0) {
+      at++;
+      continue;
+    }
+    const list = runs.get(length) ?? [];
+    list.push(at);
+    runs.set(length, list);
+    at += length;
+  }
+  const cursors = new Map<number, number>();
+  /** The start of the first run of exactly `length` backticks at or after `from`, or -1. */
+  const closer = (length: number, from: number): number => {
+    const list = runs.get(length) ?? [];
+    let cursor = cursors.get(length) ?? 0;
+    while (cursor < list.length && (list[cursor] ?? 0) < from) cursor++;
+    cursors.set(length, cursor);
+    return list[cursor] ?? -1;
+  };
+
+  const out: Piece[] = [];
+  let text = "";
+  const flush = (): void => {
+    if (text !== "") out.push({ text });
+    text = "";
+  };
+  for (let at = 0; at < raw.length;) {
+    const ch = raw[at] ?? "";
+    const next = raw[at + 1];
+    if (ch === "\\" && next !== undefined && isAsciiPunctuation(next)) {
+      text += next;
+      at += 2;
+    } else if (ch === "`") {
+      const length = tickRun(raw, at);
+      const close = closer(length, at + length);
+      if (close === -1) {
+        text += raw.slice(at, at + length);
+      } else {
+        const code = raw.slice(at + length, close);
+        // One space at each end is taken off when both are there and the code is not only spaces.
+        const padded =
+          code.length > 1 && code.startsWith(" ") && code.endsWith(" ") && code.trim() !== "";
+        text += padded ? code.slice(1, -1) : code;
+        at = close;
+      }
+      at += length;
+    } else if (ch === "[" || ch === "]" || ch === "(" || ch === ")") {
+      flush();
+      out.push({ mark: ch });
+      at++;
+    } else {
+      text += ch;
+      at++;
+    }
+  }
+  flush();
+  return out;
+};
+
+/** A piece as a reader sees it. */
+const shown = (piece: Piece | undefined): string =>
+  piece === undefined ? "" : "mark" in piece ? piece.mark : piece.text;
+
+/**
+ * What a reader sees of a heading's text: escapes read, code spans as their content, and each link
+ * `[text](address)` as its text. Escaped brackets and those inside code are text, never a link.
+ */
+export const headingText = (raw: string): string => {
+  const list = pieces(raw);
+  // For each piece, the index of the next `]` and the next `)` at or after it, so finding a link's
+  // end never scans the same pieces twice.
+  const nextOf = (mark: "]" | ")"): number[] => {
+    const next = Array.from<number>({ length: list.length + 1 }).fill(-1);
+    for (let index = list.length - 1; index >= 0; index--) {
+      const piece = list[index];
+      next[index] =
+        piece !== undefined && "mark" in piece && piece.mark === mark
+          ? index
+          : (next[index + 1] ?? -1);
+    }
+    return next;
+  };
+  const nextClose = nextOf("]");
+  const nextParen = nextOf(")");
+
+  let out = "";
+  for (let index = 0; index < list.length; index++) {
+    const piece = list[index];
+    if (piece !== undefined && "mark" in piece && piece.mark === "[") {
+      const close = nextClose[index + 1] ?? -1;
+      const after = list[close + 1];
+      const paren = close === -1 ? -1 : (nextParen[close + 2] ?? -1);
+      if (
+        close !== -1 &&
+        after !== undefined &&
+        "mark" in after &&
+        after.mark === "(" &&
+        paren !== -1
+      ) {
+        // The link's text; a `[` inside it is text, as a link holds no other link.
+        for (let inner = index + 1; inner < close; inner++) out += shown(list[inner]);
+        index = paren;
+        continue;
+      }
+    }
+    out += shown(piece);
+  }
+  return out;
 };
 
 /** `[text](url)` turned into `text`, scanning once from left to right. */
@@ -167,21 +295,63 @@ const withoutLinks = (text: string): string => {
  * Done by hand, not with one regular expression, so a long line of `#` or spaces costs a single pass.
  */
 export const atxHeading = (line: string): { level: number; text: string } | undefined => {
+  // Up to three spaces may come before the `#`s, as CommonMark allows.
+  let indent = 0;
+  while (indent < 3 && line[indent] === " ") indent++;
   let level = 0;
-  while (level < line.length && line[level] === "#") level++;
-  if (level < 1 || level > 6 || !/\s/.test(line[level] ?? "")) return undefined;
-  const rest = line.slice(level);
+  while (indent + level < line.length && line[indent + level] === "#") level++;
+  if (level < 1 || level > 6 || !/\s/.test(line[indent + level] ?? "")) return undefined;
+  const rest = line.slice(indent + level);
   const body = rest.trimStart();
-  let end = body.trimEnd().length;
-  while (end > 0 && body[end - 1] === "#") end--;
-  const closed = body.slice(0, end).trimEnd();
-  // A line holding nothing but `#` or spaces still counts, as the regular expression it replaces
-  // counted it: the text is its first `#`, or, when only blanks follow the `#`s, the last one of
-  // them that is no line break and is not the first (the first is the space the heading needs).
+  const trimmed = body.trimEnd().length;
+  let hashes = trimmed;
+  while (hashes > 0 && body[hashes - 1] === "#") hashes--;
+  // A closing run of `#` counts only after a space or a tab: `# Learn C#` keeps its `#`.
+  const end =
+    hashes < trimmed && hashes > 0 && (body[hashes - 1] === " " || body[hashes - 1] === "\t")
+      ? hashes
+      : trimmed;
+  const closed = hashes === 0 ? "" : body.slice(0, end).trimEnd();
+  // A line holding nothing but `#` or spaces still counts: its text is those `#`s, or, when only
+  // blanks follow the `#`s, the last of them that is no line break and is not the first (the first
+  // is the space the heading needs), as the regular expression this replaces read it.
   let blank = rest.length - 1;
   while (blank > 0 && /[\n\r\u2028\u2029]/.test(rest[blank] ?? "")) blank--;
-  const text = closed || (body === "" ? (blank > 0 ? (rest[blank] ?? "") : "") : body.slice(0, 1));
+  const text =
+    closed || (body === "" ? (blank > 0 ? (rest[blank] ?? "") : "") : body.slice(0, trimmed));
   return text === "" || /[\r\u2028\u2029]/.test(text) ? undefined : { level, text };
+};
+
+/** The run of backticks or tildes a line opens a code fence with, after up to three spaces. */
+const fenceRun = (line: string): { run: string; rest: string } | undefined => {
+  let indent = 0;
+  while (indent < 3 && line[indent] === " ") indent++;
+  const mark = line[indent];
+  if (mark !== "`" && mark !== "~") return undefined;
+  let end = indent;
+  while (line[end] === mark) end++;
+  return end - indent < 3 ? undefined : { run: line.slice(indent, end), rest: line.slice(end) };
+};
+
+/**
+ * The code fence open after a line, given the one open before it (`undefined`: none), as CommonMark
+ * reads fences: a fence opens with three or more backticks or tildes, and a backtick fence's info
+ * string holds no backtick; only a line of as many or more of the same marks and nothing else but
+ * blanks closes it, so a line such as ```` ```js ```` inside a fence is code. A line is outside every
+ * fence when the fence open before it and the one open after it are both `undefined`.
+ */
+export const fenceAfter = (line: string, open: string | undefined): string | undefined => {
+  const found = fenceRun(line);
+  if (open === undefined) {
+    if (found === undefined) return undefined;
+    return found.run.startsWith("`") && found.rest.includes("`") ? undefined : found.run;
+  }
+  const closes =
+    found !== undefined &&
+    found.run[0] === open[0] &&
+    found.run.length >= open.length &&
+    /^[ \t\r]*$/.test(found.rest);
+  return closes ? undefined : open;
 };
 
 /**
@@ -212,20 +382,16 @@ export const headingsOf = (markdown: string): DocHeading[] => {
   const found: (DocHeading & { readonly old: string })[] = [];
   let fence: string | undefined;
   for (const [number, line] of markdown.split("\n").entries()) {
-    const opening = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-    if (opening !== undefined) {
-      if (fence === undefined) fence = opening;
-      else if (opening.startsWith(fence)) fence = undefined;
-      continue;
-    }
-    if (fence !== undefined) continue;
+    const before = fence;
+    fence = fenceAfter(line, fence);
+    if (before !== undefined || fence !== undefined) continue;
     const heading = atxHeading(line);
     if (heading === undefined) continue;
-    const unlinked = withoutLinks(heading.text);
-    // The marks are read before the code ticks go, so a mark written inside code (`[toc]`) is text.
-    const marks = headingMarks(unlinked);
-    const written = unlinked.replace(/`/g, "");
-    const text = unescapeMarkdown(unlinked.slice(0, marks.end).replace(/`/g, ""));
+    // The marks are read on the text as written, so a mark inside code (`` `[toc]` ``) or escaped
+    // (`\[toc]`) is text; then the text is read as a reader sees it.
+    const marks = headingMarks(heading.text);
+    const text = headingText(heading.text.slice(0, marks.end));
+    const written = withoutLinks(heading.text).replace(/`/g, "");
     // Every anchor goes through one count, a chosen one too: a chosen anchor that an earlier
     // heading has gets a number, as a repeated heading does, so no two headings share an anchor.
     const id = unique(marks.id ?? (headingSlug(text) || "section"));

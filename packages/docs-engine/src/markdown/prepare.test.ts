@@ -256,6 +256,26 @@ describe("preparing a page", () => {
     ]);
   });
 
+  it.each(["# install deps", "  # indented comment", "#no-space"])(
+    "keeps the comment line %j as it is in every tab of a package-install or npm fence",
+    (comment) => {
+      expect(packageInstall(`${comment}\nastro`)).toBe(`${comment}\nnpm install astro`);
+      for (const fence of ["package-install", "npm"]) {
+        const body = fence === "npm" ? "npm install astro" : "astro";
+        const items = group(prepare(`\`\`\`${fence}\n${comment}\n${body}\n\`\`\``).blocks[0]);
+        expect(items.map((item) => item.code.split("\n")[0])).toEqual(
+          PACKAGE_MANAGERS.map(() => comment),
+        );
+        expect(items.map((item) => item.code.split("\n")[1])).toEqual([
+          "npm install astro",
+          "pnpm add astro",
+          "yarn add astro",
+          "bun add astro",
+        ]);
+      }
+    },
+  );
+
   it.each([
     "## Show a heading only in the list with `[toc]`",
     "## Hide it with `[!toc]`",

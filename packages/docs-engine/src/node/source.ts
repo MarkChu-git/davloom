@@ -2,6 +2,7 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { withFrontmatter } from "../markdown/frontmatter";
 import { expandIncludes } from "../markdown/include";
+import { checkPlainInMdx } from "./plainInMdxCheck";
 
 // A page's text as the build reads it from disk: its includes taken in from the files beside it and
 // its frontmatter written as its header, as `createDocsContent` does for the text a host gives it.
@@ -57,5 +58,6 @@ export const pageSourceFromDisk = (
     expandIncludes(source, resolve(root, path), {
       read: readerInside(resolve(root), watch),
       root: resolve(root),
+      checkPlainInMdx,
     }),
   );

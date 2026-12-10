@@ -84,8 +84,11 @@ export const escapeMarkdownText = (text: string): string => {
   return out;
 };
 
-/** Characters Markdown or MDX read anywhere in a line. */
-const INLINE_ACTIVE = "\\`*_{}[]<>&";
+/**
+ * Characters Markdown or MDX read anywhere in a line, and `#`, `$` and `~`: a run of `#` at the end
+ * of a heading closes it (`Issue #`), dollar signs make a formula and tildes a strikethrough.
+ */
+const INLINE_ACTIVE = "\\`*_{}[]<>&#$~";
 /** Characters that start a block when they open a line: a list, a heading, a quote, a table. */
 const LINE_START_ACTIVE = "-+#>=|~";
 

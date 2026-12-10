@@ -3,7 +3,11 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocsEngineProvider } from "../i18n/context";
 import { calloutKindOf } from "./Callout";
+import * as fc from "fast-check";
+import { shownHeadings } from "../page/DocPage";
+import { sectionTexts } from "../search/search";
 import { withFrontmatter } from "./frontmatter";
+import { headingsOf } from "./headings";
 import { DocMarkdown } from "./DocMarkdown";
 import { loadMath } from "./math";
 import { PageHeadings, PageLinks } from "./pageContext";
@@ -443,6 +447,99 @@ describe("a frontmatter title with Markdown or MDX in it", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Using <Tabs>");
     expect(container.textContent).toContain("Pass {props} & *more*.");
   });
+
+  it.each([
+    "Configure `wrangler.toml`",
+    "Read [the guide](guide.md) first",
+    "Learn C#",
+    "Issue #",
+    "Stars *x* and _y_ and ~~z~~",
+    "Using <Tabs> and {props}",
+    "Tom & Jerry &amp; more",
+    "Back \\ slash and \\[escaped\\]",
+    "Costs $5 or $6",
+    "Ends with [#x]",
+    "Ends with [!toc]",
+  ])("shows %j as its title, in the page, its outline and its anchor's text", (title) => {
+    const description = `About ${title}.`;
+    const page = withFrontmatter(
+      `---\ntitle: '${title.replaceAll("'", "''")}'\ndescription: '${description}'\n---\nBody.`,
+    );
+    const { container } = render(
+      <DocsEngineProvider locale="en">
+        <DocMarkdown source={page} />
+      </DocsEngineProvider>,
+    );
+    const [heading] = headingsOf(page);
+    expect(heading?.text).toBe(title);
+    expect(shownHeadings(page)[0]?.text).toBe(title);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+    expect(screen.getByRole("heading", { level: 1 }).id).toBe(heading?.id);
+    expect(container.textContent).toContain(description);
+    // The search finds the page by its description as written, escapes read.
+    expect(sectionTexts(page)[1]?.text).toBe(`${description} Body.`);
+  });
+});
+
+describe("the anchor of each heading", () => {
+  it("is in the page what headingsOf gives the outline and the search, whatever the heading", () => {
+    const text = fc.constantFrom(
+      "Install",
+      "安装",
+      "a _b_ c",
+      "*x*",
+      "C#",
+      "`code`",
+      "[l](u)",
+      "\\[l\\](u)",
+      "x &quot; y",
+      "a-_b_-c",
+      "x.y:z",
+    );
+    const mark = fc.constantFrom(
+      "",
+      " [#x]",
+      " [#a&quot;b]",
+      " [#x&lt;y]",
+      " [#*x*]",
+      " [#~~x~~]",
+      " [#$x$]",
+      " [#a_b]",
+      " [#-_a_-]",
+      " [#安装-1]",
+      " [!toc]",
+      " \\[#x]",
+    );
+    const line = fc
+      .tuple(
+        fc.constantFrom("", " ", "   "),
+        fc.integer({ min: 1, max: 4 }),
+        text,
+        mark,
+        fc.constantFrom("", " ##", "#"),
+      )
+      .map(
+        ([indent, level, words, marks, closing]) =>
+          `${indent}${"#".repeat(level)} ${words}${marks}${closing}`,
+      );
+    const block = fc.oneof(
+      line,
+      line,
+      fc.constant("```\n```js\n# fake\n```"),
+      fc.constant("~~~\n## fake ~~~\n~~~"),
+      fc.constant("Text with _x_."),
+    );
+    fc.assert(
+      fc.property(fc.array(block, { minLength: 1, maxLength: 6 }), (blocks) => {
+        cleanup();
+        const markdown = blocks.join("\n\n");
+        show(markdown);
+        const ids = [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")].map((h) => h.id);
+        expect(ids).toEqual(headingsOf(markdown).map((heading) => heading.id));
+      }),
+      { numRuns: 150 },
+    );
+  }, 60_000);
 });
 
 describe("calloutKindOf", () => {

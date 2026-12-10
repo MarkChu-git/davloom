@@ -102,7 +102,8 @@ export const shownHeadings = (markdown: string): DocHeading[] => {
   const lines = markdown.split("\n");
   return headingsOf(markdown).map((heading) => {
     const line = lines[heading.line] ?? "";
-    const label = parseOutlineFromMarkdown(line.slice(0, headingTextEnd(line)))[0]?.label;
+    const label = parseOutlineFromMarkdown(line.slice(0, headingTextEnd(line)).trimStart())[0]
+      ?.label;
     return label === undefined || label === "" ? heading : { ...heading, text: label };
   });
 };

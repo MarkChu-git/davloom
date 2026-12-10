@@ -2,6 +2,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { headingsOf } from "../markdown/headings";
+import { withFrontmatter } from "../markdown/frontmatter";
 import { defineDocsSite } from "../site/config";
 import { TINY_SOURCES, tinyContent, tinyNav, tinySite, type TinyLocale } from "../site/fixture";
 import { createSiteNav } from "../site/nav";
@@ -70,6 +71,18 @@ describe("the Markdown of the tiny site", () => {
     ["# Chosen [#mine]\n", "Chosen"],
     ["```md\n# Not this\n```\n\n# This one\n", "This one"],
     ["## Only a second level\n", "FAQ"],
+    ["# Configure `wrangler.toml`\n", "Configure wrangler.toml"],
+    ["# Read [the guide](guide.md) first\n", "Read the guide first"],
+    ["# Escaped \\[l\\](u) and \\`t\\`\n", "Escaped [l](u) and `t`"],
+    ["# Learn C#\n", "Learn C#"],
+    ["  # Indented title\n", "Indented title"],
+    ["```\n```js\n# Not this\n```\n# This one\n", "This one"],
+    [
+      withFrontmatter(
+        "---\ntitle: 'Configure `wrangler.toml` & [l](u) <T> {p} *s* _u_ \\ #'\n---\n",
+      ),
+      "Configure `wrangler.toml` & [l](u) <T> {p} *s* _u_ \\ #",
+    ],
   ])("takes the title of %j as a reader sees it", (source, title) => {
     const content = createDocsContent(tinyNav, {
       sources: { ...TINY_SOURCES, "content/faq.md": source },

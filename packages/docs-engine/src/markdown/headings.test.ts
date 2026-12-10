@@ -88,8 +88,67 @@ describe("headingSlug and headingsOf", () => {
     ['A [#"q"]', { end: 8 }],
     ["Code `[toc]`", { end: 12 }],
     ["Code `[#x]`", { end: 11 }],
+    // Only letters, marks and digits of any script, `-`, `_`, `.` and `:`: anything else would be
+    // read by the renderer (an entity, emphasis, a strikethrough, a formula) and the anchor differ.
+    ["A [#a&quot;b]", { end: 13 }],
+    ["A [#x&lt;y]", { end: 11 }],
+    ["A [#*x*]", { end: 8 }],
+    ["A [#~~x~~]", { end: 10 }],
+    ["A [#$x$]", { end: 8 }],
+    ["A [#a/b]", { end: 8 }],
+    ["A [#a_b.c:d-e]", { end: 1, id: "a_b.c:d-e" }],
+    ["A [#安装-2]", { end: 1, id: "安装-2" }],
+    ["A [#café]", { end: 1, id: "café" }],
+    // An escaped bracket is text.
+    ["A \\[#x]", { end: 7 }],
+    ["A [#x\\]", { end: 7 }],
+    ["A \\\\[#x]", { end: 4, id: "x" }],
   ])("reads the marks at the end of %j", (text, marks) => {
     expect(headingMarks(text)).toEqual(marks);
+  });
+
+  it.each([
+    ["## Configure `wrangler.toml`", "Configure wrangler.toml"],
+    ["## Use \\`ticks\\` here", "Use `ticks` here"],
+    ["## Code `` a ` b `` span", "Code a ` b span"],
+    ["## Code `\\*` keeps its backslash", "Code \\* keeps its backslash"],
+    ["## Unclosed `tick and \\*", "Unclosed `tick and *"],
+    ["## ``Two`` then `one`", "Two then one"],
+    ["## Escaped \\[l\\](u)", "Escaped [l](u)"],
+    ["## Escaped \\[l](u)", "Escaped [l](u)"],
+    ["## Link [l](u) and `[c](d)`", "Link l and [c](d)"],
+    ["## Link [`code`](u)", "Link code"],
+    ["## Escaped mark \\[#x]", "Escaped mark [#x]"],
+    ["## Stars \\*x\\* \\_y\\_ \\<T\\> \\{p\\} \\& \\\\ \\#", "Stars *x* _y_ <T> {p} & \\ #"],
+  ])("reads %j as the reader sees it", (line, text) => {
+    expect(headingsOf(line)[0]?.text).toBe(text);
+  });
+
+  it("reads a line of many backtick runs and brackets in a single pass", () => {
+    const started = performance.now();
+    for (const line of [
+      `# ${"`a``b".repeat(20_000)}`,
+      `# ${"[a](".repeat(20_000)}`,
+      `# ${"\\`[".repeat(20_000)}`,
+    ]) {
+      headingsOf(line);
+    }
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it.each([
+    // A line that carries an info string never closes a fence.
+    ["```\n```js\n# fake\n```\n# Real", ["Real"]],
+    ["~~~\n~~~ x\n# fake\n~~~\n# Real", ["Real"]],
+    // A closing fence of more marks, after up to three spaces, closes it; of the other mark, never.
+    ["```\n# fake\n   `````\n# Real", ["Real"]],
+    ["```\n~~~\n# fake\n```\n# Real", ["Real"]],
+    // A backtick fence's info string has no backtick: the line is text, and the heading after it too.
+    ["``` a`b\n# Real", ["Real"]],
+    // Four spaces open no fence.
+    ["    ```\n# Real", ["Real"]],
+  ])("opens and closes fences as CommonMark does: %j", (markdown, texts) => {
+    expect(headingsOf(markdown).map((heading) => heading.text)).toEqual(texts);
   });
 
   it.each([
@@ -263,7 +322,11 @@ describe("headingSlug and headingsOf", () => {
     ["# [open and (never closed", 1, "[open and (never closed"],
     ["# [text] then (parens)", 1, "[text] then (parens)"],
     ["# [a]( unclosed", 1, "[a]( unclosed"],
-    ["# ##", 1, "#"],
+    ["# ##", 1, "##"],
+    ["# Learn C#", 1, "Learn C#"],
+    ["## C# ##", 2, "C#"],
+    ["  ## Install", 2, "Install"],
+    ["   ### Three spaces ###", 3, "Three spaces"],
   ])("reads the heading line %j", (line, level, text) => {
     expect(headingsOf(line)).toMatchObject([{ level, text, line: 0 }]);
   });
@@ -293,8 +356,10 @@ describe("headingSlug and headingsOf", () => {
     },
   );
 
-  it("reads every one-line text the way the regular expression it replaced read it", () => {
-    const old = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
+  it("reads every one-line text the way the regular expression it replaced read it, with CommonMark's indent and closing run", () => {
+    // Up to three spaces may come before the `#`s, and a closing run of `#` counts only after a
+    // space or a tab, as in CommonMark; the rest is the regular expression this replaced.
+    const old = /^ {0,3}(#{1,6})\s+(.+?)(?:\s*[ \t]#+)?\s*$/;
     const piece = fc.constantFrom("#", " ", "\t", "\r", " ", " ", "a", "b c", " ");
     fc.assert(
       fc.property(fc.array(piece, { maxLength: 12 }), (pieces) => {

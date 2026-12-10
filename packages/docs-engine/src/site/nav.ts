@@ -1,4 +1,5 @@
 import type { SiteGroup, SitePage, DocsSite, PageTranslation } from "./config";
+import { fenceAfter } from "../markdown/headings";
 import { createLocales, type DocsLocales } from "./locales";
 
 // What a site's documentation holds and in which order, as pure functions of its description
@@ -133,9 +134,6 @@ export const mapLinkDestinations = (text: string, map: (href: string) => string)
   return out + text.slice(copied);
 };
 
-/** The marks a line opens or closes a code fence with, or `undefined` for any other line. */
-const fenceMarks = (line: string): string | undefined => /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-
 // A language's words are looked up as an own property, so a file or a title that is the name of
 // something every object has (`constructor`) is no translation.
 const own = <T>(table: Readonly<Record<string, T>> | undefined, key: string): T | undefined =>
@@ -232,13 +230,9 @@ export const createSiteNav = <L extends string>(
     return markdown
       .split("\n")
       .map((line) => {
-        const opening = fenceMarks(line);
-        if (opening !== undefined) {
-          if (fence === undefined) fence = opening;
-          else if (opening.startsWith(fence)) fence = undefined;
-          return line;
-        }
-        if (fence !== undefined) return line;
+        const before = fence;
+        fence = fenceAfter(line, fence);
+        if (before !== undefined || fence !== undefined) return line;
         // Text outside inline code is every other piece of the line once it is split on backticks.
         return line
           .split(/(`[^`]*`)/)

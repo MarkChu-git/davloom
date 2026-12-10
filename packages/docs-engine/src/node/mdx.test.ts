@@ -157,12 +157,33 @@ describe("docsMdx", () => {
     await expect(rooted.load.call(undefined, `${outside}?markdown`)).rejects.toThrow("outside");
   });
 
-  it("stops the build, naming the page, when an included Markdown file is no valid MDX", async () => {
-    const file = scratch("page.mdx", "# Title\n\n<include>./note.md</include>\n");
-    writeFileSync(join(dirname(file), "note.md"), "A {broken expression\n");
-    await expect(
-      plugin.transform.call(undefined, "# Title\n\n<include>./note.md</include>\n", file),
-    ).rejects.toThrow();
+  it("compiles a Markdown file included into an MDX page as Markdown, its braces and tags as text", async () => {
+    const page = "# Title\n\n<include>./note.md</include>\n";
+    const file = scratch("page.mdx", page);
+    writeFileSync(
+      join(dirname(file), "note.md"),
+      "A {broken expression, {1+1}, <b>bold</b> and <Tabs>.\n\n`{code}`\n",
+    );
+    const code = (await plugin.transform.call(undefined, page, file))?.code ?? "";
+    // The text reaches the page's Markdown escaped, never as an expression or a component.
+    expect(code).toContain(
+      "A \\\\{broken expression, \\\\{1+1\\\\}, \\\\<b>bold\\\\</b> and \\\\<Tabs>.",
+    );
+    expect(code).toContain("`{code}`");
+    expect(code).not.toContain("_components.b");
+    expect(code).not.toMatch(/\b1 ?\+ ?1\b(?!\\)/);
+  });
+
+  it("stops the build, naming the page, the included file and its line, where Markdown cannot mean the same in MDX", async () => {
+    const page = "# Title\n\n<include>./note.md</include>\n";
+    const file = scratch("page.mdx", page);
+    writeFileSync(
+      join(dirname(file), "note.md"),
+      "---\ntitle: Note\n---\nFine.\n\nPay $x^{2}$ now.\n",
+    );
+    await expect(plugin.transform.call(undefined, page, file)).rejects.toThrow(
+      `${file}: cannot include ./note.md: line 6 of ${join(dirname(file), "note.md")}: a formula`,
+    );
   });
 
   it.each(["/a/page.mdx", "/a/page.txt?markdown", "/a/page.md?raw", "/a/page.mdx?raw"])(

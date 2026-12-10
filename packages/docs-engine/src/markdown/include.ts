@@ -1,5 +1,6 @@
 import { splitFrontmatter } from "./frontmatter";
 import { headingsOf } from "./headings";
+import { plainInMdx, type NotPlainInMdx } from "./plainInMdx";
 import { directiveEnd, fenceEnd, matchDirective, matchFence, parseAttributes } from "./prepare";
 
 // Content reused from other files, as Fumadocs' Remark Include does it (fumadocs-core, MIT;
@@ -27,6 +28,12 @@ export interface IncludeOptions {
   readonly read: ReadFile;
   /** Where `cwd` resolves a path from: the directory the host's paths start at (by default, ""). */
   readonly root?: string;
+  /**
+   * Checks that a `.md` file included into an `.mdx` page, made plain for it (`plainInMdx`), reads
+   * there as on its own page: the line that does not, or `undefined`. The build passes one that
+   * parses both; without one, the escaping alone is done.
+   */
+  readonly checkPlainInMdx?: (original: string, plain: string) => NotPlainInMdx | undefined;
 }
 
 /** The forms of `<include …>` read as one line: `<include lang="ts">./a.ts</include>`. */
@@ -288,7 +295,23 @@ const included = (
       `${file}: cannot include ${request.spec}: ${target} has no section or heading ${part}`,
     );
   }
-  return expandWith(text.trim(), target, options, [...stack, target]);
+  const expanded = expandWith(text.trim(), target, options, [...stack, target]);
+  if (!file.endsWith(".mdx") || target.endsWith(".mdx")) return expanded;
+  // A Markdown file in an MDX page: plain Markdown there too, or the build stops at the line.
+  const plain = plainInMdx(expanded);
+  const wrong = typeof plain === "string" ? options.checkPlainInMdx?.(expanded, plain) : plain;
+  if (wrong !== undefined) {
+    // The line in the file itself: the included text starts after its frontmatter and, for a part,
+    // where that part starts. After its own includes are taken in, the line is in that text.
+    const own = expanded === text.trim();
+    const start = own ? Math.max(0, content.indexOf(text.trim())) : 0;
+    const line = content.slice(0, start).split("\n").length - 1 + wrong.line;
+    throw new Error(
+      `${file}: cannot include ${request.spec}: line ${line} of ${target}` +
+        `${own ? "" : " with its own includes taken in"}: ${wrong.reason}`,
+    );
+  }
+  return typeof plain === "string" ? plain : expanded;
 };
 
 const expandWith = (

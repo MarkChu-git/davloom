@@ -1,5 +1,5 @@
 import { headingsOf } from "../markdown/headings";
-import { ANCHOR_MARK, headingTextEnd } from "../markdown/prepare";
+import { anchorMark, headingTextEnd } from "../markdown/prepare";
 import { MDX_INLINE_MARK, MDX_SLOT_LANGUAGE } from "../mdx/slots";
 import { mdxMarkdown } from "./mdxMarkdown";
 import {
@@ -170,14 +170,14 @@ export const transformMdxTree = (tree: MdxNode, source: string, file: string): v
           edits.push({
             from: begin + headingTextEnd(text),
             to: begin + text.length,
-            text: ` ${ANCHOR_MARK}${heading.id}${ANCHOR_MARK}`,
+            text: ` ${anchorMark(heading.id)}`,
           });
         } else if (topLevel) {
           // A heading the table of contents cannot see would get an anchor of its own run of
           // Markdown, which another heading of the page may already have.
           throw new Error(
-            `${file}:${line + 1}: write this heading as "## Title" at the start of its line, with no ` +
-              "spaces before it, also inside a component, so it gets the anchor the table of contents links to",
+            `${file}:${line + 1}: write this heading as "## Title" at the start of its line, with at most ` +
+              "three spaces before it, also inside a component, so it gets the anchor the table of contents links to",
           );
         }
       }

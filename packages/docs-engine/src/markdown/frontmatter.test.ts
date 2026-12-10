@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { escapeMarkdownText, splitFrontmatter, withFrontmatter } from "./frontmatter";
 import { headingsOf } from "./headings";
 
+/** The ASCII characters Markdown reads most often, one by one. */
+const ASCII_MARKS = "`*_{}[]()<>&\\#$~!|-+=. ".split("");
+
 describe("splitFrontmatter", () => {
   it.each([
     ["no block", "# Title\n\nText", {}, 0],
@@ -82,6 +85,9 @@ describe("withFrontmatter", () => {
     ["2026 is a year", "2026 is a year"],
     ["a - b + c", "a - b + c"],
     ["back\\slash", "back\\\\slash"],
+    ["Learn C#", "Learn C\\#"],
+    ["Issue #", "Issue \\#"],
+    ["Costs $5 or $6 ~~less~~", "Costs \\$5 or \\$6 \\~\\~less\\~\\~"],
   ])("writes %j so it shows as it is written", (text, escaped) => {
     expect(escapeMarkdownText(text)).toBe(escaped);
   });
@@ -90,6 +96,23 @@ describe("withFrontmatter", () => {
     const page = withFrontmatter("---\ntitle: Using <Tabs>\ndescription: Pass {props}.\n---\nBody");
     expect(page.split("\n").slice(0, 3)).toEqual(["# Using \\<Tabs\\>", "", "Pass \\{props\\}."]);
     expect(headingsOf(page)[0]?.text).toBe("Using <Tabs>");
+  });
+
+  it("gives back every title as it is written, as the page's first heading", () => {
+    // Any one line of text, with the characters Markdown reads most often among the others.
+    const unit = fc.oneof(
+      fc.constantFrom(...ASCII_MARKS, "[l](u)", "`code`", "&amp;", "[#x]", "[!toc]"),
+      fc.string({ unit: "grapheme", maxLength: 3 }),
+    );
+    fc.assert(
+      fc.property(fc.array(unit, { maxLength: 12 }), (units) => {
+        const title = units.join("").replaceAll(/[\n\r\u2028\u2029]/g, "");
+        fc.pre(title.trim() !== "");
+        const page = withFrontmatter(`---\ntitle: '${title.replaceAll("'", "''")}'\n---\nBody`);
+        expect(headingsOf(page)[0]?.text).toBe(title.trim());
+      }),
+      { numRuns: 2000 },
+    );
   });
 
   it("keeps every line after the block where it was, when the header fits in the block", () => {
