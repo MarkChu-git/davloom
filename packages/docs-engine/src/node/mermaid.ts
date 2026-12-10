@@ -130,6 +130,21 @@ export const asDrawing = (value: unknown): string => {
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 
+const CODE_ESCAPES: Readonly<Record<string, string>> = {
+  "<": "\\u003C",
+  ">": "\\u003E",
+  "/": "\\u002F",
+  "\u2028": "\\u2028",
+  "\u2029": "\\u2029",
+};
+
+/**
+ * A value as JavaScript source. JSON alone is not enough inside a script: `</script>` would end an
+ * inline script, and U+2028 and U+2029 are line ends to older parsers.
+ */
+const asCode = (value: unknown): string =>
+  JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, (character) => CODE_ESCAPES[character]!);
+
 /** Whether a path is inside one of the directories. */
 const isInside = (path: string, directories: readonly string[]): boolean =>
   directories.some((directory) => path.startsWith(directory + sep));
@@ -261,9 +276,7 @@ export const renderMermaid = async (
         config: mermaidConfig(settings, mode, id),
         fontFamily: settings.fontFamily,
       };
-      return sanitizeSvg(
-        asDrawing(await page.evaluate(`(${BROWSER_DRAW})(${JSON.stringify(args)})`)),
-      );
+      return sanitizeSvg(asDrawing(await page.evaluate(`(${BROWSER_DRAW})(${asCode(args)})`)));
     };
     for (const source of missing) {
       let svg: string;
@@ -383,14 +396,14 @@ export const docsMermaid = (options: DocsMermaidOptions) => {
         const script = `${config.base}${servedDir((await mermaidDist()).version)}/mermaid.esm.min.js`;
         const load =
           config.command === "build"
-            ? `const script = ${JSON.stringify(script)};\nconst load = () => import(/* @vite-ignore */ script).then((module) => module.default);`
-            : `const load = () => import(${JSON.stringify(MERMAID_PACKAGE)}).then((module) => module.default);`;
-        return `${load}\nexport default { load, settings: ${JSON.stringify(settings)} };`;
+            ? `const script = ${asCode(script)};\nconst load = () => import(/* @vite-ignore */ script).then((module) => module.default);`
+            : `const load = () => import(${asCode(MERMAID_PACKAGE)}).then((module) => module.default);`;
+        return `${load}\nexport default { load, settings: ${asCode(settings)} };`;
       }
       if (id !== `\0${DIAGRAMS_MODULE}`) return undefined;
       for (const file of options.files) this.addWatchFile(file);
       drawn ??= draw();
-      return `export default ${JSON.stringify(await drawn)};`;
+      return `export default ${asCode(await drawn)};`;
     },
     async generateBundle(this: PluginContext): Promise<void> {
       // The browser's files only: a server build has no use for them.

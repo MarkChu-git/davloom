@@ -410,19 +410,27 @@ const context = (environment?: string) => {
   };
 };
 
-const setup = () => {
+const setup = (diagram = "graph TD", settings = DEFAULT_SETTINGS) => {
   const { root } = hostDir();
   const file = join(root, "page.md");
-  write(file, "# Page\n\n```mermaid\ngraph TD\n```\n\n```bash\necho\n```");
+  write(file, `# Page\n\n\`\`\`mermaid\n${diagram}\n\`\`\`\n\n\`\`\`bash\necho\n\`\`\``);
   const browser = fakeBrowser();
   const plugin = docsMermaid({
     root,
     files: [file],
+    settings,
     cacheDir: join(root, "cache"),
     launch: browser.launch,
   });
   return { root, file, browser, plugin };
 };
+
+/** A value as the plugin writes it into a module: JSON with the characters a script cannot hold escaped. */
+const asCode = (value: unknown): string =>
+  JSON.stringify(value).replace(
+    /[<>/]/g,
+    (character) => `\\u00${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
 
 describe("docsMermaid", () => {
   it.each([
@@ -458,7 +466,7 @@ describe("docsMermaid", () => {
       "a build",
       BUILD,
       "import(/* @vite-ignore */ script)",
-      '"/docs/assets/mermaid-9.9.9/mermaid.esm.min.js"',
+      asCode("/docs/assets/mermaid-9.9.9/mermaid.esm.min.js"),
     ],
     ["vite dev", { ...BUILD, command: "serve" }, 'import("mermaid")', ""],
   ] as const)("gives Mermaid and its settings in %s", async (_name, config, load, script) => {
@@ -467,7 +475,7 @@ describe("docsMermaid", () => {
     const code = await plugin.load.call(context(), `\0${RUNTIME_MODULE}`);
     expect(code).toContain(load);
     expect(code).toContain(script);
-    expect(code).toContain(`settings: ${JSON.stringify(DEFAULT_SETTINGS)}`);
+    expect(code).toContain(`settings: ${asCode(DEFAULT_SETTINGS)}`);
     // A module that runs as it is.
     const file = join(root, `runtime-${config.command}.mjs`);
     write(file, code ?? "");
@@ -477,6 +485,19 @@ describe("docsMermaid", () => {
     };
     expect(loaded.default.settings).toEqual(DEFAULT_SETTINGS);
     expect(typeof loaded.default.load).toBe("function");
+  });
+
+  it("writes no text into a module that could end a script or a line", async () => {
+    const hostile = "</script><script>\u2028\u2029";
+    const { plugin } = setup(`graph TD\n%% ${hostile}`, {
+      ...DEFAULT_SETTINGS,
+      fontFamily: hostile,
+    });
+    for (const id of [RUNTIME_MODULE, DIAGRAMS_MODULE]) {
+      const code = (await plugin.load.call(context(), `\0${id}`)) ?? "";
+      expect(code).not.toMatch(/<\/script|[\u2028\u2029]/);
+      expect(code).toContain("\\u003C\\u002Fscript\\u003E");
+    }
   });
 
   it("copies Mermaid's ES module build into the browser's assets of a build", async () => {
