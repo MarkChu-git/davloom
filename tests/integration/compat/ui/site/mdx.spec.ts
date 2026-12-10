@@ -194,6 +194,8 @@ for (const locale of LOCALES) {
     });
 
     test("leaves axe-core nothing to find, with a section open", async ({ page }) => {
+      // Two audits of a long page, each as long as the one a11y.spec.ts runs on a page.
+      test.slow();
       await page.goto(path(locale));
       await page.evaluate(() => document.fonts.ready);
       expect(await axeViolations(page)).toEqual([]);
