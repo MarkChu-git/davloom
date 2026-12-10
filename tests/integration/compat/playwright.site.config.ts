@@ -23,6 +23,7 @@ const EVERYWHERE = [
   "blocks.spec.ts",
   "code-blocks.spec.ts",
   "diagrams-math.spec.ts",
+  "mermaid.spec.ts",
   "page-chrome.spec.ts",
   "resilience.spec.ts",
   "landing.spec.ts",

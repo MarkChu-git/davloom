@@ -2,6 +2,8 @@ import { Markdown } from "@astryxdesign/core/Markdown";
 import { createContext, use, useMemo, type ReactNode } from "react";
 import { CODE_LANGUAGES, DocCode } from "../code/DocCode";
 import { Graph } from "../diagram/Graph";
+import { MermaidView } from "../mermaid/MermaidView";
+import { MERMAID_LANGUAGE } from "../mermaid/detect";
 import { useEngineT } from "../i18n/context";
 import { Accordions } from "./Accordions";
 import { CardGrid } from "./CardGrid";
@@ -22,6 +24,8 @@ import { parseCards, parseFiles, splitSteps } from "./structure";
 const CodeView = ({ spec }: { spec: CodeSpec }) =>
   spec.lang === "dot" || spec.lang === "graphviz" ? (
     <Graph source={spec.code} label={spec.title} />
+  ) : spec.lang === MERMAID_LANGUAGE ? (
+    <MermaidView source={spec.code} title={spec.title} />
   ) : (
     <DocCode
       code={spec.code}

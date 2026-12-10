@@ -91,8 +91,19 @@ jobs:
       # The project's website is a Worker of its own with no database (apps/site/wrangler.jsonc), so
       # it deploys after the Dashboard's Worker and needs no migration. Its build writes the
       # prerendered pages, _headers and the static files into apps/site/dist/client.
+      # The website's build draws its Mermaid diagrams to SVG in headless Chromium, the build of it
+      # that the site's own pinned playwright-core starts. No cache: a release job does not restore
+      # what other jobs wrote.
+      - name: Install headless Chromium for the Mermaid diagrams
+        if: steps.secrets.outputs.present == 'true'
+        working-directory: apps/site
+        run: bunx --bun playwright-core install --only-shell chromium
+      # DAVLOOM_MERMAID_REQUIRED fails the build when a diagram could not be drawn, so production
+      # never falls back to drawing diagrams in the reader's browser.
       - name: Build the website
         if: steps.secrets.outputs.present == 'true'
+        env:
+          DAVLOOM_MERMAID_REQUIRED: "1"
         run: bun run --filter @davloom/site build
       - name: Deploy the website
         if: steps.secrets.outputs.present == 'true'

@@ -26,6 +26,44 @@ digraph {
 ```
 ````
 
+## Mermaid diagrams
+
+A `mermaid` fence holds a diagram in the syntax of [Mermaid](https://mermaid.js.org): a flowchart,
+a sequence, class, state or entity relationship diagram, a Gantt chart, a pie chart and the others
+Mermaid draws. Mermaid draws it as SVG when the page is built, so it is in the page's HTML and follows
+the light and dark colors, like a `dot` diagram. A page loads Mermaid in the browser only when the
+build could not draw one of its diagrams. A line `accTitle:` names the diagram for a screen reader
+and `accDescr:` describes it; a reader can also open the diagram's text below it.
+
+````md example
+```mermaid
+flowchart LR
+  accTitle: How a WebDAV request is answered
+  accDescr: A client sends a request to the Worker, which checks the key, then reads or writes the file in storage or answers 401.
+  client([WebDAV client]) -->|PROPFIND, GET, PUT| worker[Worker]
+  worker --> check{Key valid?}
+  check -->|yes| storage[(Storage)]
+  check -->|no| denied[401 Unauthorized]
+```
+````
+
+A sequence diagram shows who sends what, in order:
+
+````md example
+```mermaid
+sequenceDiagram
+  accTitle: How a file is uploaded
+  accDescr: The client sends PUT to the Worker, the Worker stores the file and answers 201 Created.
+  participant C as WebDAV client
+  participant W as Worker
+  participant S as Storage
+  C->>W: PUT /dav/notes.txt
+  W->>S: Store the file
+  S-->>W: Stored
+  W-->>C: 201 Created
+```
+````
+
 ## Math
 
 Text between dollar signs is a formula in LaTeX syntax, set by [KaTeX](https://katex.org), as in

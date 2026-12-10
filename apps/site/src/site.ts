@@ -117,7 +117,7 @@ export const site = defineDocsSite<Locale>({
           file: "apps/site/content/writing-diagrams.md",
           label: "Diagrams and math",
           description:
-            "Diagrams drawn from text (DOT), formulas (KaTeX) and a table of contents inside a page.",
+            "Diagrams drawn from text (DOT and Mermaid), formulas (KaTeX) and a table of contents inside a page.",
         },
         {
           slug: "writing/mdx",

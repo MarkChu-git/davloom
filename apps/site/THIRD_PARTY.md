@@ -10,6 +10,18 @@ popover of plain links that each open in a tab of their own, and the sentence th
 to read the page's Markdown file, with the address ChatGPT takes it in (`prompt`). The code is
 written with Astryx and StyleX. Fumadocs is MIT-licensed, Copyright (c) 2023 Fuma.
 
+## Fumadocs: the Mermaid fallback
+
+When a Mermaid diagram was not drawn at build time, `@davloom/docs-engine` draws it in the reader's
+browser with `MermaidClient.tsx`, which follows the Mermaid renderer of the Fumadocs documentation
+(`markdown/mermaid.mdx`): one promise per diagram text kept in a cache, `useSyncExternalStore` to
+render only on the client, a `MutationObserver` that redraws the diagram when the page changes between
+light and dark, and `use()` on a lazy `import` of `mermaid` followed by `mermaid.initialize` and
+`mermaid.render`. The idea of turning a fence whose language is `mermaid` into a component comes from
+Fumadocs' `remark-mdx-mermaid`. The build-time drawing, the sanitiser, the merge of the light and dark
+drawings and the loading and error states are Davloom's own. Fumadocs is MIT-licensed, Copyright (c)
+2023 Fuma.
+
 ## Fumadocs: the MDX components and the Markdown of an MDX page
 
 The MDX support in `@davloom/docs-engine` (`src/mdx/components.tsx`, `src/node/mdxMarkdown.ts`)

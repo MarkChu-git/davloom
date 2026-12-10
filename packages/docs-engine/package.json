@@ -18,6 +18,8 @@
     "./mdx": "./src/mdx/index.ts",
     "./mdx/pages": "./src/mdx/pages.tsx",
     "./mdx/vite": "./src/node/mdx.ts",
+    "./mermaid": "./src/mermaid/index.ts",
+    "./mermaid-modules": "./src/mermaid/modules.d.ts",
     "./messages": "./src/i18n/messages.ts",
     "./page": "./src/page/index.ts",
     "./search": "./src/search/index.ts",

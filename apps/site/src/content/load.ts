@@ -1,6 +1,8 @@
 import { loadMathFor } from "@davloom/docs-engine/math";
+import { loadMermaidFor } from "@davloom/docs-engine/mermaid";
 import { localeOfPath, withoutLocale, type Locale } from "../i18n/locale";
 import { sourceOf } from "./docs";
+import { mermaidHost } from "./mermaid";
 import { contentFile, nav, type DocPage } from "./nav";
 
 /** An MDX page's script; nothing for a Markdown page. A page is MDX when its file is, in every language. */
@@ -12,11 +14,16 @@ const loadMdx = async (page: DocPage, locale: Locale): Promise<void> => {
 
 /**
  * What a route awaits before it renders a page of the documentation: KaTeX for a page with a
- * formula, and an MDX page's script. On the server, so the prerendered page is whole, and on a visit
- * that starts in the browser.
+ * formula, the drawn Mermaid diagrams for a page with one, and an MDX page's script. On the server,
+ * so the prerendered page is whole, and on a visit that starts in the browser.
  */
 export const loadDocPage = async (page: DocPage, locale: Locale): Promise<void> => {
-  await Promise.all([loadMathFor(sourceOf(page, locale)), loadMdx(page, locale)]);
+  const source = sourceOf(page, locale);
+  await Promise.all([
+    loadMathFor(source),
+    loadMermaidFor(source, mermaidHost),
+    loadMdx(page, locale),
+  ]);
 };
 
 /**

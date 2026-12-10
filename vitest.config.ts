@@ -43,6 +43,13 @@ export default defineConfig({
       "cloudflare:workers": fileURLToPath(
         new URL("scripts/test/cloudflare-workers.ts", import.meta.url),
       ),
+      // The site's modules of the Mermaid plugin (docsMermaid of @davloom/docs-engine/build).
+      "virtual:docs-engine/mermaid-diagrams": fileURLToPath(
+        new URL("scripts/test/mermaid-diagrams.ts", import.meta.url),
+      ),
+      "virtual:docs-engine/mermaid-runtime": fileURLToPath(
+        new URL("scripts/test/mermaid-runtime.ts", import.meta.url),
+      ),
     },
   },
   test: {

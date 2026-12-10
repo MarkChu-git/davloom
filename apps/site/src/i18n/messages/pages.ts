@@ -61,7 +61,7 @@ export const ZH_PAGES: Readonly<Record<string, PageTranslation>> = {
   },
   "apps/site/content/writing-diagrams.md": {
     label: "图表和数学公式",
-    description: "用文本（DOT）绘制的图表、KaTeX 公式，以及页内目录。",
+    description: "用文本（DOT 和 Mermaid）绘制的图表、KaTeX 公式，以及页内目录。",
   },
   "apps/site/content/writing-mdx.mdx": {
     label: "用 MDX 编写",

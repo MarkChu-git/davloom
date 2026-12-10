@@ -298,7 +298,8 @@ test.describe("the list of sections a page holds inside its text", () => {
       await expect(fold).toHaveAttribute("aria-expanded", "true");
       const panel = page.locator(`[id="${await fold.getAttribute("aria-controls")}"]`);
       const links = panel.getByRole("link");
-      await expect(links).toHaveCount(3);
+      // One for each section of the guide: diagrams, Mermaid diagrams, math and this list itself.
+      await expect(links).toHaveCount(4);
       await fold.click();
       await expect(fold).toHaveAttribute("aria-expanded", "false");
       await expect(links.first()).toBeHidden();

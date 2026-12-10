@@ -19,6 +19,13 @@ export const en = {
   "code.copied": "Copied to clipboard",
   "diagram.name": "Diagram",
   "diagram.failed": "This diagram could not be drawn. Correct this in its text:",
+  "mermaid.loading":
+    "This diagram is being drawn in your browser. If it does not appear, open its text below.",
+  "mermaid.failed":
+    "This diagram could not be drawn. Mermaid reported the mistake below; correct it in the diagram's text.",
+  "mermaid.unavailable":
+    "This diagram could not be drawn because Mermaid did not load. Check your connection and reload the page, or read the diagram's text below.",
+  "mermaid.source": "Show this diagram as text (Mermaid source)",
   "doc.anchor": "Link to this section",
   "doc.example.markdown": "Markdown source",
   "doc.example.preview": "Result",
@@ -66,6 +73,11 @@ export const zhCN: EngineMessages = {
   "code.copied": "已复制到剪贴板",
   "diagram.name": "图表",
   "diagram.failed": "无法绘制这张图。请在图的文字中改正这一处：",
+  "mermaid.loading": "正在浏览器中绘制这张图。如果图没有出现，请展开下方的文字。",
+  "mermaid.failed": "无法绘制这张图。Mermaid 指出的错误如下，请在图的文字中改正。",
+  "mermaid.unavailable":
+    "Mermaid 没有加载，所以无法绘制这张图。请检查网络后重新加载页面，或展开下方的文字查看。",
+  "mermaid.source": "以文字查看这张图（Mermaid 源码）",
   "doc.anchor": "链接到本节",
   "doc.example.markdown": "Markdown 源码",
   "doc.example.preview": "效果",
