@@ -54,15 +54,15 @@ test.describe("the trail above a page", () => {
     });
   }
 
-  test("is on every page of the documentation, in its HTML, and ends at the page", async ({
-    request,
-  }) => {
-    for (const entry of DOCS) {
+  for (const entry of DOCS) {
+    test(`is on ${entry.path} in ${entry.locale}, in its HTML, and ends at the page`, async ({
+      request,
+    }) => {
       const html = await (await request.get(entry.path)).text();
       expect(html, entry.path).toContain(`aria-label="${COPY[entry.locale]["doc.breadcrumb"]}"`);
       expect(html, entry.path).toContain('aria-current="page"');
-    }
-  });
+    });
+  }
 });
 
 /** The page's HTML without its comments (React writes `<!-- -->` between texts), by a linear scan. */
@@ -79,17 +79,17 @@ const withoutComments = (html: string): string => {
 };
 
 test.describe("the date a page last changed", () => {
-  test("is on every page of the documentation, in the words and the form of its language", async ({
-    request,
-  }) => {
-    for (const entry of DOCS) {
+  for (const entry of DOCS) {
+    test(`is on ${entry.path} in ${entry.locale}, in the words and the form of its language`, async ({
+      request,
+    }) => {
       const html = await (await request.get(entry.path)).text();
       const line = DAY[entry.locale].exec(withoutComments(html))?.[0];
       expect(line, entry.path).toBeDefined();
       const [year] = (line ?? "").match(/\d{4}/) ?? [];
       expect(Number(year), entry.path).toBeGreaterThanOrEqual(2026);
-    }
-  });
+    });
+  }
 
   for (const locale of LOCALES) {
     test(`shows under the text of the page, in ${locale}`, async ({ page }) => {
@@ -296,14 +296,14 @@ test.describe("the sidebar's sections", () => {
   test.skip(({ isMobile }) => isMobile, "a phone has the menu in its place");
 
   for (const locale of LOCALES) {
-    test(`are the same groups of pages, in order, on every page, in ${locale}`, async ({
-      page,
-    }) => {
-      for (const entry of [
-        pageAt(locale, "/docs"),
-        pageAt(locale, DOCKER),
-        pageAt(locale, "/docs/security"),
-      ]) {
+    for (const entry of [
+      pageAt(locale, "/docs"),
+      pageAt(locale, DOCKER),
+      pageAt(locale, "/docs/security"),
+    ]) {
+      test(`are the same groups of pages, in order, on ${entry.path} in ${locale}`, async ({
+        page,
+      }) => {
         await page.goto(entry.path);
         const titles = await page
           .getByRole("navigation", { name: COPY[locale]["nav.documentation"] })
@@ -315,8 +315,8 @@ test.describe("the sidebar's sections", () => {
             ),
           );
         expect(titles, entry.path).toEqual(SECTIONS[locale]);
-      }
-    });
+      });
+    }
   }
 
   test("show the page of a group that is open, and keep the sidebar in view while the page scrolls", async ({

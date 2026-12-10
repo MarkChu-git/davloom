@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { COPY, LOCALES, bar, pageAt, prefix, sidebarOf, type Locale } from "./site";
+import { COPY, LOCALES, PAGES, bar, pageAt, prefix, sidebarOf, type Locale } from "./site";
 
 // The search: how it opens, what it finds in each language, how a result is chosen, and that it
 // gives the page back the way it found it.
@@ -47,15 +47,16 @@ test.describe("opening it", () => {
     }
   }
 
-  test("opens from the shortcut on every kind of page", async ({ page }) => {
-    for (const path of [
-      "/",
-      "/docs",
-      "/docs/deployment/docker",
-      "/reference",
-      "/reference/get-keys",
-      "/zh/docs",
-    ]) {
+  // One test for each kind of page, so each has a budget of its own and a failure names the page.
+  for (const path of [
+    "/",
+    "/docs",
+    "/docs/deployment/docker",
+    "/reference",
+    "/reference/get-keys",
+    "/zh/docs",
+  ]) {
+    test(`opens from the shortcut on ${path}`, async ({ page }) => {
       await page.goto(path);
       await page.keyboard.press(`${modifier}+k`);
       await expect(page.getByRole("dialog")).toBeVisible();
@@ -64,8 +65,8 @@ test.describe("opening it", () => {
       await expect(input(page)).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toBeHidden();
-    }
-  });
+    });
+  }
 
   test("does not take a slash typed in the search itself", async ({ page }) => {
     await page.goto("/docs");
@@ -136,29 +137,29 @@ test.describe("closing it", () => {
 });
 
 test.describe("finding", () => {
-  for (const locale of LOCALES) {
-    test(`finds each page of the documentation by its title in ${locale}, and goes to it`, async ({
-      page,
-    }) => {
-      // It visits every page of the documentation, which a software-drawn browser needs longer for.
-      test.slow();
+  // One test for each page of the documentation, so each has a budget of its own and a failure
+  // names the page. The title it searches for is the one the sidebar gives the page.
+  for (const entry of PAGES.filter((candidate) => candidate.kind === "docs")) {
+    const locale = entry.locale;
+    test(`finds ${entry.path} by its title in ${locale}, and goes to it`, async ({ page }) => {
       const pages = await sidebarPages(page, locale);
       expect(pages.length).toBeGreaterThanOrEqual(11);
-      for (const target of pages) {
-        await page.goto(`${prefix(locale)}/docs`);
-        await bar(page, locale).search.click();
-        await input(page).fill(target.name);
-        const hit = results(page).filter({ hasText: target.name }).first();
-        await expect(hit, `a result for ${target.name}`).toBeVisible();
-        await hit.click();
-        await expect(page).toHaveURL(
-          new RegExp(`${target.href.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")}(#.*)?$`),
-        );
-        await expect(dialog(page, locale)).toBeHidden();
-        // The page is drawn before the next one is asked for: a page with a formula waits for the
-        // formula engine, and a request cut off by the next visit is a warning in the console.
-        await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-      }
+      const target = pages.find((candidate) => candidate.href === entry.path);
+      expect(target, `${entry.path} is in the sidebar`).toBeDefined();
+      if (target === undefined) return;
+      // The sidebar was read on the first page of the documentation, and the search starts there.
+      await bar(page, locale).search.click();
+      await input(page).fill(target.name);
+      const hit = results(page).filter({ hasText: target.name }).first();
+      await expect(hit, `a result for ${target.name}`).toBeVisible();
+      await hit.click();
+      await expect(page).toHaveURL(
+        new RegExp(`${target.href.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")}(#.*)?$`),
+      );
+      await expect(dialog(page, locale)).toBeHidden();
+      // The page is drawn before the test ends: a page with a formula waits for the formula
+      // engine, and a request cut off by the end of the test is a warning in the console.
+      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
     });
   }
 

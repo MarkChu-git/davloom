@@ -75,6 +75,10 @@ export const test = base.extend<{
         if (/GL Driver Message|Failed to create WebGL context/.test(message.text())) return;
         // Firefox logs a font it was still loading when the visitor moved on (NS_BINDING_ABORTED).
         if (/downloadable font: download failed .* status=2152398850/.test(message.text())) return;
+        // Firefox's own periodic sweep of sites that were visited without a click says so on
+        // whatever page is open when it runs, and the address is the test server's: it is no
+        // message of the page, and it appears at random on a busy machine.
+        if (/has been classified as a bounce tracker/.test(message.text())) return;
         // A hint the browser logs when a page was kept open longer than it needed the part it had asked for early.
         if (
           /was preloaded using link preload but not used within a few seconds/.test(message.text())

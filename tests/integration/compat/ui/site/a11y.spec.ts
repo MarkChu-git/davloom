@@ -8,6 +8,22 @@ import { COPY, LOCALES, PAGES, PHONE_MAX, SAMPLE, bar, openSidebar, pageAt } fro
 
 const SCHEMES = ["light", "dark"] as const;
 
+/**
+ * Waits until what has just opened stands still. A panel that slides or grows into place is partly
+ * outside the window or under another layer while it moves, and axe-core measures what shows at
+ * that instant: it then reports touch targets as too small that are not once the panel has
+ * arrived, which is when a visitor can press them.
+ */
+const settled = (page: Page): Promise<unknown> =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+
 test.describe("axe-core finds nothing on", () => {
   for (const scheme of SCHEMES) {
     test.describe(`${scheme} mode`, () => {
@@ -34,6 +50,7 @@ test.describe("axe-core finds nothing in a state a visitor opens", () => {
           await page.goto(pageAt(locale, "/docs").path);
           await bar(page, locale).search.click();
           await expect(page.getByRole("dialog")).toBeVisible();
+          await settled(page);
           expect(await axeViolations(page)).toEqual([]);
           await page.getByRole("combobox").fill(locale === "en" ? "docker" : "部署");
           await expect(page.getByRole("option").first()).toBeVisible();
@@ -47,6 +64,7 @@ test.describe("axe-core finds nothing in a state a visitor opens", () => {
           await page.goto(pageAt(locale, "/docs").path);
           await bar(page, locale).language.click();
           await expect(page.getByRole("menu")).toBeVisible();
+          await settled(page);
           expect(await axeViolations(page)).toEqual([]);
         });
       }
@@ -64,6 +82,7 @@ test.describe("axe-core finds nothing in a state a visitor opens", () => {
             await expect(
               page.getByRole("dialog", { name: COPY[locale]["nav.menu"] }),
             ).toBeVisible();
+            await settled(page);
             expect(await axeViolations(page)).toEqual([]);
           });
         }
