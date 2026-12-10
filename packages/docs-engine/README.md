@@ -150,6 +150,10 @@ To turn it on, a Vite host:
 3. makes `createMdxPages` from `import.meta.glob("…/*.mdx")`, awaits `load` in the docs route's
    loader, and passes `body={<Page file={file} components={mdxComponents} />}` to `DocPage` for a
    file `isMdx` knows. The host adds its own components to that map.
+4. awaits `load` for the page in the window before it hydrates a prerendered page (with TanStack
+   Router, in the router's `hydrate` option, as `apps/site/src/router.tsx` does). A loaded page is
+   drawn with no Suspense boundary, so the page hydrates in one pass with its frame; a page that was
+   not loaded first would not match the prerendered HTML, and React would draw it again.
 
 The Markdown of an MDX page, which the `.md` file, `llms-full.txt`, the search and the page actions
 use, is its source with its `import` and `export` lines and its `{/* comments */}` cut out; the JSX

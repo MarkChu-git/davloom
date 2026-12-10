@@ -75,11 +75,15 @@ describe("createMdxPages", () => {
     const loading = pages.load("content/a.mdx");
     reject(new Error("offline"));
     await expect(loading).rejects.toThrow("offline");
-    render(
-      <Catch>
-        <pages.Page file="content/a.mdx" components={components} />
-      </Catch>,
-    );
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await act(async () => {
+      render(
+        <Catch>
+          <pages.Page file="content/a.mdx" components={components} />
+        </Catch>,
+      );
+    });
+    error.mockRestore();
     expect(await screen.findByText("failed")).toBeTruthy();
   });
 

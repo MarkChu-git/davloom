@@ -14,26 +14,6 @@ export interface MdxModule {
   readonly default: ComponentType<{ readonly components?: MdxComponentMap }>;
 }
 
-/**
- * The promise, marked when it settles as React marks the promises it tracks, so React's `use` reads
- * a page that has loaded at once, with no fallback, as a prerender needs.
- */
-const tracked = <T,>(promise: Promise<T>): Promise<T> => {
-  const marks = promise as Promise<T> & { status?: string; value?: T; reason?: unknown };
-  marks.status = "pending";
-  promise.then(
-    (value) => {
-      marks.status = "fulfilled";
-      marks.value = value;
-    },
-    (reason: unknown) => {
-      marks.status = "rejected";
-      marks.reason = reason;
-    },
-  );
-  return promise;
-};
-
 /** The MDX pages of a site; `createMdxPages` makes it. */
 export interface MdxPages {
   /** Whether a file is one of the MDX pages. */
@@ -45,8 +25,10 @@ export interface MdxPages {
    */
   readonly load: (file: string) => Promise<void>;
   /**
-   * The page, for `DocPage`'s `body`, drawn with `components`. Where its script has not loaded, as
-   * while a prerendered page is hydrated, the HTML that is already there stays until it has.
+   * The page, for `DocPage`'s `body`, drawn with `components`. A page whose script has loaded is
+   * drawn at once, with no Suspense boundary, so a prerendered page hydrates in one pass with its
+   * frame: load the script before hydrating it (with TanStack Router, in the router's `hydrate`).
+   * A page whose script has not loaded is drawn when it has; until then nothing is drawn.
    */
   readonly Page: ComponentType<{ readonly file: string; readonly components: MdxComponentMap }>;
 }
@@ -74,13 +56,17 @@ export const createMdxPages = (
   modules: Readonly<Record<string, () => Promise<MdxModule>>>,
 ): MdxPages => {
   const pages = new Map<string, Promise<PageComponent>>();
+  const loaded = new Map<string, PageComponent>();
 
   const request = (file: string): Promise<PageComponent> => {
     const known = pages.get(file);
     if (known !== undefined) return known;
     const loader = modules[file];
     if (loader === undefined) throw new Error(`The documentation has no MDX file ${file}`);
-    const page = tracked(loader().then((module) => module.default));
+    const page = loader().then((module) => {
+      loaded.set(file, module.default);
+      return module.default;
+    });
     pages.set(file, page);
     return page;
   };
@@ -91,11 +77,16 @@ export const createMdxPages = (
     if (isMdx(file)) await request(file);
   };
 
-  const Page = ({ file, components }: PageProps) => (
-    <Suspense fallback={null}>
-      <Content request={request} file={file} components={components} />
-    </Suspense>
-  );
+  const Page = ({ file, components }: PageProps) => {
+    const Loaded = loaded.get(file);
+    // oxlint-disable-next-line react/static-components -- one component per file, kept once loaded
+    if (Loaded !== undefined) return <Loaded components={components} />;
+    return (
+      <Suspense fallback={null}>
+        <Content request={request} file={file} components={components} />
+      </Suspense>
+    );
+  };
 
   return { isMdx, load, Page };
 };
