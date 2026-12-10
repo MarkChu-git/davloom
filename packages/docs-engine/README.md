@@ -20,7 +20,8 @@ landing page and the wiring of its router.
   accordions, a file tree, an inline table of contents, formulas (KaTeX, loaded only for a page that
   has one), `md example` fences, and code fences with a title, marked or numbered lines, diffs and
   `npm` fences shown in each package manager. A fence of `dot` or `graphviz` is drawn as an SVG
-  diagram, laid out here with dagre, with no Graphviz.
+  diagram, laid out here with dagre, with no Graphviz. A fence of `mermaid` is drawn with
+  [Mermaid](https://mermaid.js.org), as the next section says.
 - `headingsOf` and `headingSlug` (also alone, with no React or StyleX, as
   `@davloom/docs-engine/headings`): the headings of a Markdown file with the anchor the renderer gives
   each, for a search, a table of contents or a link checker.
@@ -35,6 +36,31 @@ visitor of the landing page does not download it: `./chrome` (the shell, the hos
 `./messages` (the messages alone, with no React), `./headings`, `./code` (`shell`, `useCopied`),
 `./math` (`loadMathFor`, `mathLinks`) and the entries of the next section: `./site`, `./content`,
 `./search`, `./seo` and `./build`.
+
+## Mermaid diagrams
+
+A host that does not use Mermaid pays nothing: it does not install `mermaid`, no build step loads
+it and no page downloads it. A host that does:
+
+1. Depends on `mermaid` and `playwright-core`, and adds `docsMermaid` from `./build` to its Vite
+   plugins with the Markdown files to read (`files`), the palettes and font (`settings`, a
+   `MermaidSettings`), the font stylesheets the diagrams use (`stylesheets`), and optionally the
+   Chromium to start (`executablePath`). At build time the plugin opens each file, draws every
+   `mermaid` fence in headless Chromium with the official package (`securityLevel: "strict"`),
+   sanitises the SVG, merges the light and the dark drawing into one SVG whose colours are
+   `light-dark()` pairs, and keeps it in `node_modules/.cache/docs-engine-mermaid`, keyed by the
+   diagram's text, the Mermaid version and the settings. The SVG is in the prerendered HTML, so the
+   page needs no script to show it.
+2. Adds `/// <reference types="@davloom/docs-engine/mermaid-modules" />` and gives the engine its
+   two virtual modules as a `DocsMermaid` (`diagrams` and `runtime`, each a dynamic import), through
+   `DocsMermaidProvider` from `./mermaid` around the page.
+3. Awaits `loadMermaidFor(source, host)` in the page's loader, next to `loadMathFor`. It loads the
+   drawings only for a page with a `mermaid` fence.
+
+When Chromium is missing or a drawing fails, the build warns and the page draws the diagram in the
+reader's browser instead: `mermaid` is fetched then, only by that page. Set `required: true` (the site
+does with `DAVLOOM_MERMAID_REQUIRED=1`) to make the build fail instead, as a production deploy should.
+The page's Markdown file, `llms.txt`, `llms-full.txt` and the search index keep the diagram's text.
 
 ## Describing a site
 

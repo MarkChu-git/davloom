@@ -15,6 +15,8 @@
     "./headings": "./src/markdown/headings.ts",
     "./i18n": "./src/i18n/index.ts",
     "./math": "./src/math.ts",
+    "./mermaid": "./src/mermaid/index.ts",
+    "./mermaid-modules": "./src/mermaid/modules.d.ts",
     "./messages": "./src/i18n/messages.ts",
     "./page": "./src/page/index.ts",
     "./search": "./src/search/index.ts",
