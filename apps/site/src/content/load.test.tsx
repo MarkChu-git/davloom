@@ -22,7 +22,7 @@ describe("what a prerendered page loads before it is hydrated", () => {
   it("is what the router waits for before it hydrates the page of the window", async () => {
     const load = vi.spyOn(mdxPages, "load");
     window.history.replaceState(null, "", "/docs/writing/mdx");
-    await getRouter().options.hydrate?.(undefined);
+    await getRouter().options.hydrate?.({});
     expect(load).toHaveBeenCalledWith("apps/site/content/writing-mdx.mdx");
     window.history.replaceState(null, "", "/");
   });
