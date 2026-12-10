@@ -52,6 +52,25 @@ export const en = {
   "pager.previous": "Previous",
   "pager.next": "Next",
   "pager.link": "{direction}: {label}",
+  "graph.title": "Links between pages",
+  "graph.intro":
+    "Each dot is a page of the documentation and each line is a link from one page to another. Point at a dot, or press Tab to reach the map and move with the arrow keys, to light up that page's links; click it or press Enter to open the page. Below the map, every page is listed with the pages it links to and the pages that link to it.",
+  "graph.chart": "Map of the links between the pages of the documentation",
+  "graph.chartHelp":
+    "Each dot is a page and each line is a link between two pages. Move between pages with the arrow keys and press Enter to open one.",
+  "graph.loading": "The map is drawn by your browser. Every link it shows is also listed below.",
+  "graph.failed":
+    "The map could not be loaded. Every link it would show is listed below; reload the page to try again.",
+  "graph.hint": "Point at a dot, or reach it with the keyboard, to see that page's links.",
+  "graph.focused":
+    "{label}. Pages it links to: {outgoing}. Pages that link to it: {incoming}. Click it or press Enter to open it.",
+  "graph.pageLinks": "Links to and from this page",
+  "graph.outgoing": "Pages this page links to",
+  "graph.outgoingNone": "This page links to no other page.",
+  "graph.incoming": "Pages that link to this page",
+  "graph.incomingNone": "No other page links to this page.",
+  "graph.seeAll": "See how all the pages link to each other",
+  "graph.allPages": "Every page and its links",
 } as const;
 
 /** A key of the engine's messages. */
@@ -104,6 +123,24 @@ export const zhCN: EngineMessages = {
   "pager.previous": "上一页",
   "pager.next": "下一页",
   "pager.link": "{direction}：{label}",
+  "graph.title": "页面之间的链接",
+  "graph.intro":
+    "图中每个圆点是文档的一个页面，每条线表示一个页面链接到另一个页面。将指针移到圆点上，或按 Tab 键进入关系图后用方向键移动，即可突出显示该页面的链接；点击圆点或按 Enter 键即可打开该页面。关系图下方列出了每个页面链接到的页面，以及链接到它的页面。",
+  "graph.chart": "文档各页面之间的链接关系图",
+  "graph.chartHelp":
+    "每个圆点是一个页面，每条线表示两个页面之间有链接。用方向键在页面之间移动，按 Enter 键打开页面。",
+  "graph.loading": "关系图由浏览器绘制。图中的每条链接也都列在下方。",
+  "graph.failed": "关系图未能加载。图中的所有链接都列在下方；重新加载页面可以再试一次。",
+  "graph.hint": "将指针移到圆点上，或用键盘选中圆点，即可查看该页面的链接。",
+  "graph.focused":
+    "{label}：链接到 {outgoing} 个页面，有 {incoming} 个页面链接到它。点击或按 Enter 键即可打开。",
+  "graph.pageLinks": "本页与其他页面的链接",
+  "graph.outgoing": "本页链接到的页面",
+  "graph.outgoingNone": "本页没有链接到其他页面。",
+  "graph.incoming": "链接到本页的页面",
+  "graph.incomingNone": "没有其他页面链接到本页。",
+  "graph.seeAll": "查看所有页面之间的链接关系",
+  "graph.allPages": "每个页面及其链接",
 };
 
 /** Every key the engine asks for, for a host that builds its overrides from its own catalog. */

@@ -136,6 +136,38 @@ export const mapLinkDestinations = (text: string, map: (href: string) => string)
 /** The marks a line opens or closes a code fence with, or `undefined` for any other line. */
 const fenceMarks = (line: string): string | undefined => /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
 
+/**
+ * The Markdown with each piece of its prose replaced by `map(piece)`: code, fenced or inline, is
+ * left alone. A piece is a line, or the part of a line between two spans of inline code.
+ */
+export const mapProse = (markdown: string, map: (piece: string) => string): string => {
+  let fence: string | undefined;
+  return markdown
+    .split("\n")
+    .map((line) => {
+      const opening = fenceMarks(line);
+      if (opening !== undefined) {
+        if (fence === undefined) fence = opening;
+        else if (opening.startsWith(fence)) fence = undefined;
+        return line;
+      }
+      if (fence !== undefined) return line;
+      // Text outside inline code is every other piece of the line once it is split on backticks.
+      return line
+        .split(/(`[^`]*`)/)
+        .map((piece, index) => (index % 2 === 1 ? piece : map(piece)))
+        .join("");
+    })
+    .join("\n");
+};
+
+/**
+ * The Markdown with the destination of each of its links replaced by `map(destination)`, as
+ * `mapLinkDestinations` does, in the prose only: code, fenced or inline, is left alone.
+ */
+export const mapProseLinks = (markdown: string, map: (href: string) => string): string =>
+  mapProse(markdown, (piece) => mapLinkDestinations(piece, map));
+
 // A language's words are looked up as an own property, so a file or a title that is the name of
 // something every object has (`constructor`) is no translation.
 const own = <T>(table: Readonly<Record<string, T>> | undefined, key: string): T | undefined =>
@@ -227,30 +259,7 @@ export const createSiteNav = <L extends string>(
     markdown: string,
     locale: L = DEFAULT_LOCALE,
     anchorOf?: AnchorOf,
-  ): string => {
-    let fence: string | undefined;
-    return markdown
-      .split("\n")
-      .map((line) => {
-        const opening = fenceMarks(line);
-        if (opening !== undefined) {
-          if (fence === undefined) fence = opening;
-          else if (opening.startsWith(fence)) fence = undefined;
-          return line;
-        }
-        if (fence !== undefined) return line;
-        // Text outside inline code is every other piece of the line once it is split on backticks.
-        return line
-          .split(/(`[^`]*`)/)
-          .map((piece, index) =>
-            index % 2 === 1
-              ? piece
-              : mapLinkDestinations(piece, (href) => resolveLink(fromFile, href, locale, anchorOf)),
-          )
-          .join("");
-      })
-      .join("\n");
-  };
+  ): string => mapProseLinks(markdown, (href) => resolveLink(fromFile, href, locale, anchorOf));
 
   const editUrl = (page: SitePage, locale: L = DEFAULT_LOCALE): string =>
     `${repository.url}/edit/${repositoryBranch}/${contentFile(page.file, locale)}`;

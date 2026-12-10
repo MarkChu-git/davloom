@@ -1,6 +1,17 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { COPY, LOCALES, PAGES, bar, pageAt, prefix, sidebarOf, type Locale } from "./site";
+import {
+  COPY,
+  GRAPH_BASE,
+  LOCALES,
+  PAGES,
+  bar,
+  pageAt,
+  prefix,
+  sidebarOf,
+  withoutZh,
+  type Locale,
+} from "./site";
 
 // The search: how it opens, what it finds in each language, how a result is chosen, and that it
 // gives the page back the way it found it.
@@ -13,14 +24,16 @@ const results = (page: Page) => page.getByRole("option");
 /** The pages of the documentation, as the sidebar of the documentation's first page lists them. */
 const sidebarPages = async (page: Page, locale: Locale) => {
   await page.goto(`${prefix(locale)}/docs`);
-  return sidebarOf(page, locale)
+  const links = await sidebarOf(page, locale)
     .locator("a[href]")
-    .evaluateAll((links) =>
-      links.map((link) => ({
+    .evaluateAll((anchors) =>
+      anchors.map((link) => ({
         name: (link.textContent ?? "").trim(),
         href: link.getAttribute("href") ?? "",
       })),
     );
+  // The sidebar ends with the map of the links between pages, which is not a page to search.
+  return links.filter((link) => withoutZh(link.href) !== GRAPH_BASE);
 };
 
 const modifier = process.platform === "darwin" ? "Meta" : "Control";

@@ -52,6 +52,11 @@ const TEXT = {
 
 const path = (locale: Locale) => pageAt(locale, MDX).path;
 const main = (page: Page) => page.getByRole("main");
+/** The page's sections: the headings of level 2 of its text, not that of the block of links. */
+const sectionsOf = (page: Page, locale: Locale) =>
+  main(page)
+    .getByRole("heading", { level: 2 })
+    .filter({ hasNotText: COPY[locale]["graph.pageLinks"] });
 
 /** The tabs that show a callout and tabs written as components and as Markdown. */
 const syntax = (page: Page, locale: Locale) => {
@@ -76,7 +81,7 @@ for (const locale of LOCALES) {
       await page.goto(path(locale));
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(words.title);
-      const sections = main(page).getByRole("heading", { level: 2 });
+      const sections = sectionsOf(page, locale);
       expect((await sections.allInnerTexts()).map((text) => text.trim())).toEqual(words.sections);
       for (const [index, id] of words.ids.entries()) {
         const heading = sections.nth(index);
@@ -102,7 +107,8 @@ for (const locale of LOCALES) {
       await page.goto(path(locale));
       await expect(main(page).getByText(words.callout)).toBeVisible();
       for (const [title, href] of words.cards) {
-        await expect(main(page).getByRole("link", { name: title })).toHaveAttribute(
+        // The first link of that name is the card's; the block under the page lists the page too.
+        await expect(main(page).getByRole("link", { name: title }).first()).toHaveAttribute(
           "href",
           `${prefix(locale)}${href}`,
         );
@@ -215,11 +221,11 @@ test.describe("the MDX page without JavaScript", () => {
     test(`holds its whole text and its first tab, in ${locale}`, async ({ page }) => {
       await page.goto(path(locale), { waitUntil: "load" });
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(words.title);
-      await expect(main(page).getByRole("heading", { level: 2 })).toHaveCount(3);
+      await expect(sectionsOf(page, locale)).toHaveCount(3);
       await expect(main(page).getByText(words.callout)).toBeVisible();
       await expect(syntax(page, locale).components).toHaveAttribute("aria-selected", "true");
       await expect(main(page).getByRole("button", { name: words.question })).toBeVisible();
-      await expect(main(page).getByRole("link", { name: words.cards[0][0] })).toBeVisible();
+      await expect(main(page).getByRole("link", { name: words.cards[0][0] }).first()).toBeVisible();
     });
   }
 });

@@ -2,7 +2,7 @@ import { createSeo } from "@davloom/docs-engine/seo";
 import { OPERATIONS, referencePath } from "../api/spec";
 import { DEFAULT_LOCALE } from "../i18n/locale";
 import { operationText } from "../i18n/messages/content";
-import { nav } from "./nav";
+import { GRAPH_PATH, nav } from "./nav";
 
 const SUMMARY =
   "Davloom is an open-source WebDAV storage server with a web Dashboard. It runs free on Cloudflare Workers or self-hosted with Docker, and Finder, Windows Explorer and rclone mount it.";
@@ -16,6 +16,7 @@ export const seo = createSeo(nav, {
     note: "every page above in full, in English.",
   },
   extraPages: [
+    GRAPH_PATH,
     "/reference",
     ...OPERATIONS.map((operation) => referencePath(operation, DEFAULT_LOCALE)),
   ],

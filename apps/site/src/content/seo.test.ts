@@ -9,11 +9,14 @@ describe("sitemap.xml", () => {
   const xml = sitemapXml();
 
   it("lists every page once in each language", () => {
-    expect(SITE_PAGES).toHaveLength(1 + DOC_PAGES.length + 1 + OPERATIONS.length);
+    // The landing page, the documentation, the map of its links, the API reference and its operations.
+    expect(SITE_PAGES).toHaveLength(1 + DOC_PAGES.length + 1 + 1 + OPERATIONS.length);
     const found = locs(xml);
     expect(found).toHaveLength(SITE_PAGES.length * 2);
     expect(new Set(found).size).toBe(found.length);
     expect(found).toContain(`${SITE_URL}/`);
+    expect(found).toContain(`${SITE_URL}/docs/graph`);
+    expect(found).toContain(`${SITE_URL}/zh/docs/graph`);
     expect(found).toContain(`${SITE_URL}/zh`);
     expect(found).toContain(`${SITE_URL}/zh/docs/quickstart`);
     expect(found).toContain(`${SITE_URL}/reference/get-keys`);
