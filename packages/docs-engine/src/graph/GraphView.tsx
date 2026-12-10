@@ -2,7 +2,7 @@ import { VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { colorVars, radiusVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { Suspense, lazy, useSyncExternalStore, type ComponentType } from "react";
+import { Suspense, lazy, useState, useSyncExternalStore, type ComponentType } from "react";
 import { useEngineT } from "../i18n/context";
 import type { DocsGraph } from "./graph";
 
@@ -45,19 +45,37 @@ const Message = ({ text }: { text: string }) => (
 
 const Unavailable = () => <Message text={useEngineT()("graph.failed")} />;
 
+/** Gives the component a map that mounts now draws with. */
+export type GraphChartLoader = () => GraphChartComponent;
+
 /**
  * The chart's code, loaded the first time a map is shown. A chunk that cannot be fetched, because a
  * deploy replaced it or the network failed, leaves a sentence in the map's place: the list of links
- * that goes with the map says the same.
+ * that goes with the map says the same. The failure is not kept: the next map that mounts, after a
+ * move to another page and back, tries the chunk again.
  */
 export const loadGraphChart = (
   load: () => Promise<{ default: GraphChartComponent }> = () => import("./GraphChart"),
-) =>
-  lazy<GraphChartComponent>(() =>
-    load().catch((): { default: GraphChartComponent } => ({ default: Unavailable })),
-  );
+): GraphChartLoader => {
+  let failed = false;
+  const attempt = () =>
+    lazy<GraphChartComponent>(() =>
+      load().catch((): { default: GraphChartComponent } => {
+        failed = true;
+        return { default: Unavailable };
+      }),
+    );
+  let current = attempt();
+  return () => {
+    if (failed) {
+      failed = false;
+      current = attempt();
+    }
+    return current;
+  };
+};
 
-const GraphChart = loadGraphChart();
+const graphChart = loadGraphChart();
 
 const never = () => () => {};
 
@@ -78,13 +96,14 @@ const useIsClient = (): boolean =>
  */
 export const DocsGraphView = ({
   graph,
-  chart: Chart = GraphChart,
+  chart = graphChart,
 }: {
   graph: DocsGraph;
-  /** The component that draws the map; a test gives its own. */
-  chart?: GraphChartComponent;
+  /** What gives the component that draws the map, once per mount; a test gives its own. */
+  chart?: GraphChartLoader;
 }) => {
   const t = useEngineT();
+  const [Chart] = useState(chart);
   const isClient = useIsClient();
   const waiting = <Message text={t("graph.loading")} />;
   return (

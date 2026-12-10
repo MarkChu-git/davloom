@@ -1,5 +1,5 @@
 import { forceLayout } from "@tanstack/charts/network/force";
-import type { DocsGraph, DocsGraphNode } from "./graph";
+import { neighboursOf, type DocsGraph, type DocsGraphNode } from "./graph";
 
 // Where each page of the graph sits: a force-directed layout, as Fumadocs' Graph View draws its
 // graph (a link force, a many-body force and a collision force over d3-force), settled at once by
@@ -39,6 +39,12 @@ const LABEL_ROOM = 34;
 /** How hard every page is drawn toward the middle, on each axis of a square map. */
 const PULL = 0.08;
 
+/**
+ * The layouts already worked out, per graph and aspect: a map that goes from a phone's width to a
+ * desktop's and back, or is shown again, does not run the simulation again.
+ */
+const LAYOUTS = new WeakMap<DocsGraph, Map<number, GraphLayout>>();
+
 /** Rounds a place to a thousandth, so two machines' last bits of floating point do not differ. */
 const settle = (value: number): number => Math.round(value * 1000) / 1000;
 
@@ -50,8 +56,20 @@ const settle = (value: number): number => Math.round(value * 1000) / 1000;
  * same graph and aspect give the same places on every run.
  */
 export const layoutGraph = (graph: DocsGraph, aspect = 1): GraphLayout => {
-  const degreeOf = (id: string): number =>
-    graph.edges.filter((edge) => edge.source === id || edge.target === id).length;
+  const byAspect = LAYOUTS.get(graph) ?? new Map<number, GraphLayout>();
+  LAYOUTS.set(graph, byAspect);
+  const known = byAspect.get(aspect);
+  if (known !== undefined) return known;
+  const layout = settleLayout(graph, aspect);
+  byAspect.set(aspect, layout);
+  return layout;
+};
+
+const settleLayout = (graph: DocsGraph, aspect: number): GraphLayout => {
+  const degreeOf = (id: string): number => {
+    const { outgoing, incoming } = neighboursOf(graph, id);
+    return outgoing.length + incoming.length;
+  };
   const settled = forceLayout(
     graph.nodes.map((node) => ({ ...node, degree: degreeOf(node.id) })),
     graph.edges.map((edge) => ({ ...edge })),

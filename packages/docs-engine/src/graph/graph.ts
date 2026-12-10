@@ -63,10 +63,117 @@ export const hrefAttributes = (text: string): string[] => {
   return found;
 };
 
-/** Every destination a page's Markdown links to, outside code, in the order they come in. */
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
+
+/** The columns of a line's indentation, a tab reaching the next multiple of four. */
+const indentOf = (line: string): number => {
+  let columns = 0;
+  for (const character of line) {
+    if (character === " ") columns += 1;
+    else if (character === "\t") columns += 4 - (columns % 4);
+    else break;
+  }
+  return columns;
+};
+
+/** Comment marks, as an opening and the closing that ends it. */
+const COMMENTS = [
+  ["<!--", "-->"],
+  ["{/*", "*/}"],
+] as const;
+
+/**
+ * Cuts the comments out of one line: `open` is the closing mark of a comment the line starts in, if
+ * any. Returns what the line shows and the closing mark of a comment still open at its end. Each
+ * search starts where the last one ended, so a line is read once.
+ */
+const withoutComments = (
+  line: string,
+  open: string | undefined,
+): { shown: string; open: string | undefined } => {
+  let shown = "";
+  let at = 0;
+  let closing = open;
+  // Where each opening mark comes next, searched again only once the reading has passed it, so a
+  // line with many comments of one kind and none of the other is still read once.
+  const ahead = COMMENTS.map((comment) => ({ comment, start: -2 }));
+  while (at < line.length) {
+    if (closing !== undefined) {
+      const end = line.indexOf(closing, at);
+      if (end === -1) return { shown, open: closing };
+      at = end + closing.length;
+      closing = undefined;
+      continue;
+    }
+    let next: { start: number; end: number; close: string } | undefined;
+    for (const mark of ahead) {
+      const [opening, close] = mark.comment;
+      if (mark.start !== -1 && mark.start < at) mark.start = line.indexOf(opening, at);
+      if (mark.start !== -1 && (next === undefined || mark.start < next.start))
+        next = { start: mark.start, end: mark.start + opening.length, close };
+    }
+    if (next === undefined) break;
+    shown += line.slice(at, next.start);
+    at = next.end;
+    closing = next.close;
+  }
+  return { shown: shown + line.slice(at), open: closing };
+};
+
+/**
+ * The Markdown as a reader sees its links: the lines of fenced and of indented code blocks are
+ * empty, and so are HTML comments (`<!-- -->`) and MDX comments (`{/* *\/}`), also across lines.
+ * Inline code is left for `mapProse`. A line indented four columns is code only after a blank line
+ * and outside a list, where it continues an item instead.
+ */
+export const shownMarkdown = (markdown: string): string => {
+  const lines: string[] = [];
+  let fence: string | undefined;
+  let comment: string | undefined;
+  let inList = false;
+  let afterBlank = true;
+  let inCode = false;
+  for (const line of markdown.split("\n")) {
+    if (comment === undefined) {
+      const mark = FENCE.exec(line)?.[1];
+      if (fence !== undefined || mark !== undefined) {
+        if (fence === undefined) fence = mark;
+        else if (mark?.startsWith(fence) === true) fence = undefined;
+        lines.push("");
+        afterBlank = false;
+        continue;
+      }
+      if (line.trim() === "") {
+        lines.push("");
+        afterBlank = true;
+        continue;
+      }
+      const indent = indentOf(line);
+      if (indent >= 4 && !inList && (afterBlank || inCode)) {
+        inCode = true;
+        lines.push("");
+        continue;
+      }
+      inCode = false;
+      if (LIST_ITEM.test(line)) inList = true;
+      else if (afterBlank && indent < 2) inList = false;
+    }
+    const { shown, open } = withoutComments(line, comment);
+    comment = open;
+    lines.push(shown);
+    afterBlank = false;
+  }
+  return lines.join("\n");
+};
+
+/**
+ * Every destination a page's Markdown links to, in the order they come in: the links a reader sees,
+ * not those in code or in a comment.
+ */
 export const linkDestinations = (markdown: string): string[] => {
   const found: string[] = [];
-  mapProse(markdown, (piece) => {
+  mapProse(shownMarkdown(markdown), (piece) => {
     mapLinkDestinations(piece, (href) => {
       found.push(href);
       return href;
@@ -145,12 +252,40 @@ export const buildDocsGraph = <L extends string>(
   return { nodes, edges };
 };
 
-/** The pages a page links to and the pages that link to it, in the order of the sidebar. */
-export const neighboursOf = (graph: DocsGraph, id: string): DocsGraphNeighbours => {
-  const out = new Set(graph.edges.filter((edge) => edge.source === id).map((edge) => edge.target));
-  const into = new Set(graph.edges.filter((edge) => edge.target === id).map((edge) => edge.source));
-  return {
-    outgoing: graph.nodes.filter((node) => out.has(node.id)),
-    incoming: graph.nodes.filter((node) => into.has(node.id)),
-  };
+const NO_NEIGHBOURS: DocsGraphNeighbours = { outgoing: [], incoming: [] };
+const NEIGHBOURS = new WeakMap<DocsGraph, ReadonlyMap<string, DocsGraphNeighbours>>();
+
+/**
+ * Every page's neighbours, from one pass over the edges, kept for as long as the graph is: a map
+ * and its list of every page ask for all of them. An edge whose end is no page of the graph is left
+ * out, and each neighbour comes once, in the order of the sidebar.
+ */
+const neighbourIndex = (graph: DocsGraph): ReadonlyMap<string, DocsGraphNeighbours> => {
+  const known = NEIGHBOURS.get(graph);
+  if (known !== undefined) return known;
+  const ends = new Map(
+    graph.nodes.map((node) => [node.id, { out: new Set<string>(), into: new Set<string>() }]),
+  );
+  for (const edge of graph.edges) {
+    const from = ends.get(edge.source);
+    const to = ends.get(edge.target);
+    if (from === undefined || to === undefined) continue;
+    from.out.add(edge.target);
+    to.into.add(edge.source);
+  }
+  const index = new Map(
+    [...ends].map(([id, { out, into }]): [string, DocsGraphNeighbours] => [
+      id,
+      {
+        outgoing: graph.nodes.filter((node) => out.has(node.id)),
+        incoming: graph.nodes.filter((node) => into.has(node.id)),
+      },
+    ]),
+  );
+  NEIGHBOURS.set(graph, index);
+  return index;
 };
+
+/** The pages a page links to and the pages that link to it, in the order of the sidebar. */
+export const neighboursOf = (graph: DocsGraph, id: string): DocsGraphNeighbours =>
+  neighbourIndex(graph).get(id) ?? NO_NEIGHBOURS;

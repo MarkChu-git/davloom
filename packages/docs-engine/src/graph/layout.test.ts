@@ -124,7 +124,8 @@ describe("layoutGraph", () => {
     fc.assert(
       fc.property(RANDOM_GRAPH, fc.constantFrom(0.55, 1, 2), (graph, aspect) => {
         const layout = layoutGraph(graph, aspect);
-        expect(layoutGraph(graph, aspect)).toEqual(layout);
+        // A copy is another graph: laid out afresh, it lands in the same places.
+        expect(layoutGraph(structuredClone(graph), aspect)).toEqual(layout);
         expectConsistent(graph, layout);
       }),
       { numRuns: 40 },
@@ -153,6 +154,19 @@ describe("layoutGraph", () => {
     for (const layout of [layoutGraph(graph, 0.55), layoutGraph(TINY, 0.55)]) {
       expect(span(layout.yDomain)).toBeGreaterThan(span(layout.xDomain));
     }
+  });
+
+  it("works a graph's layout out once for each shape of box", () => {
+    const graph = graphOf(5, [
+      [0, 1],
+      [1, 2],
+    ]);
+    const wide = layoutGraph(graph, 2);
+    expect(layoutGraph(graph, 2)).toBe(wide);
+    const narrow = layoutGraph(graph, 0.55);
+    expect(narrow).not.toBe(wide);
+    expect(layoutGraph(graph, 0.55)).toBe(narrow);
+    expect(layoutGraph(graph, 2)).toBe(wide);
   });
 
   it("does not change the graph it is given", () => {

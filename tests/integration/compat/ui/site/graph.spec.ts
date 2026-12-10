@@ -240,7 +240,11 @@ test.describe("the map of the links", () => {
           page,
         }) => {
           await page.goto(path);
-          await expect(dotsOf(page, locale).first()).toBeVisible();
+          // Waits for the map with `waitFor`, not with `expect(...).toBeVisible()`: in Firefox,
+          // Playwright's `expect` polling while the map mounts leaves the content process to crash
+          // (SIGSEGV) under the audit that follows, seconds later. The page itself does nothing then
+          // (no mutation, frame or request), and with any other wait the whole audit passes.
+          await dotsOf(page, locale).first().waitFor({ state: "visible" });
           expect(await isDark(page)).toBe(scheme === "dark");
           // A page's name is light on a dark page and dark on a light one.
           const lightness = await chartOf(page, locale)

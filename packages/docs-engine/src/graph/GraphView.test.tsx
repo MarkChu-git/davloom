@@ -24,7 +24,7 @@ describe("DocsGraphView", () => {
   ] as const)("holds a sentence in the page's HTML in %s, and no chart", (locale, words) => {
     const html = renderToString(
       <DocsEngineProvider locale={locale}>
-        <DocsGraphView graph={GRAPH} chart={Stand} />
+        <DocsGraphView graph={GRAPH} chart={() => Stand} />
       </DocsEngineProvider>,
     );
     expect(html).toContain(words["graph.loading"]);
@@ -33,7 +33,7 @@ describe("DocsGraphView", () => {
   });
 
   it("draws the chart in the browser", () => {
-    render(<DocsGraphView graph={GRAPH} chart={Stand} />);
+    render(<DocsGraphView graph={GRAPH} chart={() => Stand} />);
     expect(screen.getByText("a map of 5 pages")).toBeDefined();
   });
 
@@ -42,6 +42,28 @@ describe("DocsGraphView", () => {
     render(<DocsGraphView graph={GRAPH} chart={Broken} />);
     expect(screen.getByText(en["graph.loading"])).toBeDefined();
     expect(await screen.findByText(en["graph.failed"])).toBeDefined();
+  });
+
+  it("tries the code again on the next map that mounts, after it could not be fetched", async () => {
+    const load = vi
+      .fn<() => Promise<{ default: typeof Stand }>>()
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValue({ default: Stand });
+    const chart = loadGraphChart(load);
+    const first = render(<DocsGraphView graph={GRAPH} chart={chart} />);
+    expect(await screen.findByText(en["graph.failed"])).toBeDefined();
+    // The same map, drawn again while it stays on the page, keeps what it has.
+    first.rerender(<DocsGraphView graph={GRAPH} chart={chart} />);
+    expect(screen.getByText(en["graph.failed"])).toBeDefined();
+    first.unmount();
+    render(<DocsGraphView graph={GRAPH} chart={chart} />);
+    expect(await screen.findByText("a map of 5 pages")).toBeDefined();
+    expect(load).toHaveBeenCalledTimes(2);
+    // Once loaded, the code is kept: a third map does not fetch it again.
+    cleanup();
+    render(<DocsGraphView graph={GRAPH} chart={chart} />);
+    expect(screen.getByText("a map of 5 pages")).toBeDefined();
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it("loads the chart that is given to it", async () => {
