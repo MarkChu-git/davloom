@@ -2,6 +2,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createDocsContent } from "../content/content";
 import { TINY_SOURCES, tinyContent, tinyNav, type TinyLocale } from "../site/fixture";
+import { markdownOfMdx } from "../node/mdxMarkdown";
 import { mapProse, mapProseLinks } from "../site/nav";
 import {
   buildDocsGraph,
@@ -10,7 +11,6 @@ import {
   linkedPages,
   neighboursOf,
   pageOfLink,
-  shownMarkdown,
   type DocsGraph,
 } from "./graph";
 
@@ -98,77 +98,28 @@ describe("linkDestinations", () => {
       ["https://example.com", "mailto:a@b.c"],
     ],
     ["no links at all", []],
-    // What a reader does not see is no link: comments and indented code.
-    ["<!-- [hidden](no.md) --> [shown](yes.md)", ["yes.md"]],
-    ["<!--\n[hidden](no.md)\n-->\n[shown](yes.md)", ["yes.md"]],
-    ['{/* <Card href="/docs/no" /> */}\n[shown](yes.md)', ["yes.md"]],
-    ["{/*\n[hidden](no.md)\n*/}\n[shown](yes.md)", ["yes.md"]],
-    [
-      "[a](a.md) <!-- [b](no.md) --> [c](c.md) {/* [d](no.md) */} [e](e.md)",
-      ["a.md", "c.md", "e.md"],
-    ],
-    ["Text.\n\n    [indented code](no.md)\n\n[shown](yes.md)", ["yes.md"]],
-    ["Text.\n\n\t[tab-indented code](no.md)", []],
-    ["    [code at the start](no.md)\n\n    [still code](no.md)\nText [shown](yes.md)", ["yes.md"]],
-    // An indented line right under a paragraph continues it, and one in a list continues the item.
-    ["A paragraph\n    [continued](yes.md)", ["yes.md"]],
-    ["- item\n\n    [in the item](yes.md)", ["yes.md"]],
-    ["1. item\n\n    [in the item](one.md)\n\nAfter.\n\n    [code](no.md)", ["one.md"]],
-    // A comment in a fence is code; a fence in a comment is comment.
-    ["```\n<!--\n```\n[shown](yes.md)", ["yes.md"]],
-    ["<!--\n```\n-->\n[shown](yes.md)", ["yes.md"]],
-    ["<!-- never closed\n[hidden](no.md)", []],
+    // The renderers have no indented code blocks: an indented link is a link a reader follows.
+    ["Text.\n\n    [indented](a.md)", ["a.md"]],
+    ["Text.\n\n\t[tab-indented](a.md)", ["a.md"]],
+    // A comment mark in inline code opens nothing: the links after it stay.
+    ["MDX comments start with `{/*` and end later.\n\nSee [writing](writing.md).", ["writing.md"]],
+    ["HTML comments start with `<!--`.\n\nSee [writing](writing.md).", ["writing.md"]],
+    // A Markdown page shows an HTML comment as text, with its link clickable.
+    ["<!-- [shown](a.md) --> [also](b.md)", ["a.md", "b.md"]],
   ])("reads %j as %j", (markdown, expected) => {
     expect(linkDestinations(markdown)).toEqual(expected);
   });
-});
 
-describe("shownMarkdown", () => {
-  it.each([
-    ["plain\ntext", "plain\ntext"],
-    ["a <!-- b --> c", "a  c"],
-    ["a {/* b */} c", "a  c"],
-    ["a <!-- b\nc --> d", "a \n d"],
-    ["```\ncode\n```\nafter", "\n\n\nafter"],
-    ["x\n\n    code\ny", "x\n\n\ny"],
-  ])("shows %j as %j", (markdown, expected) => {
-    expect(shownMarkdown(markdown)).toBe(expected);
-  });
-
-  it("keeps the lines of the page, whatever the page holds", () => {
-    fc.assert(
-      fc.property(
-        fc.string({
-          unit: fc.constantFrom(
-            "a",
-            " ",
-            "\t",
-            "\n",
-            "<!--",
-            "-->",
-            "{/*",
-            "*/}",
-            "```",
-            "- ",
-            "[x](y)",
-          ),
-        }),
-        (markdown) => {
-          expect(shownMarkdown(markdown).split("\n")).toHaveLength(markdown.split("\n").length);
-        },
-      ),
+  it("reads the link in the body of a tab of an MDX page, indented as it is", () => {
+    const markdown = markdownOfMdx(
+      "# Page\n\n<Tabs items={['One']}>\n  <Tab value=\"One\">\n\n    See [x](a.md).\n\n  </Tab>\n</Tabs>\n",
     );
+    expect(linkDestinations(markdown)).toEqual(["a.md"]);
   });
 
-  it.each([
-    ["<!-- {/* ", ""],
-    ["<!-- x -->", ""],
-    ["{/* x */}", ""],
-    ["a<!-- x -->{/* y */}", "a".repeat(20_000)],
-  ])("reads a line of 20,000 times %j at once", (unit, expected) => {
-    const started = performance.now();
-    expect(shownMarkdown(unit.repeat(20_000))).toBe(expected);
-    expect(performance.now() - started).toBeLessThan(1000);
+  it("reads no link in an MDX comment, which the Markdown of an MDX page leaves out", () => {
+    const markdown = markdownOfMdx("# Page\n\n{/* See [hidden](no.md). */}\n\nSee [x](a.md).\n");
+    expect(linkDestinations(markdown)).toEqual(["a.md"]);
   });
 });
 
