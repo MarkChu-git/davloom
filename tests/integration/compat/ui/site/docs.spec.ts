@@ -232,8 +232,9 @@ test.describe("links", () => {
         const edit = page.getByRole("link", { name: COPY[locale]["doc.edit"] });
         await expect(edit, href).toHaveCount(1);
         const target = await edit.getAttribute("href");
+        // A page's source is a Markdown file, or an MDX file for a page written in MDX.
         expect(target, href).toMatch(
-          new RegExp(`^${GITHUB}/edit/main/(docs|apps/site/content)/.+\\.md$`),
+          new RegExp(`^${GITHUB}/edit/main/(docs|apps/site/content)/.+\\.mdx?$`),
         );
         if (locale === "zh-CN") expect(target).toContain("/zh-CN/");
       }
