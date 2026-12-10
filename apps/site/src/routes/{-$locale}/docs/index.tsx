@@ -1,7 +1,8 @@
-import { loadMathFor, mathLinks } from "@davloom/docs-engine/math";
+import { mathLinks } from "@davloom/docs-engine/math";
 import { createFileRoute } from "@tanstack/react-router";
 import { DocView } from "../../../components/DocView";
 import { sourceOf, titleOf } from "../../../content/docs";
+import { loadDocPage } from "../../../content/load";
 import { basePath, pageBySlug, pageText } from "../../../content/nav";
 import { languageLinks, pageMeta } from "../../../i18n/head";
 import { DEFAULT_LOCALE, localeOfSegment } from "../../../i18n/locale";
@@ -11,7 +12,7 @@ const first = pageBySlug("");
 export const Route = createFileRoute("/{-$locale}/docs/")({
   loader: async ({ params }) => {
     if (first !== undefined) {
-      await loadMathFor(sourceOf(first, localeOfSegment(params.locale) ?? DEFAULT_LOCALE));
+      await loadDocPage(first, localeOfSegment(params.locale) ?? DEFAULT_LOCALE);
     }
   },
   head: ({ params }) => {

@@ -109,6 +109,7 @@ const plainRail = (rail: DocPageRail) => <PlainRail {...rail} />;
  */
 export const DocPage = ({
   markdown,
+  body,
   resolveLinks,
   crumbs,
   trailLabel,
@@ -121,6 +122,12 @@ export const DocPage = ({
 }: {
   /** The page's Markdown, with the links in it already resolved to the host's addresses. */
   markdown: string;
+  /**
+   * What the page shows in place of rendering `markdown`: an MDX page's content
+   * (`@davloom/docs-engine/mdx/pages`). `markdown` still gives the table of contents and the anchors,
+   * so it is the page's Markdown as `markdownOfMdx` writes it.
+   */
+  body?: ReactNode;
   /** Resolves the links of Markdown inside an example's fence, which the pass over `markdown` leaves alone. */
   resolveLinks: (text: string) => string;
   /** Where the page is, from the top of the site to the page itself. */
@@ -178,9 +185,7 @@ export const DocPage = ({
           </VStack>
         </Collapsible>
         <PageHeadings value={headings}>
-          <PageLinks value={resolveLinks}>
-            <DocMarkdown source={markdown} />
-          </PageLinks>
+          <PageLinks value={resolveLinks}>{body ?? <DocMarkdown source={markdown} />}</PageLinks>
         </PageHeadings>
         <HStack xstyle={styles.flush} gap={2} wrap="wrap">
           {links.map((link) => (

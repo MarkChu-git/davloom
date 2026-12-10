@@ -1,0 +1,156 @@
+# Writing in MDX
+
+A page can be an MDX file instead of a Markdown file: Markdown in which you can also write React
+components. This page is one. Everything a Markdown page can hold works here the same way, and so
+do [the blocks](/docs/writing) such as callouts and tabs, which you can now also write as components.
+
+<Callout type="tip" title="Most pages need only Markdown">
+  Write a page in MDX when it needs something Markdown cannot say, such as a component of your own.
+  A Markdown file stays easier to read on GitHub and in an editor.
+</Callout>
+
+## Turn MDX on
+
+MDX is off until the site turns it on, and a site that leaves it off has no MDX code in its build
+or in its pages. Three steps turn it on:
+
+<Steps>
+<Step>
+
+### Add the plugin
+
+The plugin compiles each `.mdx` file into a script of its own when the site is built. It never
+runs in a reader's browser.
+
+```ts title="vite.config.ts"
+import { docsMdx } from "@davloom/docs-engine/mdx/vite";
+
+export default defineConfig({ plugins: [docsMdx(), react()] });
+```
+
+</Step>
+<Step>
+
+### Give the engine the pages
+
+`import.meta.glob` gives the engine each page's Markdown, which the search and the table of contents
+read, and the page's script, which loads only on that page.
+
+```ts title="content/docs.ts"
+const mdxPages = createMdxPages(import.meta.glob("../content/**/*.mdx"));
+const mdxSources = import.meta.glob("../content/**/*.mdx", {
+  query: "?markdown",
+  import: "default",
+  eager: true,
+});
+```
+
+</Step>
+<Step>
+
+### Name an `.mdx` file in the navigation
+
+A page whose file ends in `.mdx` is an MDX page. Its translations are `.mdx` files too, at the same
+paths as the translations of a Markdown page.
+
+</Step>
+</Steps>
+
+## Components
+
+The blocks of a Markdown page have a component each, with the names and props that Fumadocs uses.
+Write a blank line after an opening tag and before a closing one, so the text between them is
+read as Markdown.
+
+<Tabs group="mdx-syntax">
+<Tab title="Components">
+
+```mdx
+<Callout type="warn" title="Before you delete">
+  A callout takes **Markdown** inside it.
+</Callout>
+
+<Tabs>
+  <Tab title="macOS">Open **Terminal**.</Tab>
+  <Tab title="Windows">Open **PowerShell**.</Tab>
+</Tabs>
+```
+
+</Tab>
+<Tab title="Markdown">
+
+```md
+:::warning{title="Before you delete"}
+A callout takes **Markdown** inside it.
+:::
+
+:::tabs
+:::tab{title="macOS"}
+Open **Terminal**.
+:::
+:::tab{title="Windows"}
+Open **PowerShell**.
+:::
+:::
+```
+
+</Tab>
+</Tabs>
+
+- `Callout`: a boxed note; `type` is `info`, `tip`, `warn` or `error`.
+- `Cards` and `Card`: a grid of links, each with a `title`, `href` and a line.
+- `Tabs` and `Tab`: tabs; a reader's choice is kept for tabs of the same name.
+- `Steps` and `Step`: numbered steps; each starts with a `###` heading.
+- `Accordions` and `Accordion`: sections that open and close, each with a `title`.
+- `Files`, `Folder` and `File`: a tree of files and folders, each with a `name`.
+- `InlineTOC`: the headings of the page, as a list inside it.
+
+<Cards>
+  <Card
+    title="The blocks in Markdown"
+    href="/docs/writing"
+    description="Callouts, cards, tabs, steps and accordions, written as Markdown."
+  />
+  <Card
+    title="Files and code blocks"
+    href="/docs/writing/code"
+    description="File trees and code blocks with titles, marked lines and diffs."
+  />
+</Cards>
+
+<Files>
+  <Folder name="apps/site/content">
+    <File name="writing.md" />
+    <File name="writing-mdx.mdx" />
+  </Folder>
+</Files>
+
+## What to know
+
+<Accordions>
+<Accordion title="Is MDX safe to accept from anyone?">
+
+No. An MDX file is code: what it imports and the expressions it holds run when the site is built and
+in every reader's browser. Treat an `.mdx` file as you treat the site's source code, and never
+compile one that anyone else could send you.
+
+</Accordion>
+<Accordion title="What is the Markdown of an MDX page?">
+
+The file as it was written, without its `import` and `export` lines and its comments. It is what
+"Copy page as Markdown", the page's `.md` file, the search and `llms-full.txt` read.
+
+</Accordion>
+<Accordion title="Why does a heading inside a component need no spaces before it?">
+
+The table of contents and the search find a heading by the `#` at the start of its line. The build
+stops with the line's number when a heading has spaces before it, so no heading goes missing.
+
+</Accordion>
+<Accordion title="How do I write a curly brace?">
+
+MDX reads `{` as the start of code. Put a backslash before it, or put the text in a code span or a
+code fence, where braces are text.
+
+</Accordion>
+</Accordions>

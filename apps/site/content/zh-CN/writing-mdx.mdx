@@ -1,0 +1,143 @@
+# 用 MDX 编写
+
+页面除了用 Markdown 文件，也可以用 MDX 文件来写：MDX 就是可以嵌入 React 组件的 Markdown。本页就是一个 MDX 页面。Markdown 页面里能写的内容在这里写法不变，提示框、选项卡等[各种块](/docs/writing)也一样可用，而且现在也可以写成组件。
+
+<Callout type="tip" title="大多数页面只需要 Markdown">
+  只有当页面需要 Markdown 表达不了的东西（比如你自己写的组件）时，才用 MDX。Markdown 文件在 GitHub
+  和编辑器里更好读。
+</Callout>
+
+## 启用 MDX
+
+站点不主动启用，MDX 就是关闭的；不启用 MDX 的站点，构建产物和页面里都不会有任何 MDX 代码。启用只需三步：
+
+<Steps>
+<Step>
+
+### 添加插件
+
+插件在构建站点时把每个 `.mdx` 文件编译成一个独立的脚本，它永远不会在读者的浏览器里运行。
+
+```ts title="vite.config.ts"
+import { docsMdx } from "@davloom/docs-engine/mdx/vite";
+
+export default defineConfig({ plugins: [docsMdx(), react()] });
+```
+
+</Step>
+<Step>
+
+### 把页面交给引擎
+
+`import.meta.glob` 把每个页面的 Markdown 交给引擎（搜索和目录读的就是它），也把页面的脚本交给引擎，这个脚本只在该页面加载。
+
+```ts title="content/docs.ts"
+const mdxPages = createMdxPages(import.meta.glob("../content/**/*.mdx"));
+const mdxSources = import.meta.glob("../content/**/*.mdx", {
+  query: "?markdown",
+  import: "default",
+  eager: true,
+});
+```
+
+</Step>
+<Step>
+
+### 在导航里填写 `.mdx` 文件
+
+文件名以 `.mdx` 结尾的页面就是 MDX 页面。它的译文也是 `.mdx` 文件，存放路径与 Markdown 页面的译文相同。
+
+</Step>
+</Steps>
+
+## 组件
+
+Markdown 页面里的每种块都有对应的组件，组件名和属性与 Fumadocs 相同。开始标签之后、结束标签之前各留一个空行，这样两者之间的文字才会按 Markdown 解析。
+
+<Tabs group="mdx-syntax">
+<Tab title="组件">
+
+```mdx
+<Callout type="warn" title="Before you delete">
+  A callout takes **Markdown** inside it.
+</Callout>
+
+<Tabs>
+  <Tab title="macOS">Open **Terminal**.</Tab>
+  <Tab title="Windows">Open **PowerShell**.</Tab>
+</Tabs>
+```
+
+</Tab>
+<Tab title="Markdown">
+
+```md
+:::warning{title="Before you delete"}
+A callout takes **Markdown** inside it.
+:::
+
+:::tabs
+:::tab{title="macOS"}
+Open **Terminal**.
+:::
+:::tab{title="Windows"}
+Open **PowerShell**.
+:::
+:::
+```
+
+</Tab>
+</Tabs>
+
+- `Callout`：提示框；`type` 可以是 `info`、`tip`、`warn` 或 `error`。
+- `Cards` 和 `Card`：链接卡片网格，每张卡片有 `title`、`href` 和一行说明。
+- `Tabs` 和 `Tab`：选项卡；同名选项卡会记住读者的选择。
+- `Steps` 和 `Step`：带编号的步骤，每一步以 `###` 标题开头。
+- `Accordions` 和 `Accordion`：可以展开和收起的段落，每段有一个 `title`。
+- `Files`、`Folder` 和 `File`：文件和文件夹组成的树，每项有一个 `name`。
+- `InlineTOC`：本页的标题列表，显示在正文里。
+
+<Cards>
+  <Card
+    title="用 Markdown 写的块"
+    href="/docs/writing"
+    description="提示框、卡片、选项卡、步骤和折叠面板的 Markdown 写法。"
+  />
+  <Card
+    title="文件和代码块"
+    href="/docs/writing/code"
+    description="文件树，以及带标题、标记行和 diff 的代码块。"
+  />
+</Cards>
+
+<Files>
+  <Folder name="apps/site/content">
+    <File name="writing.md" />
+    <File name="writing-mdx.mdx" />
+  </Folder>
+</Files>
+
+## 注意事项
+
+<Accordions>
+<Accordion title="可以接收任何人提交的 MDX 吗？">
+
+不可以。MDX 文件就是代码：它导入的模块和包含的表达式会在构建站点时运行，也会在每位读者的浏览器里运行。请像对待站点源代码一样对待 `.mdx` 文件，绝不要编译别人可能发给你的 MDX。
+
+</Accordion>
+<Accordion title="MDX 页面的 Markdown 是什么？">
+
+就是作者写下的文件，去掉 `import` 和 `export` 行以及注释。“复制本页 Markdown”、页面的 `.md` 文件、搜索和 `llms-full.txt` 读取的都是它。
+
+</Accordion>
+<Accordion title="为什么组件里的标题前面不能有空格？">
+
+目录和搜索是靠行首的 `#` 找到标题的。如果标题前有空格，构建会停止并给出行号，这样不会漏掉任何标题。
+
+</Accordion>
+<Accordion title="怎样写花括号？">
+
+MDX 把 `{` 当作代码的开头。在它前面加一个反斜杠，或者把文字放进行内代码或代码块里，那里的花括号就是普通文字。
+
+</Accordion>
+</Accordions>
