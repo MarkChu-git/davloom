@@ -38,6 +38,16 @@ export interface MdxMarkdown {
 
 const breaks = (text: string): number => text.split("\n").length - 1;
 
+/** Where the line that holds an offset starts. */
+const lineStart = (source: string, offset: number): number =>
+  source.lastIndexOf("\n", offset - 1) + 1;
+
+/** Where the line that holds an offset ends: its line break, or the end of the file. */
+const lineEnd = (source: string, offset: number): number => {
+  const at = source.indexOf("\n", offset);
+  return at === -1 ? source.length : at;
+};
+
 /** The parts of an element that are code, not Markdown: its opening tag and its closing one. */
 const tagsOf = (node: MdxNode, file: string): { from: number; to: number }[] => {
   const { from, to } = rangeOf(node, file);
@@ -48,6 +58,24 @@ const tagsOf = (node: MdxNode, file: string): { from: number; to: number }[] => 
   return [
     { from, to: rangeOf(first, file).from },
     { from: rangeOf(last, file).to, to },
+  ];
+};
+
+/**
+ * The lines of an element's tags that hold no Markdown: those of its opening tag before the line
+ * its first child starts on, and those of its closing tag after the line its last child ends on. A
+ * child's own lines, with the indent before it, are Markdown, so an indented code fence stays one.
+ */
+const tagLinesOf = (
+  node: MdxNode,
+  source: string,
+  file: string,
+): { from: number; to: number }[] => {
+  const [opening, closing] = tagsOf(node, file);
+  if (opening === undefined || closing === undefined) return tagsOf(node, file);
+  return [
+    { from: opening.from, to: lineStart(source, opening.to) },
+    { from: lineEnd(source, closing.from), to: closing.to },
   ];
 };
 
@@ -82,10 +110,15 @@ export const mdxMarkdown = (source: string, file = "page.mdx"): MdxMarkdown => {
       } else if (inHeading && child.type === "mdxJsxTextElement") {
         for (const tag of tagsOf(child, file)) edits.push({ ...tag, text: "" });
         visit(child, true);
+      } else if (child.type === "code") {
+        // A fenced code block whose fence `headingsOf` does not read as one (indented four spaces or
+        // more inside a component, where MDX still reads a fence): its lines are code, never headings.
+        const opening = source.slice(lineStart(source, from), lineEnd(source, from));
+        if (!FENCE.test(opening)) quiet(from, to);
       } else if (isJsx(child)) {
         const code =
           child.type === "mdxJsxFlowElement" || child.type === "mdxJsxTextElement"
-            ? tagsOf(child, file)
+            ? tagLinesOf(child, source, file)
             : [{ from, to }];
         for (const range of code) quiet(range.from, range.to);
         visit(child, inHeading);

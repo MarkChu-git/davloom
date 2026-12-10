@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { headingsOf } from "../markdown/headings";
 import { markdownOfMdx } from "./mdxMarkdown";
 
 // The Markdown of an MDX page is its source less its code: each case is the file and what is left.
@@ -89,11 +90,69 @@ const CASES: readonly (readonly [string, string, string])[] = [
     "# Title\n\n```js\nimport x from 'y';\n```\n",
   ],
   ["a file that is only code", 'import A from "./a";\n', ""],
+  [
+    "an indented code fence that is a component's first child, which stays a fence",
+    "<Callout>\n  ```sh\n  # install\n  ```\n</Callout>\n\n## After\n",
+    "<Callout>\n  ```sh\n  # install\n  ```\n</Callout>\n\n## After\n",
+  ],
+  [
+    "a code fence of four spaces in a component whose text starts at the margin",
+    "<Tab>\n    ```sh\n# comment\n    ```\n</Tab>\n",
+    "<Tab>\n    ```sh\n    # comment\n    ```\n</Tab>\n",
+  ],
+];
+
+// The headings a reader sees in the table of contents: code never yields one, wherever it sits.
+const HEADINGS: readonly (readonly [string, string, string[]])[] = [
+  [
+    "an indented code fence as a component's first child",
+    "<Callout>\n  ```sh\n  # install\n  ```\n</Callout>\n\n## After\n",
+    ["After"],
+  ],
+  [
+    "an indented code fence as a component's last child",
+    "<Callout>\n  Text.\n\n  ```sh\n  # install\n  ```\n</Callout>\n\n## After\n",
+    ["After"],
+  ],
+  [
+    "a code fence in nested components",
+    "<Tabs>\n  <Tab>\n    ```sh\n    # install\n    ```\n  </Tab>\n</Tabs>\n\n## After\n",
+    ["After"],
+  ],
+  [
+    "a code fence indented with a tab",
+    "<Callout>\n\t```sh\n\t# install\n\t```\n</Callout>\n\n## After\n",
+    ["After"],
+  ],
+  [
+    "a component with a code fence in a list item",
+    "- Step\n\n  <Callout>\n    ```sh\n    # install\n    ```\n  </Callout>\n\n## After\n",
+    ["After"],
+  ],
+  [
+    "a code fence of four spaces whose lines start at the margin",
+    "<Tab>\n    ```sh\n# comment\n    ```\n</Tab>\n\n## After\n",
+    ["After"],
+  ],
+  [
+    "a code fence at the margin of a component",
+    "<Tab>\n```sh\n# comment\n```\n</Tab>\n\n## After\n",
+    ["After"],
+  ],
+  [
+    "a heading in a component next to a code fence",
+    "<Callout>\n\n## Inside\n\n  ```sh\n  # x\n  ```\n</Callout>\n",
+    ["Inside"],
+  ],
 ];
 
 describe("markdownOfMdx", () => {
   it.each(CASES)("keeps the Markdown of %s", (_, source, markdown) => {
     expect(markdownOfMdx(source)).toBe(markdown);
+  });
+
+  it.each(HEADINGS)("finds only the real headings of %s", (_, source, texts) => {
+    expect(headingsOf(markdownOfMdx(source)).map((heading) => heading.text)).toEqual(texts);
   });
 
   it.each([

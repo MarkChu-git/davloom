@@ -45,6 +45,30 @@ describe("compileMdx", () => {
     expect(code).toContain('import {useMDXComponents as _provideComponents} from "#components"');
   });
 
+  const fence = "```";
+  it.each([
+    [
+      "a code fence as a component's first child",
+      `<Callout>\n  ${fence}sh\n  # install\n  ${fence}\n</Callout>`,
+    ],
+    [
+      "a code fence as a component's last child",
+      `<Callout>\n  Text.\n\n  ${fence}sh\n  # install\n  ${fence}\n</Callout>`,
+    ],
+    [
+      "a code fence in nested components",
+      `<Tabs>\n  <Tab>\n    ${fence}sh\n    # x\n    ${fence}\n  </Tab>\n</Tabs>`,
+    ],
+    [
+      "a code fence of four spaces in a component",
+      `<Tab>\n    ${fence}sh\n# comment\n    ${fence}\n</Tab>`,
+    ],
+  ])("compiles a page with %s, and anchors the heading after it", async (_, component) => {
+    const code = await compileMdx(`${component}\n\n## After\n`, "/a/page.mdx");
+    expect(code).toMatch(/## After (?:\\u2063|⁣)after(?:\\u2063|⁣)/);
+    expect(code).not.toMatch(/(?:\\u2063|⁣)(?:install|comment|x)(?:\\u2063|⁣)/);
+  });
+
   it("runs the host's remark plugins before its own", async () => {
     const seen: string[] = [];
     await compileMdx(PAGE, "/a/page.mdx", {
