@@ -141,7 +141,8 @@ test.describe("the link a heading has to itself", () => {
       await expect(anchor).toHaveAttribute("href", `#${id}`);
       await anchor.focus();
       await page.keyboard.press("Enter");
-      await expect(page).toHaveURL(`${pageAt(locale, DOCKER).path}#${id}`);
+      // A browser writes a Chinese anchor percent-encoded in the address.
+      await expect(page).toHaveURL(`${pageAt(locale, DOCKER).path}#${encodeURIComponent(id)}`);
       await expect(heading).toBeInViewport();
     });
   }
@@ -216,7 +217,7 @@ test.describe("the list of sections above a narrow page", () => {
       const target = list.nth(2);
       const text = ((await target.innerText()) ?? "").trim();
       await target.click();
-      const id = new URL(page.url()).hash.slice(1);
+      const id = decodeURIComponent(new URL(page.url()).hash.slice(1));
       expect(id).not.toBe("");
       const heading = page.locator(`[id="${id}"]`);
       await expect(heading).toContainText(text);

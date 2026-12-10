@@ -195,11 +195,12 @@ describe("links in Chinese", () => {
     const errors = pageBySlug("api");
     expect(errors).toBeDefined();
     if (errors === undefined) return;
-    // "错误" has no letters the renderer keeps, so it is the n-th unnamed heading of its page.
+    // "错误" keeps its letters in its anchor, as GitHub writes one; it was "section-n" before.
     const unnamed = headingsOf(sourceOf(errors, "zh-CN")).find(
       (heading) => heading.text === "错误",
     );
-    expect(unnamed?.id).toMatch(/^section(-\d+)?$/);
+    expect(unnamed?.id).toBe("错误");
+    expect(unnamed?.legacyId).toMatch(/^section(-\d+)?$/);
     expect(anchorOf(errors, "errors")).toBe(unnamed?.id);
     expect(anchorOf(errors, "no-such-heading")).toBe("no-such-heading");
     expect(anchorIn("en")(errors, "errors")).toBe("errors");

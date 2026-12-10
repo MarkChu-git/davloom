@@ -73,6 +73,8 @@ export const DocCode = ({
   lineNumbers = false,
   diff = false,
   wrap = false,
+  startLine = 1,
+  noCopy = false,
 }: {
   code: string;
   language?: string;
@@ -84,6 +86,10 @@ export const DocCode = ({
   /** The lines start with `+`, `-` or a space, and are drawn as a diff. */
   diff?: boolean;
   wrap?: boolean;
+  /** The number of the first line, when the numbers start elsewhere than at 1. */
+  startLine?: number;
+  /** Leaves out the button that copies the code. */
+  noCopy?: boolean;
 }) => {
   const t = useEngineT();
   const [isCopied, copy] = useCopied(code);
@@ -96,14 +102,21 @@ export const DocCode = ({
       language={
         CODE_LANGUAGES.findLast((listed) => listed.identifiers.includes(language ?? "")) ?? language
       }
-      highlightLines={lines === undefined || lines.length === 0 ? undefined : [...lines]}
+      // The marked lines count from the block's first line; the renderer counts as its numbers do.
+      highlightLines={
+        lines === undefined || lines.length === 0
+          ? undefined
+          : lines.map((line) => line + startLine - 1)
+      }
       hasLineNumbers={lineNumbers}
+      startLineNumber={startLine}
       isDiff={diff}
       isWrapped={wrap}
       isCollapsible
       width="100%"
       xstyle={label === undefined ? styles.block : undefined}
-      {...(label === undefined ? {} : { container: "section", hasCopyButton: false })}
+      hasCopyButton={label === undefined && !noCopy}
+      {...(label === undefined ? {} : { container: "section" })}
       hasLanguageLabel={false}
     />
   );
@@ -121,14 +134,16 @@ export const DocCode = ({
             {label}
           </Text>
         </HStack>
-        <IconButton
-          label={isCopied ? t("code.copied") : t("code.copy")}
-          tooltip={isCopied ? t("code.copied") : t("code.copy")}
-          variant="ghost"
-          size="sm"
-          icon={isCopied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
-          onClick={copy}
-        />
+        {noCopy ? null : (
+          <IconButton
+            label={isCopied ? t("code.copied") : t("code.copy")}
+            tooltip={isCopied ? t("code.copied") : t("code.copy")}
+            variant="ghost"
+            size="sm"
+            icon={isCopied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+            onClick={copy}
+          />
+        )}
       </HStack>
       {body}
     </VStack>

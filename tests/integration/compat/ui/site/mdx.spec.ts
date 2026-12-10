@@ -30,11 +30,12 @@ const TEXT = {
     search: "curly brace",
     previous: "Diagrams and math",
     next: "Management API guide",
+    included: "This paragraph lives in its own file",
   },
   "zh-CN": {
     title: "用 MDX 编写",
     sections: ["启用 MDX", "组件", "注意事项"],
-    ids: ["mdx-1", "section-2", "section-3"],
+    ids: ["启用-mdx", "组件", "注意事项"],
     steps: ["添加插件", "把页面交给引擎", "在导航里填写 .mdx 文件"],
     callout: "大多数页面只需要 Markdown",
     tabs: ["组件", "Markdown"],
@@ -47,6 +48,7 @@ const TEXT = {
     search: "花括号",
     previous: "图表和数学公式",
     next: "管理 API 指南",
+    included: "这段文字单独存放在",
   },
 } as const satisfies Record<Locale, unknown>;
 
@@ -111,6 +113,17 @@ for (const locale of LOCALES) {
       await expect(tree).toBeVisible();
     });
 
+    test("shows the note it includes from another file, as the Markdown guide does", async ({
+      page,
+    }) => {
+      await page.goto(path(locale));
+      await expect(main(page).getByText(words.included).first()).toBeVisible();
+      // Its Markdown file holds the note too, for a reader that takes the text.
+      const markdown = readFileSync(resolve(DIST, `${path(locale).slice(1)}.md`), "utf8");
+      expect(markdown).toContain(words.included);
+      expect(markdown).not.toMatch(/^<include>/m);
+    });
+
     test("switches its tabs by a click", async ({ page }) => {
       await page.goto(path(locale));
       const tabs = syntax(page, locale);
@@ -150,7 +163,7 @@ for (const locale of LOCALES) {
       const link = outline.getByRole("link", { name: words.sections[2], exact: true });
       await expect(link).toHaveAttribute("href", `#${words.ids[2]}`);
       await link.click();
-      await expect(page).toHaveURL(`${path(locale)}#${words.ids[2]}`);
+      await expect(page).toHaveURL(`${path(locale)}#${encodeURIComponent(words.ids[2])}`);
       await expect(page.locator(`[id="${words.ids[2]}"]`)).toBeInViewport();
     });
 

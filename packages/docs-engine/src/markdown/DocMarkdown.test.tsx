@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocsEngineProvider } from "../i18n/context";
+import { calloutKindOf } from "./Callout";
 import { DocMarkdown } from "./DocMarkdown";
 import { loadMath } from "./math";
 import { PageHeadings, PageLinks } from "./pageContext";
@@ -214,16 +215,17 @@ describe("steps", () => {
   });
 
   it("gives each heading the anchor the page's table of contents holds, in a step too", () => {
-    show("## 甲\n\n:::steps\n### 乙\n\n### 丙\n:::\n\n:::tip\n## 丁\n:::\n\n## 戊", "zh-CN");
+    // Five headings of the same words: each part of the page is rendered on its own, and still
+    // each heading has the number the page gives it.
+    show(
+      "## 安装\n\n:::steps\n### 安装\n\n### 安装\n:::\n\n:::tip\n## 安装\n:::\n\n## 安装",
+      "zh-CN",
+    );
     const ids = screen.getAllByRole("heading").map((heading) => heading.id);
-    expect(ids).toEqual(["section", "section-1", "section-2", "section-3", "section-4"]);
-    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
-      "甲",
-      "乙",
-      "丙",
-      "丁",
-      "戊",
-    ]);
+    expect(ids).toEqual(["安装", "安装-1", "安装-2", "安装-3", "安装-4"]);
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual(
+      Array.from({ length: 5 }, () => "安装"),
+    );
   });
 
   it("works with no text above the steps", () => {
@@ -423,5 +425,28 @@ describe("a Markdown example's preview", () => {
     expect(inside.id).toBe("");
     expect(inside.querySelector("a")).toBeNull();
     expect(screen.getByRole("heading", { name: /^Outside/ }).id).not.toBe("");
+  });
+});
+
+describe("calloutKindOf", () => {
+  it.each([
+    ["info", "info"],
+    ["warning", "warning"],
+    ["warn", "warning"],
+    ["error", "danger"],
+    ["idea", "tip"],
+    ["toString", undefined],
+    ["unknown", undefined],
+  ])("reads %s as %s", (name, kind) => {
+    expect(calloutKindOf(name)).toBe(kind);
+  });
+
+  it("draws a callout of each alias with its kind's label", () => {
+    render(
+      <DocsEngineProvider locale="en">
+        <DocMarkdown source={":::warn[Back up first]\nBody.\n:::"} />
+      </DocsEngineProvider>,
+    );
+    expect(screen.getByText("Back up first")).toBeTruthy();
   });
 });

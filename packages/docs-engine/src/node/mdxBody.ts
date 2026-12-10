@@ -1,5 +1,5 @@
 import { headingsOf } from "../markdown/headings";
-import { ANCHOR_MARK, headingTailStart } from "../markdown/prepare";
+import { ANCHOR_MARK, headingTextEnd } from "../markdown/prepare";
 import { MDX_INLINE_MARK, MDX_SLOT_LANGUAGE } from "../mdx/slots";
 import { mdxMarkdown } from "./mdxMarkdown";
 import {
@@ -93,9 +93,7 @@ export const transformMdxTree = (tree: MdxNode, source: string, file: string): v
   // The anchors of the headings as the table of contents and the search read them: from the page's
   // Markdown (`mdxMarkdown`), by the line each heading of the file has in it, so the two agree.
   const written = mdxMarkdown(source, file);
-  const anchors = new Map(
-    headingsOf(written.markdown).map((heading) => [heading.line, heading.id]),
-  );
+  const anchors = new Map(headingsOf(written.markdown).map((heading) => [heading.line, heading]));
 
   const startOfLine = (offset: number): number => {
     let low = 0;
@@ -160,14 +158,19 @@ export const transformMdxTree = (tree: MdxNode, source: string, file: string): v
       if (node.type === "heading") {
         const { line: number } = rangeOf(node, file);
         const line = number - 1;
-        const id = anchors.get(written.lineOf(from));
-        if (id !== undefined) {
+        const heading = anchors.get(written.lineOf(from));
+        if (heading !== undefined) {
           const begin = lineStart(line);
           const text = source.slice(begin, lineStart(line + 1) - 1);
+          if (heading.toc === "only") {
+            // Only the table of contents shows it: a component of the page draws the heading.
+            edits.push({ from: begin, to: begin + text.length, text: "" });
+            return;
+          }
           edits.push({
-            from: begin + headingTailStart(text),
+            from: begin + headingTextEnd(text),
             to: begin + text.length,
-            text: ` ${ANCHOR_MARK}${id}${ANCHOR_MARK}`,
+            text: ` ${ANCHOR_MARK}${heading.id}${ANCHOR_MARK}`,
           });
         } else if (topLevel) {
           // A heading the table of contents cannot see would get an anchor of its own run of

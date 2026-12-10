@@ -15,14 +15,14 @@ import { openSite, setUpSite } from "../testing";
 
 setUpSite();
 
-/** The anchor of a Chinese heading: the renderer keeps no Chinese letters, so it is "section-n". */
+/** The anchor of a Chinese heading: its own words, as GitHub writes the anchor of one. */
 const chineseAnchor = (slug: string, text: string): string => {
   const page = pageBySlug(slug);
   const id =
     page === undefined
       ? undefined
       : headingsOf(sourceOf(page, "zh-CN")).find((heading) => heading.text === text)?.id;
-  expect(id, `${text} on ${slug}`).toMatch(/^section(-\d+)?$/);
+  expect(id, `${text} on ${slug}`).toBe(text);
   return id ?? "";
 };
 
@@ -221,11 +221,23 @@ describe("the fragment of an address after the language script moved the reader"
   it("turns the other language's anchor of a heading into the page's own", async () => {
     const anchor = chineseAnchor(docker, "放在反向代理之后");
     await openSite("/zh/docs/deployment/docker#behind-a-reverse-proxy");
-    await waitFor(() => expect(window.location.hash).toBe(`#${anchor}`));
+    // The address holds a Chinese anchor percent-encoded, as a browser writes it.
+    await waitFor(() => expect(decodeURIComponent(window.location.hash)).toBe(`#${anchor}`));
     expect(window.location.pathname).toBe("/zh/docs/deployment/docker");
     cleanup();
-    await openSite(`/docs/deployment/docker#${anchor}`);
+    await openSite(`/docs/deployment/docker#${encodeURIComponent(anchor)}`);
     await waitFor(() => expect(window.location.hash).toBe("#behind-a-reverse-proxy"));
+  });
+
+  it("turns the anchor a Chinese heading had before, section-n, into the one it has now", async () => {
+    const page = pageBySlug(docker);
+    const heading =
+      page === undefined
+        ? undefined
+        : headingsOf(sourceOf(page, "zh-CN")).find((one) => one.text === "放在反向代理之后");
+    expect(heading?.legacyId).toMatch(/^section(-\d+)?$/);
+    await openSite(`/zh/docs/deployment/docker#${heading?.legacyId ?? ""}`);
+    await waitFor(() => expect(decodeURIComponent(window.location.hash)).toBe(`#${heading?.id}`));
   });
 
   it("drops one that names nothing, and keeps the query", async () => {

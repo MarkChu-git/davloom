@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import type { DocsSeo } from "../seo/seo";
 import type { SiteNav } from "../site/nav";
+import { pageSourceFromDisk } from "./source";
 
 // What a site's build writes beside its prerendered pages, and what it looks up in git. Node
 // modules only: a bundler config and a build script import this entry, never a page.
@@ -32,7 +33,8 @@ export const siteFiles = async <L extends string>({
   // An MDX page's Markdown is its source without its code; the MDX parser that finds the code loads
   // only for a site that has an MDX page.
   const read = async (file: string): Promise<string> => {
-    const text = await readFileText(file);
+    // Its includes taken in and its frontmatter as its header, as the page shows them.
+    const text = pageSourceFromDisk(await readFileText(file), file, root);
     if (!file.endsWith(".mdx")) return text;
     const { markdownOfMdx } = await import("./mdxMarkdown");
     return markdownOfMdx(text, file);

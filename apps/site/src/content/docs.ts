@@ -5,15 +5,18 @@ import { nav, pageBySlug, docPath } from "./nav";
 // The Markdown files the navigation names (see nav.ts), by their path from the repository root.
 // They are read at build time, so the prerendered pages hold their text and the browser fetches
 // none. The glob lists them instead of taking all of docs/, so the notes that no page shows (CI,
-// findings, release notes) do not ship in the script of every visit.
+// findings, release notes) do not ship in the script of every visit. The engine's MDX plugin
+// (vite.config.ts) gives each with its includes taken in and its frontmatter as its header, so the
+// files a page includes (`_includes/`) ship in no script of their own.
 const sources = import.meta.glob<string>(
   [
     "../../../../docs/{api,security,i18n}.md",
     "../../../../docs/deployment/*.md",
     "../../../../docs/architecture/overview.md",
     "../../content/**/*.md",
+    "!../../content/**/_includes/**",
   ],
-  { query: "?raw", import: "default", eager: true },
+  { query: "?markdown", import: "default", eager: true },
 );
 
 // The Markdown of the pages written in MDX, which the engine's MDX plugin makes (vite.config.ts),

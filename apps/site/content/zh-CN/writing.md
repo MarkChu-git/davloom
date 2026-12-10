@@ -15,6 +15,14 @@
 :::
 ```
 
+标题也可以像 Docusaurus 那样用方括号写在类型名后面。Fumadocs 给这些类型起的名字同样可用：`warn` 等于 `warning`，`error` 等于 `danger`，`idea` 等于 `tip`。
+
+```md example
+:::warn[从 Fumadocs 搬过来的页面]
+提示块原样保留即可。
+:::
+```
+
 ## 卡片
 
 `cards` 容器里的链接列表会变成卡片网格。链接后面、破折号之后的文字是标题下面的一行说明。
@@ -74,4 +82,47 @@
 :::
 
 :::
+```
+
+## 标题
+
+每个标题都会按照自己的文字得到一个锚点，规则和 GitHub、Fumadocs 一样：转成小写，去掉标点，空格换成连字符，并保留标题本身的语言，所以中文标题“安装”的锚点就是“#安装”。以前写下的旧锚点（例如 `#section-2`）仍然能找到对应的标题。在标题末尾加上下面三种标记，可以改变它的处理方式：
+
+- `[#anchor]` 用你指定的锚点。
+- `[!toc]` 让它不出现在页面旁边的章节列表里。
+- `[toc]` 让它只出现在那个列表里，用于由组件绘制的标题。
+
+### 自己指定锚点的标题 [#own-anchor]
+
+这个标题以 `[#own-anchor]` 结尾，所以指向它的链接以 `#own-anchor` 结尾。
+
+### 不出现在章节列表里的标题 [!toc]
+
+这个标题以 `[!toc]` 结尾：它有锚点，但页面旁边的章节列表会跳过它。
+
+## 引用其他文件的内容
+
+写一行 `::include[path]`，这一行就会被替换成该路径上的文件：Markdown 文件会成为页面的一部分，其他文件会变成代码块。路径从当前页面所在的文件夹算起。在路径后面加上 `#name` 只取其中一部分：锚点为该名称的标题下面的文字、`:::section{#name}` 容器，或者代码文件里 `#region name` 和 `#endregion` 之间的行。`lang=` 和 `meta=` 设置代码块的语言和语言后面的内容。
+
+```md
+::include[./_includes/shared-note.md]
+
+::include[./_includes/setup.sh#install]{meta='title="setup.sh"'}
+```
+
+本页里写着的这两行，显示出来是这样：
+
+::include[./_includes/shared-note.md]
+
+::include[./_includes/setup.sh#install]{meta='title="setup.sh"'}
+
+## 前置元数据
+
+页面可以像 Fumadocs 的页面那样，以夹在两行 `---` 之间的 `title` 和 `description` 开头，它们会成为页面的标题和标题下面的那行说明。页面里如果已经有自己的一级标题，就保留那个标题。[文件和代码块](/docs/writing/code)这一页就是这样开头的。
+
+```md
+---
+title: Files and code blocks
+description: A file tree shows the layout of a project.
+---
 ```

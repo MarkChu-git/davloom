@@ -22,3 +22,4 @@ export type {
   RenderPage,
 } from "./mermaid";
 export { mermaidSources } from "../mermaid/collect";
+export { pageSourceFromDisk } from "./source";

@@ -184,12 +184,12 @@ describe("where a heading's anchor goes in the other language", () => {
 
   it("names a heading that was translated with its own anchor, wherever the link is written", () => {
     const anchorOf = tinyContent.anchorIn("pt-BR");
-    expect(tinyContent.anchorAcross(config!, "en", "pt-BR", "options")).toBe("op-es");
-    expect(anchorOf(config!, "options")).toBe("op-es");
+    expect(tinyContent.anchorAcross(config!, "en", "pt-BR", "options")).toBe("opções");
+    expect(anchorOf(config!, "options")).toBe("opções");
     expect(anchorOf(config!, "no-such-heading")).toBe("no-such-heading");
     expect(tinyContent.anchorIn("en")(config!, "options")).toBe("options");
     expect(tinyNav.resolveLink("docs/usage.md", "config.md#options", "pt-BR", anchorOf)).toBe(
-      "/pt/docs/guide/config#op-es",
+      "/pt/docs/guide/config#opções",
     );
   });
 
@@ -204,17 +204,32 @@ describe("where a heading's anchor goes in the other language", () => {
         "options",
       );
       expect(
-        tinyContent.settledFragment(config, "pt-BR", "op-es", (id) => portuguese.has(id)),
-      ).toBe("op-es");
+        tinyContent.settledFragment(config, "pt-BR", "opções", (id) => portuguese.has(id)),
+      ).toBe("opções");
     });
 
     it("turns the other language's anchor into the page's own, both ways", () => {
       expect(
         tinyContent.settledFragment(config, "pt-BR", "options", (id) => portuguese.has(id)),
-      ).toBe("op-es");
+      ).toBe("opções");
+      expect(tinyContent.settledFragment(config, "en", "opções", (id) => english.has(id))).toBe(
+        "options",
+      );
+    });
+
+    it("finds a heading by the anchor it had before anchors kept every script, in either language", () => {
+      // `op-es` is what `Opções` was before: the letters outside a-z made a hyphen.
+      expect(
+        tinyContent.settledFragment(config, "pt-BR", "op-es", (id) => portuguese.has(id)),
+      ).toBe("opções");
       expect(tinyContent.settledFragment(config, "en", "op-es", (id) => english.has(id))).toBe(
         "options",
       );
+      expect(tinyContent.anchorAcross(config!, "pt-BR", "pt-BR", "op-es")).toBe("opções");
+      expect(tinyContent.languageChoices("/pt/docs/guide/config", "op-es")).toEqual([
+        { locale: "en", name: "English", href: "/docs/guide/config#options" },
+        { locale: "pt-BR", name: "Português", href: "/pt/docs/guide/config#opções" },
+      ]);
     });
 
     it("drops a fragment that names nothing, and leaves an empty one empty", () => {
@@ -250,9 +265,9 @@ describe("where a heading's anchor goes in the other language", () => {
       });
       const exists = (id: string) => ["optionen", "und-mehr"].includes(id);
       // The fragment came from the English page (`options` is the second heading), or from the
-      // Portuguese one (`op-es`): either maps to the German heading at the same place.
+      // Portuguese one (`opções`): either maps to the German heading at the same place.
       expect(content.settledFragment(config, "de", "options", exists)).toBe("optionen");
-      expect(content.settledFragment(config, "de", "op-es", exists)).toBe("optionen");
+      expect(content.settledFragment(config, "de", "opções", exists)).toBe("optionen");
       expect(content.settledFragment(config, "de", "elsewhere", exists)).toBe("");
     });
   });
@@ -262,13 +277,13 @@ describe("where a heading's anchor goes in the other language", () => {
       tinyContent.settleFragment({ locale, pathname, fragment, exists: (id) => ids.includes(id) });
 
     it("finds the page from the address, with the language segment", () => {
-      expect(ask("pt-BR", "/pt/docs/guide/config", "options", ["op-es"])).toBe("op-es");
-      expect(ask("en", "/docs/guide/config", "op-es", ["options"])).toBe("options");
+      expect(ask("pt-BR", "/pt/docs/guide/config", "options", ["opções"])).toBe("opções");
+      expect(ask("en", "/docs/guide/config", "opções", ["options"])).toBe("options");
       expect(ask("en", "/docs/guide/config", "options", ["options"])).toBe("options");
     });
 
     it("takes a language it does not know for the default one, and a page it does not know for none", () => {
-      expect(ask("fr", "/docs/guide/config", "op-es", ["options"])).toBe("options");
+      expect(ask("fr", "/docs/guide/config", "opções", ["options"])).toBe("options");
       expect(ask("en", "/docs/unknown", "options", ["other"])).toBe("");
     });
   });
@@ -282,11 +297,11 @@ describe("the languages a page can be read in", () => {
     ]);
     expect(tinyContent.languageChoices("/docs/guide/config", "options")).toEqual([
       { locale: "en", name: "English", href: "/docs/guide/config#options" },
-      { locale: "pt-BR", name: "Português", href: "/pt/docs/guide/config#op-es" },
+      { locale: "pt-BR", name: "Português", href: "/pt/docs/guide/config#opções" },
     ]);
-    expect(tinyContent.languageChoices("/pt/docs/guide/config", "op-es")).toEqual([
+    expect(tinyContent.languageChoices("/pt/docs/guide/config", "opções")).toEqual([
       { locale: "en", name: "English", href: "/docs/guide/config#options" },
-      { locale: "pt-BR", name: "Português", href: "/pt/docs/guide/config#op-es" },
+      { locale: "pt-BR", name: "Português", href: "/pt/docs/guide/config#opções" },
     ]);
   });
 

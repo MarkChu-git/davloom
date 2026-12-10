@@ -36,6 +36,28 @@ describe("a fenced code block of the documentation", () => {
     expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
+  it.each([
+    ["with no bar", undefined],
+    ["with a bar", "astro.config.mjs"],
+  ])("has no copy button %s when the fence says noCopy", (_name, title) => {
+    view({ code: "export default {};", language: "js", title, noCopy: true });
+    expect(screen.queryByRole("button", { name: "Copy code" })).toBeNull();
+  });
+
+  it("numbers its lines from the line the fence names", () => {
+    const { container } = view({
+      code: "a\nb\nc",
+      language: "js",
+      lineNumbers: true,
+      startLine: 4,
+      lines: [2],
+    });
+    const numbers = [...container.querySelectorAll("[data-line]")].map((line) =>
+      line.getAttribute("data-line"),
+    );
+    expect(numbers).toEqual(["4", "5", "6"]);
+  });
+
   it("has a bar with the logo and the name of its language", () => {
     const { container } = view({ code: "echo hi", language: "bash" });
     expect(screen.getByText("Bash")).toBeTruthy();

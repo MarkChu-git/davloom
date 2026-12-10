@@ -141,13 +141,23 @@ const CASES: readonly (readonly [string, string, Shape[]])[] = [
   ],
   [
     "headings in components, numbered across the page",
-    "## 安装\n\n<Callout>\n\n## 配置\n\n</Callout>\n",
+    "## 安装\n\n<Callout>\n\n## 安装\n\n</Callout>\n",
     [
       {
-        markdown: `## 安装${anchor("section")}\n\n${fence(0)}`,
-        slots: [["<Callout>", { markdown: `## 配置${anchor("section-1")}`, slots: [] }]],
+        markdown: `## 安装${anchor("安装")}\n\n${fence(0)}`,
+        slots: [["<Callout>", { markdown: `## 安装${anchor("安装-1")}`, slots: [] }]],
       },
     ],
+  ],
+  [
+    "a heading with its own anchor, and one left out of the table of contents",
+    "## Install [#setup]\n\n## Changelog [!toc]\n",
+    [{ markdown: `## Install${anchor("setup")}\n\n## Changelog${anchor("changelog")}`, slots: [] }],
+  ],
+  [
+    "a heading only the table of contents shows, with a component in it",
+    "Before\n\n## Use <Badge>new</Badge> [toc]\n\nAfter\n",
+    [{ markdown: "Before\n\n\n\nAfter", slots: [] }],
   ],
   [
     "a heading with a closing run of #",

@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { compileMdx, docsMdx, readId } from "./mdx";
 
@@ -104,7 +104,36 @@ describe("docsMdx", () => {
     await expect(plugin.load.call(undefined, `${file}?markdown`)).resolves.toContain("# Title");
   });
 
-  it.each(["/a/page.mdx", "/a/page.md?markdown", "/a/page.mdx?raw"])(
+  it("loads a Markdown file for ?markdown with its includes taken in and its frontmatter as its header", async () => {
+    const file = scratch("page.md", "---\ntitle: Page\n---\n::include[./note.md]\n");
+    writeFileSync(join(dirname(file), "note.md"), "A note.\n");
+    const addWatchFile = vi.fn();
+    const code = await plugin.load.call({ addWatchFile }, `${file}?markdown`);
+    expect(code).toBe(`export default ${JSON.stringify("# Page\n\n\nA note.\n")};\n`);
+    expect(addWatchFile).toHaveBeenCalledWith(file);
+    expect(addWatchFile).toHaveBeenCalledWith(join(dirname(file), "note.md"));
+  });
+
+  it("compiles an MDX page with its includes taken in, and watches the files they read", async () => {
+    const file = scratch("page.mdx", "# Title\n\n<include>./note.md</include>\n");
+    writeFileSync(join(dirname(file), "note.md"), "A note.\n");
+    const addWatchFile = vi.fn();
+    const result = await plugin.transform.call(
+      { addWatchFile },
+      "# Title\n\n<include>./note.md</include>\n",
+      file,
+    );
+    expect(result?.code).toContain("A note.");
+    expect(addWatchFile).toHaveBeenCalledWith(join(dirname(file), "note.md"));
+    // A context without a usable addWatchFile, or none at all, still compiles.
+    for (const context of [{ addWatchFile: "no" }, null, undefined]) {
+      await expect(
+        plugin.transform.call(context, "<include>./note.md</include>\n", file),
+      ).resolves.toMatchObject({ map: null });
+    }
+  });
+
+  it.each(["/a/page.mdx", "/a/page.txt?markdown", "/a/page.md?raw", "/a/page.mdx?raw"])(
     "leaves %s to the other plugins when loading",
     async (id) => {
       await expect(plugin.load.call(undefined, id)).resolves.toBeNull();

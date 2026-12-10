@@ -1,6 +1,7 @@
-# 文件和代码块
-
-文件树展示项目的目录结构，代码块可以带标题、行号、标记行和 diff。两者都写成围栏，所以文件在 GitHub 上依然好读。
+---
+title: 文件和代码块
+description: 文件树展示项目的目录结构，代码块可以带标题、行号、标记行和 diff。两者都写成围栏，所以文件在 GitHub 上依然好读。
+---
 
 ## 文件树
 
@@ -52,5 +53,35 @@ sudo apt install rclone
 ````md example
 ```npm
 npm install --save-dev vitest
+```
+````
+
+和 Fumadocs 一样，`package-install` 围栏里只需要写包名。
+
+````md example
+```package-install
+astro
+```
+````
+
+`lineNumbers=4` 让行号从 4 开始，适合展示一个较长文件中的片段；`noCopy` 去掉复制代码块的按钮。
+
+````md example
+```js title="astro.config.mjs" lineNumbers=4 noCopy
+export default defineConfig({
+  site: "https://example.com",
+});
+```
+````
+
+在一组选项卡的第一个代码块上写 `tab-group="name"`，读者的选择就会和所有同名的选项卡组共享，比如[编写文档](/docs/writing#tabs)那一页里的 `shell` 选项卡。
+
+````md example
+```bash tab="macOS" tab-group="shell"
+open -a Terminal
+```
+
+```powershell tab="Windows"
+Start-Process powershell
 ```
 ````

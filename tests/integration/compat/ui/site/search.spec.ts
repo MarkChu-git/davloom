@@ -195,10 +195,10 @@ test.describe("finding", () => {
     await bar(page, "zh-CN").search.click();
     await input(page).fill("反向代理");
     await results(page).filter({ hasText: "放在反向代理之后" }).first().click();
-    // The renderer keeps no Chinese letters in an anchor, so it is "section-n": what counts is
-    // that the page lands on the heading.
-    await expect(page).toHaveURL(/\/zh\/docs\/deployment\/docker#section(-\d+)?$/);
-    const id = new URL(page.url()).hash.slice(1);
+    // The anchor keeps the heading's Chinese words, which the address holds percent-encoded.
+    await expect(page).toHaveURL(/\/zh\/docs\/deployment\/docker#.+$/);
+    expect(decodeURIComponent(new URL(page.url()).hash)).toBe("#放在反向代理之后");
+    const id = decodeURIComponent(new URL(page.url()).hash.slice(1));
     const heading = page.locator(`[id="${id}"]`);
     await expect(heading).toHaveText("放在反向代理之后");
     await expect(heading).toBeInViewport();

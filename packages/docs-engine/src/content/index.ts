@@ -3,3 +3,7 @@
 
 export { createDocsContent, firstHeading } from "./content";
 export type { DocsContent, DocsContentConfig } from "./content";
+export { splitFrontmatter, withFrontmatter } from "../markdown/frontmatter";
+export type { Frontmatter, SplitFrontmatter } from "../markdown/frontmatter";
+export { codeRegion, expandIncludes, markdownSection } from "../markdown/include";
+export type { IncludeOptions, ReadFile } from "../markdown/include";

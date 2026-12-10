@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocsEngineProvider } from "../i18n/context";
-import { DocPage } from "./DocPage";
+import { DocPage, tocItems } from "./DocPage";
 import { PageActions } from "./PageActions";
 import { Pager } from "./Pager";
 
@@ -214,5 +214,20 @@ describe("DocPage", () => {
   it("says nothing of a date it was not given", async () => {
     render(page());
     await waitFor(() => expect(screen.queryByText(/Last updated/)).toBeNull());
+  });
+});
+
+describe("tocItems", () => {
+  it("lists every heading but those marked [!toc], with [toc] ones in it", () => {
+    expect(
+      tocItems([
+        { level: 2, text: "Shown", id: "shown", line: 0 },
+        { level: 2, text: "Hidden", id: "hidden", line: 2, toc: "hidden" },
+        { level: 3, text: "Only here", id: "only-here", line: 4, toc: "only" },
+      ]),
+    ).toEqual([
+      { id: "shown", label: "Shown", level: 2 },
+      { id: "only-here", label: "Only here", level: 3 },
+    ]);
   });
 });

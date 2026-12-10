@@ -1,19 +1,161 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { headingSlug, headingsOf } from "./headings";
+import { asciiSlug, headingMarks, headingSlug, headingsOf } from "./headings";
+
+/** The anchor of a heading as the regular expressions before `asciiSlug` made it. */
+const oldSlug = (text: string) =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/['"]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-/, "")
+    .replace(/-$/, "");
 
 describe("headingSlug and headingsOf", () => {
   it.each([
     ["Deploy with the button", "deploy-with-the-button"],
     ["Limits of the Free plan", "limits-of-the-free-plan"],
+    ["`wrangler.jsonc` and D1", "wranglerjsonc-and-d1"],
+    ["What's new?", "whats-new"],
+    ["  Spaces   inside  ", "spaces---inside"],
+    ["Cloudflare Workers, by hand", "cloudflare-workers-by-hand"],
+    ["简体中文 Chinese", "简体中文-chinese"],
+    ["简体中文", "简体中文"],
+    ["使用 Docker 部署（推荐）", "使用-docker-部署推荐"],
+    ["Ünïcödé Straße", "ünïcödé-straße"],
+    ["snake_case and kebab-case", "snake_case-and-kebab-case"],
+    ["Step 1 — Install", "step-1--install"],
+    ["Ⅻ and ⓐ", "ⅻ-and-ⓐ"],
+    ["!!!", ""],
+    ["🚀 Launch", "-launch"],
+  ])("makes the anchor of %j as github-slugger does", (text, slug) => {
+    expect(headingSlug(text)).toBe(slug);
+  });
+
+  it.each([
     ["`wrangler.jsonc` and D1", "wrangler-jsonc-and-d1"],
     ["What's new?", "whats-new"],
     ["  Spaces   inside  ", "spaces-inside"],
-    ["Cloudflare Workers, by hand", "cloudflare-workers-by-hand"],
     ["简体中文 Chinese", "chinese"],
     ["简体中文", ""],
-  ])("makes the anchor of %j", (text, slug) => {
-    expect(headingSlug(text)).toBe(slug);
+    ['"Quoted"', "quoted"],
+  ])("makes the anchor %j had before (%j)", (text, slug) => {
+    expect(asciiSlug(text)).toBe(slug);
+  });
+
+  it("makes the old anchor of any text as the regular expressions it replaced did", () => {
+    fc.assert(
+      fc.property(fc.string({ unit: "grapheme-composite" }), (text) => {
+        expect(asciiSlug(text)).toBe(oldSlug(text));
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  it("keeps the letters and digits of any text, and no punctuation, symbol or space", () => {
+    fc.assert(
+      fc.property(fc.string({ unit: "grapheme" }), (text) => {
+        const slug = headingSlug(text);
+        // Letters, marks, digits, `_` and its kind, and the hyphens that were spaces.
+        expect(/^[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}-]*$/u.test(slug)).toBe(true);
+        // Every letter of the text, in lower case, is in the anchor, in order.
+        const letters = text.toLowerCase().replaceAll(/\P{L}/gu, "");
+        expect(slug.replaceAll(/\P{L}/gu, "")).toBe(letters);
+      }),
+    );
+  });
+
+  it.each([
+    ["Install [#setup]", { end: 7, id: "setup" }],
+    ["Changelog [!toc]", { end: 9, toc: "hidden" }],
+    ["API Reference [toc]", { end: 13, toc: "only" }],
+    ["Both [!toc] [#both]", { end: 4, id: "both", toc: "hidden" }],
+    ["Both [#both] [toc]  ", { end: 4, id: "both", toc: "only" }],
+    ["Twice [#a] [#b]", { end: 10, id: "b" }],
+    ["Plain", { end: 5 }],
+    ["A [link] in it", { end: 14 }],
+    ["Empty [#]", { end: 9 }],
+    ["Blank [# ]", { end: 10 }],
+    ["Unopened]", { end: 9 }],
+    ["[#only]", { end: 7 }],
+    ["[toc]", { end: 5 }],
+    ["x [other]", { end: 9 }],
+  ])("reads the marks at the end of %j", (text, marks) => {
+    expect(headingMarks(text)).toEqual(marks);
+  });
+
+  it("reads the marks of a heading and keeps them out of its text and anchor", () => {
+    const markdown = [
+      "# Guide",
+      "## Installation [#install]",
+      "## Changelog [!toc]",
+      "## API Reference [toc]",
+      "## Installation",
+      "## Install",
+      "## 安装 [#setup] [!toc]",
+    ].join("\n");
+    expect(headingsOf(markdown)).toEqual([
+      { id: "guide", text: "Guide", level: 1, line: 0 },
+      { id: "install", text: "Installation", level: 2, line: 1, legacyId: "installation-install" },
+      {
+        id: "changelog",
+        text: "Changelog",
+        level: 2,
+        line: 2,
+        toc: "hidden",
+        legacyId: "changelog-toc",
+      },
+      {
+        id: "api-reference",
+        text: "API Reference",
+        level: 2,
+        line: 3,
+        toc: "only",
+        legacyId: "api-reference-toc",
+      },
+      { id: "installation", text: "Installation", level: 2, line: 4 },
+      // The chosen anchor `install` was counted, so the heading of that word gets a number; its old
+      // anchor is the first heading's now, so it keeps none.
+      { id: "install-1", text: "Install", level: 2, line: 5 },
+      { id: "setup", text: "安装", level: 2, line: 6, toc: "hidden", legacyId: "setup-toc" },
+    ]);
+  });
+
+  it("keeps the anchor a heading had before, unless a heading of the page has it now", () => {
+    expect(headingsOf("## 安装\n\n## 配置\n\n## 部署")).toEqual([
+      { id: "安装", text: "安装", level: 2, line: 0, legacyId: "section" },
+      { id: "配置", text: "配置", level: 2, line: 2, legacyId: "section-1" },
+      { id: "部署", text: "部署", level: 2, line: 4, legacyId: "section-2" },
+    ]);
+    // `section` is the anchor of the second heading now, so the first one's old anchor is no clue.
+    expect(headingsOf("## 安装\n\n## Section")).toEqual([
+      { id: "安装", text: "安装", level: 2, line: 0 },
+      { id: "section", text: "Section", level: 2, line: 2, legacyId: "section-1" },
+    ]);
+  });
+
+  it("numbers repeated anchors as github-slugger does, never giving two headings one anchor", () => {
+    expect(headingsOf("## a\n## a\n## a-1").map((heading) => heading.id)).toEqual([
+      "a",
+      "a-1",
+      "a-1-1",
+    ]);
+    fc.assert(
+      fc.property(
+        fc.array(fc.constantFrom("a", "a-1", "安装", "!!", "[#a]", "b [#a-1]", "x [!toc]"), {
+          maxLength: 12,
+        }),
+        (texts) => {
+          const ids = headingsOf(texts.map((text) => `## ${text}`).join("\n")).map(
+            (heading) => heading.id,
+          );
+          const chosen = texts.filter((text) => text.includes("[#")).length;
+          // Anchors the author chose may repeat; every other anchor is the only one of its kind.
+          expect(new Set(ids).size).toBeGreaterThanOrEqual(ids.length - chosen);
+        },
+      ),
+    );
   });
 
   it("never makes an anchor with whitespace or upper case", () => {

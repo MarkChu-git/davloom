@@ -4,6 +4,8 @@ export interface PageHeading {
   readonly id: string;
   readonly text: string;
   readonly level: number;
+  /** `hidden`: left out of the tables of contents (`[!toc]`). */
+  readonly toc?: "hidden" | "only";
 }
 
 const PageContext = createContext<readonly PageHeading[]>([]);
