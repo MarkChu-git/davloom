@@ -8,7 +8,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { REFERENCE_PATHS } from "./src/api/spec";
 import { MERMAID_SETTINGS } from "./src/content/mermaidSettings";
-import { DOC_PAGES, PRERENDERED_PATHS, contentFile } from "./src/content/nav";
+import { DOC_PAGES, GRAPH_PATHS, PRERENDERED_PATHS, contentFile } from "./src/content/nav";
 import { LOCALES, withLocale } from "./src/i18n/locale";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -59,6 +59,7 @@ export default defineConfig({
       prerender: { enabled: true, crawlLinks: false },
       pages: [
         ...PRERENDERED_PATHS,
+        ...GRAPH_PATHS,
         ...REFERENCE_PATHS,
         // 404.html and zh/404.html: Cloudflare serves the nearest one for an address with no file.
         ...LOCALES.map((locale) => withLocale("/404", locale)),

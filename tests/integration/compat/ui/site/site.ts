@@ -16,7 +16,10 @@ export const LOCALES: readonly Locale[] = ["en", "zh-CN"];
 /** The words of the site, which the pages and the specs both read from apps/site/src/i18n. */
 export const COPY = { en, "zh-CN": zhCN } as const;
 
-export type Kind = "home" | "docs" | "reference" | "endpoint";
+export type Kind = "home" | "docs" | "graph" | "reference" | "endpoint";
+
+/** The map of the links between the pages of the documentation, without the language segment. */
+export const GRAPH_BASE = "/docs/graph";
 
 export interface SitePage {
   /** The address a browser asks for. */
@@ -40,11 +43,13 @@ export const withoutZh = (path: string): string =>
 const kindOf = (base: string): Kind =>
   base === "/"
     ? "home"
-    : base === "/reference"
-      ? "reference"
-      : base.startsWith("/reference/")
-        ? "endpoint"
-        : "docs";
+    : base === GRAPH_BASE
+      ? "graph"
+      : base === "/reference"
+        ? "reference"
+        : base.startsWith("/reference/")
+          ? "endpoint"
+          : "docs";
 
 /**
  * Every page the build wrote except the 404 page, read from the files themselves, so a page the

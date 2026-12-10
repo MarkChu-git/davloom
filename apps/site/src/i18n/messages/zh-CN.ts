@@ -24,6 +24,7 @@ export const zhCN: Messages = {
   "doc.edit": "在 GitHub 上编辑本页",
   "doc.feedback": "反馈本页的问题",
   "doc.suffix": "Davloom",
+  "graph.description": "Davloom 文档各页面互相链接的关系图，并按页面逐一列出每条链接。",
   "diagram.failed": "无法绘制这张图。请点页面下方的“反馈本页的问题”告诉我们。",
 
   "ref.suffix": "API 参考 | Davloom",

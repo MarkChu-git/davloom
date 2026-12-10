@@ -3,7 +3,9 @@ import { mdxComponents } from "@davloom/docs-engine/mdx";
 import { DocsMermaidProvider } from "@davloom/docs-engine/mermaid";
 import { MessageSquareWarning } from "lucide-react";
 import { useCallback, useMemo } from "react";
+import { DocsPageLinks } from "@davloom/docs-engine/graph";
 import { anchorIn, lastUpdated, sourceOf } from "../content/docs";
+import { docsGraph } from "../content/graph";
 import { siteMermaid } from "../content/mermaid";
 import { mdxPages } from "../content/pages";
 import {
@@ -12,6 +14,7 @@ import {
   docPath,
   editUrl,
   feedbackUrl,
+  GRAPH_PATH,
   groupOf,
   groupTitle,
   markdownPath,
@@ -87,6 +90,13 @@ export const DocView = ({ page }: { page: DocPage }) => {
           previous={previous === undefined ? undefined : target(previous)}
           next={next === undefined ? undefined : target(next)}
           renderRail={(rail) => <TocRail {...rail} />}
+          related={
+            <DocsPageLinks
+              graph={docsGraph(locale)}
+              page={page.file}
+              graphHref={withLocale(GRAPH_PATH, locale)}
+            />
+          }
         />
       </DocsMermaidProvider>
     </SiteShell>

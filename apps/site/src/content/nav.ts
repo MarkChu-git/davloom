@@ -45,6 +45,17 @@ export const pageBySlug = nav.pageBySlug;
 /** Every address the site prerenders in each language, the landing page and the documentation. */
 export const PRERENDERED_PATHS = nav.prerenderedPaths;
 
+/**
+ * The address of the page that maps the links between the pages, without a language: below the
+ * documentation, at an address no page of the navigation has.
+ */
+export const GRAPH_PATH = `${nav.site.docsBase}/graph`;
+
+/** The map's address in each language, which the build prerenders beside `PRERENDERED_PATHS`. */
+export const GRAPH_PATHS = nav.locales.LOCALES.map((locale) =>
+  nav.locales.withLocale(GRAPH_PATH, locale),
+);
+
 /** The page before and the page after one, in the order of the sidebar. */
 export const neighbours = nav.neighbours;
 
