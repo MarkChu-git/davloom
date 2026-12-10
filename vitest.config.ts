@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { docsMdx } from "./packages/docs-engine/src/node/mdx";
 import stylex from "@stylexjs/unplugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
@@ -34,6 +35,8 @@ export const thresholds = {
 
 // Unit tests only. Runtime compatibility tests have their own configs in tests/integration/compat.
 export default defineConfig({
+  // The site's MDX pages, compiled as its build compiles them (apps/site/vite.config.ts).
+  plugins: [docsMdx()],
   resolve: {
     // Workers-only modules get a stand-in, so their wiring runs in the unit tests too.
     alias: {

@@ -119,6 +119,13 @@ export const site = defineDocsSite<Locale>({
           description:
             "Diagrams drawn from text (DOT and Mermaid), formulas (KaTeX) and a table of contents inside a page.",
         },
+        {
+          slug: "writing/mdx",
+          file: "apps/site/content/writing-mdx.mdx",
+          label: "Writing in MDX",
+          description:
+            "Pages written in MDX, Markdown with React components: what to write and what it costs.",
+        },
       ],
     },
     {

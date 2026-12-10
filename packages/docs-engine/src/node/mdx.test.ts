@@ -1,0 +1,130 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { compileMdx, docsMdx, readId } from "./mdx";
+
+const made: string[] = [];
+const scratch = (name: string, text: string): string => {
+  const dir = mkdtempSync(join(tmpdir(), "docs-engine-mdx-"));
+  made.push(dir);
+  const file = join(dir, name);
+  writeFileSync(file, text);
+  return file;
+};
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const PAGE = 'import A from "./a";\n\n# Title\n\n<Callout>\n\nText.\n\n</Callout>\n';
+
+describe("readId", () => {
+  it.each([
+    ["/a/page.mdx", { path: "/a/page.mdx", markdown: false, query: false }],
+    ["/a/page.mdx?markdown", { path: "/a/page.mdx", markdown: true, query: true }],
+    ["/a/page.mdx?markdown&import", { path: "/a/page.mdx", markdown: true, query: true }],
+    ["/a/page.mdx?raw", { path: "/a/page.mdx", markdown: false, query: true }],
+    ["/a/page.md?markdown", { path: "/a/page.md", markdown: true, query: true }],
+  ])("reads %s", (id, expected) => {
+    expect(readId(id)).toEqual(expected);
+  });
+});
+
+describe("compileMdx", () => {
+  it("makes a module whose page takes its components from its props, and imports React", async () => {
+    const code = await compileMdx(PAGE, "/a/page.mdx");
+    expect(code.startsWith('import "react";\n')).toBe(true);
+    expect(code).toContain('import A from "./a"');
+    expect(code).toContain("props.components");
+    expect(code).toContain("DocsMdxBody");
+    expect(code).not.toContain("useMDXComponents");
+  });
+
+  it("imports its components from a provider when the host names one", async () => {
+    const code = await compileMdx(PAGE, "/a/page.mdx", { providerImportSource: "#components" });
+    expect(code).toContain('import {useMDXComponents as _provideComponents} from "#components"');
+  });
+
+  const fence = "```";
+  it.each([
+    [
+      "a code fence as a component's first child",
+      `<Callout>\n  ${fence}sh\n  # install\n  ${fence}\n</Callout>`,
+    ],
+    [
+      "a code fence as a component's last child",
+      `<Callout>\n  Text.\n\n  ${fence}sh\n  # install\n  ${fence}\n</Callout>`,
+    ],
+    [
+      "a code fence in nested components",
+      `<Tabs>\n  <Tab>\n    ${fence}sh\n    # x\n    ${fence}\n  </Tab>\n</Tabs>`,
+    ],
+    [
+      "a code fence of four spaces in a component",
+      `<Tab>\n    ${fence}sh\n# comment\n    ${fence}\n</Tab>`,
+    ],
+  ])("compiles a page with %s, and anchors the heading after it", async (_, component) => {
+    const code = await compileMdx(`${component}\n\n## After\n`, "/a/page.mdx");
+    expect(code).toMatch(/## After (?:\\u2063|⁣)after(?:\\u2063|⁣)/);
+    expect(code).not.toMatch(/(?:\\u2063|⁣)(?:install|comment|x)(?:\\u2063|⁣)/);
+  });
+
+  it("runs the host's remark plugins before its own", async () => {
+    const seen: string[] = [];
+    await compileMdx(PAGE, "/a/page.mdx", {
+      remarkPlugins: [
+        () => (tree: { children: { type: string }[] }) => {
+          seen.push(...tree.children.map((node) => node.type));
+        },
+      ],
+    });
+    expect(seen).toEqual(["mdxjsEsm", "heading", "mdxJsxFlowElement"]);
+  });
+});
+
+describe("docsMdx", () => {
+  const plugin = docsMdx();
+
+  it("runs before Vite's own plugins", () => {
+    expect(plugin).toMatchObject({ name: "davloom-docs-mdx", enforce: "pre" });
+  });
+
+  it("loads the Markdown of an MDX file for ?markdown, and watches the file", async () => {
+    const file = scratch("page.mdx", PAGE);
+    const addWatchFile = vi.fn();
+    const code = await plugin.load.call({ addWatchFile }, `${file}?markdown`);
+    expect(code).toBe(
+      `export default ${JSON.stringify("# Title\n\n<Callout>\n\nText.\n\n</Callout>\n")};\n`,
+    );
+    expect(addWatchFile).toHaveBeenCalledWith(file);
+  });
+
+  it("loads it where Vite gives the hook no context", async () => {
+    const file = scratch("page.mdx", "# Title\n");
+    await expect(plugin.load.call(undefined, `${file}?markdown`)).resolves.toContain("# Title");
+  });
+
+  it.each(["/a/page.mdx", "/a/page.md?markdown", "/a/page.mdx?raw"])(
+    "leaves %s to the other plugins when loading",
+    async (id) => {
+      await expect(plugin.load.call(undefined, id)).resolves.toBeNull();
+    },
+  );
+
+  it("compiles an MDX file into its page", async () => {
+    const result = await plugin.transform(PAGE, "/a/page.mdx");
+    expect(result?.code).toBe(await compileMdx(PAGE, "/a/page.mdx"));
+    expect(result?.map).toBeNull();
+  });
+
+  it.each(["/a/page.md", "/a/page.mdx?markdown", "/a/page.tsx"])(
+    "leaves %s to the other plugins when transforming",
+    async (id) => {
+      await expect(plugin.transform("x", id)).resolves.toBeNull();
+    },
+  );
+
+  it("stops the build on a file that is not valid MDX", async () => {
+    await expect(plugin.transform("<Callout>\n", "/a/broken.mdx")).rejects.toThrow();
+  });
+});

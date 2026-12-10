@@ -142,6 +142,14 @@ describe("DocPage", () => {
     expect((await screen.findByRole("link", { name: "Go" })).getAttribute("href")).toBe("/docs/go");
   });
 
+  it("draws the body the host gives in place of the Markdown, and keeps the contents of the Markdown", () => {
+    render(page({ body: <p>Drawn by the host.</p> }));
+    expect(screen.getByText("Drawn by the host.")).toBeDefined();
+    expect(screen.queryByRole("heading", { level: 2, name: /Install/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sections on this page" }));
+    expect(screen.getAllByRole("link", { name: "Install" }).length).toBeGreaterThan(0);
+  });
+
   it("folds its table of contents into a button that opens a list of links to the headings", () => {
     render(page());
     expect(screen.getAllByText("Sections on this page")).toHaveLength(2);

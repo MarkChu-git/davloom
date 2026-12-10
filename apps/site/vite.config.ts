@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { docsMermaid, gitFileDates } from "@davloom/docs-engine/build";
+import { docsMdx } from "@davloom/docs-engine/mdx/vite";
 import stylex from "@stylexjs/unplugin/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
@@ -42,6 +43,8 @@ const mermaid = docsMermaid({
 export default defineConfig({
   define: { DAVLOOM_DOC_DATES: JSON.stringify(docDates) },
   plugins: [
+    // Pages written in MDX (content/*.mdx): compiled here, at build time, into a script each.
+    docsMdx(),
     mermaid,
     stylex({
       useCSSLayers: true,

@@ -22,6 +22,25 @@ Fumadocs' `remark-mdx-mermaid`. The build-time drawing, the sanitiser, the merge
 drawings and the loading and error states are Davloom's own. Fumadocs is MIT-licensed, Copyright (c)
 2023 Fuma.
 
+## Fumadocs: the MDX components and the Markdown of an MDX page
+
+The MDX support in `@davloom/docs-engine` (`src/mdx/components.tsx`, `src/node/mdxMarkdown.ts`)
+follows Fumadocs 16.20.3 (`fumadocs-ui` and `fumadocs-core`):
+
+- the map of components a page may name, `mdxComponents`, has the shape of `fumadocs-ui`'s
+  `defaultMdxComponents` (`a`, `img`, `code`, `Card`, `Cards`, `Callout`), plus the components and
+  props of its `Tabs` and `Tab` (`items`, `value`, `title`, `groupId`), `Steps` and `Step`,
+  `Accordions` and `Accordion` (`type`, `title`), `Files`, `Folder` and `File` (`name`), and
+  `InlineTOC`;
+- `Callout` takes the kinds `fumadocs-ui` takes, with its aliases (`warn` for `warning`, `error` for
+  `danger`, `idea` for `tip`) and `info` when none is given (`resolveAlias` in `callout.tsx`);
+- the Markdown of an MDX page cuts the page's `import` and `export` statements out of the source by
+  their place in the MDX syntax tree and keeps the rest as written, as `fumadocs-core`'s
+  `remark-llms` does.
+
+The components draw the engine's own Astryx and StyleX blocks; no Fumadocs code or style is bundled.
+Fumadocs is MIT-licensed, Copyright (c) 2023 Fuma.
+
 ## React Bits: LightRays and BranchedMenu
 
 `src/effects/LightRays.tsx` is the `LightRays` background of

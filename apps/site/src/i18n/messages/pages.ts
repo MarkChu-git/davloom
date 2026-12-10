@@ -63,6 +63,10 @@ export const ZH_PAGES: Readonly<Record<string, PageTranslation>> = {
     label: "图表和数学公式",
     description: "用文本（DOT 和 Mermaid）绘制的图表、KaTeX 公式，以及页内目录。",
   },
+  "apps/site/content/writing-mdx.mdx": {
+    label: "用 MDX 编写",
+    description: "用 MDX（可以嵌入 React 组件的 Markdown）编写页面：怎么写，以及代价是什么。",
+  },
   "docs/api.md": {
     label: "管理 API 指南",
     description: "控制台所用的 API：怎么调用、如何下载 OpenAPI 文档、有哪些错误码。",

@@ -153,6 +153,50 @@ const seo = createSeo(nav, {
 the pages are prerendered. `src/site/fixture.ts` is a complete site of two languages and five pages
 that the tests of every piece above run on: it proves the engine needs nothing of any real site.
 
+## MDX pages (optional)
+
+A site may write some pages in MDX: Markdown with React components. It is off until the host turns
+it on, and a page is MDX only when its file ends in `.mdx`. A site that does not turn it on has no
+MDX compiler in its build and no MDX code on any page, and its Markdown pages render as before.
+
+| Entry         | Export                                                        | What it is                                                                                                                                                                                                                                                                                                        |
+| ------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `./mdx/vite`  | `docsMdx(options?)`                                           | The Vite plugin (Node and Bun only). It compiles each `.mdx` file with the official `@mdx-js/mdx` at build time, and serves `file.mdx?markdown`: the page's Markdown, for the search, the table of contents, the `.md` file and the page actions. `options.remarkPlugins` run before the engine's own.            |
+| `./mdx/vite`  | `compileMdx(source, path, options?)`, `markdownOfMdx(source)` | The compiler and the Markdown of a page, without Vite.                                                                                                                                                                                                                                                            |
+| `./mdx/pages` | `createMdxPages(import.meta.glob("…/*.mdx"))`                 | `isMdx(file)`; `load(file)`, which a route's loader awaits so the page prerenders whole; and `Page`, the page to pass to `DocPage`'s `body`. Each page is a script of its own that only its page loads. It imports no component, so a route's loader may import it.                                               |
+| `./mdx`       | `mdxComponents`                                               | The components a page may name, drawn by the engine's own blocks so an MDX page looks like a Markdown page: `Callout`, `Cards` and `Card`, `Tabs` and `Tab`, `Steps` and `Step`, `Accordions` and `Accordion`, `Files`, `Folder` and `File`, `InlineTOC`, and `a`, `img` and `code` inside a line of a component. |
+
+To turn it on, a Vite host:
+
+1. adds `docsMdx()` before its other plugins in `vite.config.ts`;
+2. adds the `.mdx` files' Markdown to `createDocsContent`'s `sources`
+   (`import.meta.glob("…/*.mdx", { query: "?markdown", import: "default", eager: true })`), so the
+   navigation, the search, the table of contents, `sitemap.xml`, `llms.txt`, the last-updated date
+   and the other language's fallback treat an MDX page as any page;
+3. makes `createMdxPages` from `import.meta.glob("…/*.mdx")`, awaits `load` in the docs route's
+   loader, and passes `body={<Page file={file} components={mdxComponents} />}` to `DocPage` for a
+   file `isMdx` knows. The host adds its own components to that map.
+4. awaits `load` for the page in the window before it hydrates a prerendered page (with TanStack
+   Router, in the router's `hydrate` option, as `apps/site/src/router.tsx` does). A loaded page is
+   drawn with no Suspense boundary, so the page hydrates in one pass with its frame; a page that was
+   not loaded first would not match the prerendered HTML, and React would draw it again.
+
+The Markdown of an MDX page, which the `.md` file, `llms-full.txt`, the search and the page actions
+use, is its source with its `import` and `export` lines and its `{/* comments */}` cut out; the JSX
+stays as it was written (as Fumadocs' `remark-llms` does). The search reads a component tag as the
+text of its quoted attributes.
+
+Inside the page, the build cuts the Markdown between components out of the source and draws it with
+the same renderer as a Markdown page (`DocMarkdown`), so headings, anchors, code and links are the
+same. Write a heading as `## Title` at the start of its line, also inside a component: the build
+stops with the file and line on a heading that is indented or underlined, because the table of
+contents could not link to it.
+
+**MDX is code.** A `.mdx` file runs as JavaScript in the build and in every reader's browser, with
+the rights of the site. Treat it as source code of the site, written and reviewed by its maintainers,
+never as content from a reader or another untrusted source. The engine compiles only the files the
+host's build gives it, at build time; it has no way to compile MDX in the browser or on a request.
+
 ## What it draws around a page
 
 - `DocsShell` (`./chrome`): the top bar with the brand, the links, the search button, the language

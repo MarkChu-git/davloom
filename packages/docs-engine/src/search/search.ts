@@ -56,9 +56,79 @@ const withoutLinkMarks = (line: string): string => {
  */
 const LINE_MARK = /^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+\.\s+)/;
 
+/** The tags of components in text outside code turned into the text of their quoted values. */
+const tagsToValues = (line: string): string => {
+  let out = "";
+  let at = 0;
+  for (
+    let open = line.indexOf("<");
+    open !== -1;
+    open = line.indexOf("<", Math.max(open + 1, at))
+  ) {
+    const first = line[open + 1] === "/" ? line[open + 2] : line[open + 1];
+    if (first === undefined || first < "A" || first > "Z") continue;
+    const close = line.indexOf(">", open);
+    if (close === -1) break;
+    const values = line
+      .slice(open, close)
+      .split('"')
+      .filter((_, index) => index % 2 === 1);
+    out += `${line.slice(at, open)} ${values.join(" ")} `;
+    at = close + 1;
+  }
+  return out + line.slice(at);
+};
+
+/**
+ * The inline code spans of a line, as [start, end) pairs: a run of backticks up to the next run of
+ * the same length. A run with no such partner is plain text. Each run is read once, so the time is
+ * in line with the length of the line.
+ */
+const codeSpans = (line: string): [number, number][] => {
+  const runs: [number, number][] = [];
+  for (let at = line.indexOf("`"); at !== -1; at = line.indexOf("`", at)) {
+    let end = at;
+    while (line[end] === "`") end++;
+    runs.push([at, end]);
+    at = end;
+  }
+  // For each run, the index of the next run of the same length, found from the right.
+  const next: (number | undefined)[] = [];
+  const latest = new Map<number, number>();
+  for (let index = runs.length - 1; index >= 0; index--) {
+    const [start, end] = runs[index] ?? [0, 0];
+    next[index] = latest.get(end - start);
+    latest.set(end - start, index);
+  }
+  const spans: [number, number][] = [];
+  for (let index = 0; index < runs.length; index++) {
+    const partner = next[index];
+    if (partner === undefined) continue;
+    spans.push([runs[index]?.[0] ?? 0, runs[partner]?.[1] ?? 0]);
+    index = partner;
+  }
+  return spans;
+};
+
+/**
+ * The tags of components in a line of an MDX page (`<Tabs>`, `</Tab>`, `<Card title="Setup" />`:
+ * a name that starts with a capital letter) turned into the text of their quoted values, the titles a
+ * reader sees. Inline code stays as written, so `Promise<Response>` keeps both its words. Read once
+ * from left to right; HTML's lower-case tags are left as they are.
+ */
+export const withoutComponentTags = (line: string): string => {
+  let out = "";
+  let at = 0;
+  for (const [start, end] of codeSpans(line)) {
+    out += tagsToValues(line.slice(at, start)) + line.slice(start, end);
+    at = end;
+  }
+  return out + tagsToValues(line.slice(at));
+};
+
 /** Markdown as the words a reader would type: no marks of links, code, emphasis, tables or containers. */
 const plain = (line: string): string => {
-  const unmarked = line.replace(LINE_MARK, "");
+  const unmarked = withoutComponentTags(line).replace(LINE_MARK, "");
   // A container's opening or closing line: three or more colons and the rest of a line of its own.
   const unfenced = unmarked.startsWith(":::") && !LINE_BREAK.test(unmarked) ? "" : unmarked;
   return withoutLinkMarks(unfenced.replace(/^\[!\w+\]\s*/, "")).replace(/[`*_|~]/g, " ");
