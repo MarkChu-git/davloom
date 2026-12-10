@@ -65,3 +65,30 @@ export const applyEdits = (
   }
   return out + source.slice(at, end);
 };
+
+/** What follows `to` up to the next line that holds anything: the line breaks that a cut leaves. */
+export const afterBreaks = (source: string, to: number): number => {
+  let at = to;
+  while (source[at] === "\n" || source[at] === "\r") at++;
+  return at;
+};
+
+/** Whether a character only frames a line: a blank, or the `>` of a quote. */
+const framing = (ch: string | undefined): boolean => ch === " " || ch === "\t" || ch === ">";
+
+/**
+ * The cut that takes a comment (`{/* … *\/}`) out of the source. A comment alone on its lines goes
+ * with them, from the start of its first line (its indent and the `>` of a quote) through one line
+ * break, so the lines around it stay as they were; one that shares a line with text goes alone.
+ */
+export const commentCut = (source: string, from: number, to: number): Edit => {
+  let start = from;
+  while (framing(source[start - 1])) start--;
+  let end = to;
+  while (source[end] === " " || source[end] === "\t" || source[end] === "\r") end++;
+  const alone =
+    (start === 0 || source[start - 1] === "\n") && (end === source.length || source[end] === "\n");
+  return alone
+    ? { from: start, to: Math.min(end + 1, source.length), text: "" }
+    : { from, to, text: "" };
+};

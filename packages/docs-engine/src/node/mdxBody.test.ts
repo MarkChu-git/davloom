@@ -105,7 +105,7 @@ const CASES: readonly (readonly [string, string, Shape[]])[] = [
   [
     "a comment, which is cut out",
     "One.\n\n{/* note */}\n\nTwo.\n",
-    [{ markdown: "One.\n\n\n\nTwo.", slots: [] }],
+    [{ markdown: "One.\n\n\nTwo.", slots: [] }],
   ],
   ["a page of only a comment", "{/* note */}\n", []],
   ["a comment inside a line", "One {/* note */} two.\n", [{ markdown: "One  two.", slots: [] }]],
@@ -163,6 +163,46 @@ const CASES: readonly (readonly [string, string, Shape[]])[] = [
     "a heading after an export that holds a line starting with #",
     "export const a = `\n# not a heading\n`;\n\n# Title\n",
     [{ markdown: `# Title${anchor("title")}`, slots: [] }],
+  ],
+  [
+    "an export between headings, which readers never see",
+    "# T\n\nexport const x = 1\n\n## U\n",
+    [{ markdown: `# T${anchor("t")}\n\n## U${anchor("u")}`, slots: [] }],
+  ],
+  [
+    "an import and an export between paragraphs",
+    'One.\n\nimport A from "./a"\n\nTwo.\n\nexport const b = 1\n\nThree.\n',
+    [{ markdown: "One.\n\nTwo.\n\nThree.", slots: [] }],
+  ],
+  [
+    "a comment that holds a heading, which takes no anchor from the heading after it",
+    "# Intro\n\n{/*\n# Setup\nold\n*/}\n\n## Setup\n",
+    [{ markdown: `# Intro${anchor("intro")}\n\n\n## Setup${anchor("setup")}`, slots: [] }],
+  ],
+  [
+    "an expression whose template literal holds a line starting with #",
+    "# A\n\n{`\n# Fake\n`}\n\n## Fake\n",
+    [
+      {
+        markdown: `# A${anchor("a")}\n\n${fence(0)}\n\n## Fake${anchor("fake")}`,
+        slots: ["mdxFlowExpression"],
+      },
+    ],
+  ],
+  [
+    "a component in a heading, anchored by the heading's plain text",
+    "## Use <Badge>new</Badge>\n",
+    [{ markdown: `## Use ${I}0${I}${anchor("use-new")}`, slots: [["<Badge>", "new"]] }],
+  ],
+  [
+    "a comment in a heading, anchored by the heading's plain text",
+    "## Hello {/* x */}\n\n## Hello\n",
+    [{ markdown: `## Hello ${anchor("hello")}\n\n## Hello${anchor("hello-1")}`, slots: [] }],
+  ],
+  [
+    "a comment on the first line of a quote, which keeps the next line in the quote",
+    "> {/* note */}\n> Quoted text\n",
+    [{ markdown: "> Quoted text", slots: [] }],
   ],
 ];
 

@@ -1,8 +1,11 @@
 import { headingsOf } from "../markdown/headings";
 import { ANCHOR_MARK, headingTailStart } from "../markdown/prepare";
 import { MDX_INLINE_MARK, MDX_SLOT_LANGUAGE } from "../mdx/slots";
+import { mdxMarkdown } from "./mdxMarkdown";
 import {
+  afterBreaks,
   applyEdits,
+  commentCut,
   isComment,
   isJsx,
   JSX_FLOW,
@@ -64,13 +67,6 @@ const carried = (prefix: string): string => {
   return out;
 };
 
-/** A text with every character but the line breaks made a space. */
-const blank = (text: string): string => {
-  let out = "";
-  for (const ch of text) out += ch === "\n" ? ch : " ";
-  return out;
-};
-
 /**
  * Each line with up to `width` of its leading spaces, tabs and `>` taken off: the indent of a
  * component's children, and the marks of the quote a component is in.
@@ -93,19 +89,13 @@ export const transformMdxTree = (tree: MdxNode, source: string, file: string): v
   /** Where a line starts, and where a line after the last would. */
   const lineStart = (line: number): number => starts[line] ?? source.length + 1;
   const top = tree.children ?? [];
-  // The headings as the page's Markdown has them (`markdownOfMdx`), which has no code blocks: a line
-  // of an `export` that starts with `#` is none. Blanked in place, so each keeps its line.
   const code = top.filter((node) => node.type === "mdxjsEsm");
-  const visible = applyEdits(
-    source,
-    0,
-    source.length,
-    code.map((node) => {
-      const { from, to } = rangeOf(node, file);
-      return { from, to, text: blank(source.slice(from, to)) };
-    }),
+  // The anchors of the headings as the table of contents and the search read them: from the page's
+  // Markdown (`mdxMarkdown`), by the line each heading of the file has in it, so the two agree.
+  const written = mdxMarkdown(source, file);
+  const anchors = new Map(
+    headingsOf(written.markdown).map((heading) => [heading.line, heading.id]),
   );
-  const anchors = new Map(headingsOf(visible).map((heading) => [heading.line, heading.id]));
 
   const startOfLine = (offset: number): number => {
     let low = 0;
@@ -129,7 +119,7 @@ export const transformMdxTree = (tree: MdxNode, source: string, file: string): v
 
   /** The children of the page or of a component, as one run of Markdown with its pieces of JSX. */
   const content = (nodes: readonly MdxNode[], page = false): MdxNode[] => {
-    const children = nodes.filter((node) => !isComment(node));
+    const children = nodes.filter((node) => !isComment(node) && node.type !== "mdxjsEsm");
     const first = children[0];
     const last = children.at(-1);
     if (first === undefined || last === undefined) return [];
@@ -143,8 +133,13 @@ export const transformMdxTree = (tree: MdxNode, source: string, file: string): v
 
     const visit = (node: MdxNode, topLevel: boolean): void => {
       const { from, to } = rangeOf(node, file);
+      if (node.type === "mdxjsEsm") {
+        // An `import` or `export` between two parts of the page is code, not text.
+        edits.push({ from, to: afterBreaks(source, to), text: "" });
+        return;
+      }
       if (isComment(node)) {
-        edits.push({ from, to, text: "" });
+        edits.push(commentCut(source, from, to));
         return;
       }
       if (isJsx(node)) {
@@ -163,8 +158,9 @@ export const transformMdxTree = (tree: MdxNode, source: string, file: string): v
         return;
       }
       if (node.type === "heading") {
-        const line = rangeOf(node, file).line - 1;
-        const id = anchors.get(line);
+        const { line: number } = rangeOf(node, file);
+        const line = number - 1;
+        const id = anchors.get(written.lineOf(from));
         if (id !== undefined) {
           const begin = lineStart(line);
           const text = source.slice(begin, lineStart(line + 1) - 1);
@@ -185,7 +181,7 @@ export const transformMdxTree = (tree: MdxNode, source: string, file: string): v
       for (const child of node.children ?? []) visit(child, false);
     };
 
-    // The comments between the first child and the last are cut out with the rest.
+    // The comments, imports and exports between the first child and the last are cut out.
     for (const node of nodes.slice(nodes.indexOf(first), nodes.indexOf(last) + 1)) {
       visit(node, true);
     }
@@ -196,8 +192,7 @@ export const transformMdxTree = (tree: MdxNode, source: string, file: string): v
     ];
   };
 
-  const rest = top.filter((node) => node.type !== "mdxjsEsm");
-  tree.children = [...code, ...content(rest, true)];
+  tree.children = [...code, ...content(top, true)];
 };
 
 /** The remark plugin: `transformMdxTree` on the page MDX parsed, with the file's text. */

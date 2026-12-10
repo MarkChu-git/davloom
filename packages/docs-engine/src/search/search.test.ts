@@ -366,6 +366,16 @@ describe("withoutComponentTags", () => {
     ["a tag that never closes", "<Callout title", "<Callout title"],
     ["a < at the end", "a <", "a <"],
     ["tags one after another", '<A x="1"><B y="2">z', " 1  2 z"],
+    [
+      "a type in inline code, which stays",
+      "Returns `Promise<Response>`.",
+      "Returns `Promise<Response>`.",
+    ],
+    ["inline code of two backticks", "Use ``a ` <B>`` here", "Use ``a ` <B>`` here"],
+    ["a tag outside code beside code", "`<A>` and <Badge>new</Badge>", "`<A>` and   new  "],
+    ["a backtick with no partner", "a ` <Callout>b", "a `   b"],
+    ["runs of other lengths between", "``x ` <A> ``` y`` <B>", "``x ` <A> ``` y``   "],
+    ["code after a run with no partner", "`` <A> `<B>`", "``    `<B>`"],
   ])("handles %s", (_, line, expected) => {
     expect(withoutComponentTags(line)).toBe(expected);
   });
@@ -374,6 +384,8 @@ describe("withoutComponentTags", () => {
     const started = performance.now();
     withoutComponentTags("<A ".repeat(50_000));
     withoutComponentTags("<A>".repeat(50_000));
+    withoutComponentTags("`".repeat(50_000));
+    withoutComponentTags("` `` ".repeat(50_000));
     expect(performance.now() - started).toBeLessThan(1000);
   });
 
@@ -382,5 +394,10 @@ describe("withoutComponentTags", () => {
       '# Page\n\n<Accordions>\n<Accordion title="Is it free?">\n\nYes.\n\n</Accordion>\n</Accordions>\n',
     );
     expect(sections[1]?.text).toBe("Is it free? Yes.");
+  });
+
+  it("finds a type written in inline code on a Markdown page", () => {
+    const sections = sectionTexts("# Page\n\nIt returns `Promise<Response>`.\n");
+    expect(sections[1]?.text).toContain("Response");
   });
 });

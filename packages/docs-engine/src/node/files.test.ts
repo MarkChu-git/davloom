@@ -71,7 +71,7 @@ describe("siteFiles", () => {
       await siteFiles({ nav, seo, root: "/unused", read: (file) => sources[file] ?? "" }),
     );
     expect(files.get("docs.md")).toBe("# Home\n\n<A />\n");
-    expect(files.get("pt/docs.md")).toBe("# Início\n\nTexto.\n");
+    expect(files.get("pt/docs.md")).toBe("# Início\n\n\nTexto.\n");
     expect(files.get("llms-full.txt")).toContain("# Home\n\n<A />");
     expect(files.get("llms-full.txt")).not.toContain("import A");
   });
