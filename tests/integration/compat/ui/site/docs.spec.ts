@@ -83,8 +83,16 @@ test.describe("the pager", () => {
     const locale = entry.locale;
     test(`walks forward from ${entry.path} in ${locale} to the next page and back`, async ({
       page,
+      request,
     }) => {
-      const hrefs = await order(page, locale);
+      // The sidebar's order is in the HTML of the first page: no browser is needed to read it.
+      const hrefs = await readPage(request, `${prefix(locale)}/docs`, (document) =>
+        [
+          ...(document
+            .querySelector(`nav[aria-label="${COPY[locale]["nav.documentation"]}"]`)
+            ?.querySelectorAll("a[href]") ?? []),
+        ].map((link) => link.getAttribute("href") ?? ""),
+      );
       const at = hrefs.indexOf(entry.path);
       expect(at, `${entry.path} is in the sidebar`).toBeGreaterThanOrEqual(0);
       const previous = page.getByRole("link", {
