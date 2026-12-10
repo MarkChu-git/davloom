@@ -1,5 +1,6 @@
 import { headingsOf } from "../markdown/headings";
 import { anchorMark, headingTextEnd } from "../markdown/prepare";
+import { directivesInMdx } from "../markdown/plainInMdx";
 import { MDX_INLINE_MARK, MDX_SLOT_LANGUAGE } from "../mdx/slots";
 import { mdxMarkdown } from "./mdxMarkdown";
 import {
@@ -189,7 +190,8 @@ export const transformMdxTree = (tree: MdxNode, source: string, file: string): v
       visit(node, true);
     }
     const width = rangeOf(first, file).column - 1;
-    const markdown = dedent(applyEdits(source, start, end, edits), width);
+    // A container written with escaped braces reaches the engine as it reads one.
+    const markdown = directivesInMdx(dedent(applyEdits(source, start, end, edits), width));
     return [
       element(BODY_NAME, slots, [{ type: "mdxJsxAttribute", name: "markdown", value: markdown }]),
     ];

@@ -234,17 +234,17 @@ describe("sectionTexts", () => {
       const sections: { level: number; lines: string[] }[] = [{ level: 0, lines: [] }];
       let fence: string | undefined;
       for (const line of markdown.split("\n")) {
-        // Fences as CommonMark reads them: only a run of as many or more of the same marks, with
-        // nothing but blanks after it, closes one; a backtick fence's info string has no backtick.
+        // Fences as the renderer reads them: any info string of one line opens one, and only a run
+        // of as many or more of the same marks, with nothing but spaces or tabs after it, closes it.
         if (fence === undefined) {
           const opening = /^ {0,3}(`{3,}|~{3,})([\s\S]*)$/.exec(line);
           const marks = opening?.[1];
-          if (marks !== undefined && !(marks.startsWith("`") && opening?.[2]?.includes("`"))) {
+          if (marks !== undefined && !/[\r\u2028\u2029]/.test(opening?.[2] ?? "")) {
             fence = marks;
             continue;
           }
         } else {
-          const closing = /^ {0,3}(`{3,}|~{3,})[ \t\r]*$/.exec(line)?.[1];
+          const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
           if (closing !== undefined && closing[0] === fence[0] && closing.length >= fence.length) {
             fence = undefined;
             continue;

@@ -40,7 +40,7 @@ const SETS_ITS_OWN_SIZE = ["layout.spec.ts"];
 const AT_THE_SIZE_OF_THE_DEVICE = EVERYWHERE.filter((spec) => !SETS_ITS_OWN_SIZE.includes(spec));
 
 /** Specs of the files the build wrote and of the HTTP answers: one engine and one size say it all. */
-const ONCE = ["links.spec.ts", "seo.spec.ts", "nojs.spec.ts", "perf.spec.ts"];
+const ONCE = ["links.spec.ts", "seo.spec.ts", "nojs.spec.ts", "perf.spec.ts", "mathml.spec.ts"];
 
 const chromium = {
   ...devices["Desktop Chrome"],

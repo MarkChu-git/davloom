@@ -334,23 +334,24 @@ const fenceRun = (line: string): { run: string; rest: string } | undefined => {
 };
 
 /**
- * The code fence open after a line, given the one open before it (`undefined`: none), as CommonMark
- * reads fences: a fence opens with three or more backticks or tildes, and a backtick fence's info
- * string holds no backtick; only a line of as many or more of the same marks and nothing else but
- * blanks closes it, so a line such as ```` ```js ```` inside a fence is code. A line is outside every
- * fence when the fence open before it and the one open after it are both `undefined`.
+ * The code fence open after a line, given the one open before it (`undefined`: none), read as the
+ * page's renderer reads fences (`matchFence` and `closesFence` in prepare.ts): a fence opens with
+ * three or more backticks or tildes after up to three spaces, whatever its info string holds (a
+ * backtick too: ```` ```js title="a`b" ```` is a fence), as long as it is one line; only a line of as
+ * many or more of the same marks and nothing but spaces or tabs after them closes it, so a line such
+ * as ```` ```js ```` inside a fence is code. A line is outside every fence when the fence open before
+ * it and the one open after it are both `undefined`.
  */
 export const fenceAfter = (line: string, open: string | undefined): string | undefined => {
   const found = fenceRun(line);
   if (open === undefined) {
-    if (found === undefined) return undefined;
-    return found.run.startsWith("`") && found.rest.includes("`") ? undefined : found.run;
+    return found === undefined || /[\r\u2028\u2029]/.test(found.rest) ? undefined : found.run;
   }
   const closes =
     found !== undefined &&
     found.run[0] === open[0] &&
     found.run.length >= open.length &&
-    /^[ \t\r]*$/.test(found.rest);
+    /^[ \t]*$/.test(found.rest);
   return closes ? undefined : open;
 };
 

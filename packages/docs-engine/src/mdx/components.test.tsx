@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { evaluateSync } from "@mdx-js/mdx";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -9,6 +12,7 @@ import { DocMarkdown } from "../markdown/DocMarkdown";
 import { headingsOf } from "../markdown/headings";
 import { PageHeadings, PageLinks } from "../markdown/pageContext";
 import { remarkDocsBody } from "../node/mdxBody";
+import { pageSourceFromDisk } from "../node/source";
 import {
   Accordion,
   Accordions,
@@ -120,6 +124,60 @@ const SAME: readonly (readonly [string, string, string])[] = [
 describe("an MDX page", () => {
   it.each(SAME)("draws %s as the Markdown page does", (_, mdx, markdown) => {
     expect(mdxHtml(mdx)).toBe(markdownHtml(markdown));
+  });
+
+  it("draws a Markdown file it includes as that file's own page draws it, containers included", () => {
+    const dir = mkdtempSync(join(tmpdir(), "docs-engine-included-"));
+    try {
+      const fence = "```";
+      writeFileSync(join(dir, "shared.md"), "Shared {text} and <b>tags</b>.\n");
+      writeFileSync(
+        join(dir, "note.md"),
+        [
+          "## Set up {first} [#setup]",
+          "",
+          ':::warning{title="Before you delete <all>"}',
+          "A callout with **Markdown** and {braces}.",
+          ":::",
+          "",
+          ":::tabs",
+          ':::tab{title="macOS"}',
+          "Open **Terminal**.",
+          ":::",
+          ':::tab{title="Windows"}',
+          "Open **PowerShell**.",
+          ":::",
+          ":::",
+          "",
+          `${fence}package-install`,
+          "# the framework",
+          "astro",
+          fence,
+          "",
+          "::include[./shared.md]",
+          "",
+          `${fence}ts title="a.ts" {1}`,
+          "const a = { b: 1 };",
+          fence,
+          "",
+          "> a quote with `code {y}",
+          "> <z>` over two lines",
+          "",
+        ].join("\n"),
+      );
+      const mdx = pageSourceFromDisk("# Title\n\n<include>./note.md</include>\n", "page.mdx", dir);
+      const md = pageSourceFromDisk("# Title\n\n::include[./note.md]\n", "page.md", dir);
+      const drawn = markdownHtml(md);
+      // The page really has its containers, tabs and code, not their text.
+      expect(drawn).toContain("Before you delete &lt;all&gt;");
+      expect(drawn).not.toContain(":::");
+      expect(drawn).toContain("Windows");
+      expect(drawn.replaceAll(/<[^>]*>/g, "")).toContain("npm install astro");
+      expect(drawn).toContain("# the framework");
+      expect(mdxHtml(mdx)).toBe(drawn);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("draws a component and an expression inside a line of text where they were", () => {

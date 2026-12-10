@@ -527,6 +527,7 @@ describe("the anchor of each heading", () => {
       line,
       fc.constant("```\n```js\n# fake\n```"),
       fc.constant("~~~\n## fake ~~~\n~~~"),
+      fc.constant('```js title="a`b"\n# fake\n```'),
       fc.constant("Text with _x_."),
     );
     fc.assert(

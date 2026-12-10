@@ -1,4 +1,5 @@
 import { atxHeading, fenceAfter } from "./headings";
+import { matchDirective } from "./prepare";
 
 // A Markdown file means the same wherever it is included. An MDX page reads `{` as the start of an
 // expression and `<` as the start of a tag, where Markdown, as the renderer reads it, shows both as
@@ -77,6 +78,29 @@ const codeSpans = (line: string): [number, number][] => {
 /** The start of a list item or a quote, after up to three spaces. */
 const BLOCK_START = /^ {0,3}(?:[-*+][ \t]|\d{1,9}[.)][ \t]|>)/;
 
+/** The `>` that starts a quote's line, after up to three spaces, and one blank after it. */
+const QUOTE = /^ {0,3}>[ \t]?/;
+
+/**
+ * The Markdown of an MDX page with each container's opening line as the engine reads it: an MDX
+ * page writes the braces and angle brackets of `:::warning\{title="…"\}` escaped, so MDX reads
+ * them as text, and the engine gets `:::warning{title="…"}`. Lines in code fences stay as written.
+ */
+export const directivesInMdx = (markdown: string): string => {
+  if (!markdown.includes(":::")) return markdown;
+  let fence: string | undefined;
+  return markdown
+    .split("\n")
+    .map((line) => {
+      const before = fence;
+      fence = fenceAfter(line, fence);
+      if (before !== undefined || fence !== undefined || !/\\[{}<]/.test(line)) return line;
+      const read = line.replaceAll(/\\([{}<])/g, "$1");
+      return matchDirective(read) === undefined ? line : read;
+    })
+    .join("\n");
+};
+
 /** How many times `$$` is written in a text. */
 const displayMarks = (text: string): number => text.split("$$").length - 1;
 
@@ -123,16 +147,43 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
     }
     block = [];
   };
+  // The lines that open a container (`:::warning{title="…"}`), which the engine reads, not MDX.
+  const directives = new Set<number>();
+  const lookalikes = new Set<number>();
   for (const [index, line] of lines.entries()) {
     const before = fence;
     fence = fenceAfter(line, fence);
+    const first = lines[block[0] ?? -1];
     // A fence, a blank line and a heading end a paragraph; a heading is one of its own.
     if (before !== undefined || fence !== undefined || line.trim() === "") {
       flush();
+      continue;
+    }
+    // Text written to look like a container with escaped braces (`:::tip\{x\}`) would be one in an
+    // MDX page, where that is how a container is written.
+    if (/\\[{}<]/.test(line) && matchDirective(line.replaceAll(/\\([{}<])/g, "$1")) !== undefined) {
+      lookalikes.add(index);
+    }
+    if (matchDirective(line) !== undefined) {
+      // Every brace and angle bracket of the line escaped, so MDX reads it as text, and
+      // `directivesInMdx` gives the engine the line as written. One already escaped could not be
+      // told apart from those, so such a line stops the build.
+      flush();
+      directives.add(index);
+      outs[index] = line.replaceAll(/[{}<]/g, (ch) => `\\${ch}`);
     } else if (atxHeading(line) !== undefined) {
       flush();
       block = [index];
       flush();
+    } else if (
+      first !== undefined &&
+      QUOTE.test(first) &&
+      QUOTE.test(line) &&
+      !BLOCK_START.test(line.replace(QUOTE, "")) &&
+      atxHeading(line.replace(QUOTE, "")) === undefined
+    ) {
+      // A quote's next line of the same paragraph: a code span may run on into it.
+      block.push(index);
     } else if (BLOCK_START.test(line)) {
       // A list item or a quote starts a paragraph of its own.
       flush();
@@ -145,6 +196,20 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
 
   let inDisplayMath = false;
   for (const [index, line] of lines.entries()) {
+    if (lookalikes.has(index)) {
+      return {
+        line: index + 1,
+        reason:
+          "a line reads as a container with escaped braces, which an MDX page would draw as a container; write the braces without backslashes, or put the line in code",
+      };
+    }
+    if (directives.has(index) && /\\[{}<]/.test(line)) {
+      return {
+        line: index + 1,
+        reason:
+          "a container line holds an escaped {, } or <, which an MDX page cannot keep apart from its attributes; write it without the backslash",
+      };
+    }
     const text = texts[index] ?? "";
     const opensMath = displayMarks(text) % 2 === 1;
     const touched = outs[index] !== line;

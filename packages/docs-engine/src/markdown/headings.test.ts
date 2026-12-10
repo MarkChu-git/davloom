@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { asciiSlug, headingMarks, headingSlug, headingsOf } from "./headings";
+import { asciiSlug, fenceAfter, headingMarks, headingSlug, headingsOf } from "./headings";
+import { closesFence, matchFence } from "./prepare";
 
 /** The anchor of a heading as the regular expressions before `asciiSlug` made it. */
 const oldSlug = (text: string) =>
@@ -143,12 +144,43 @@ describe("headingSlug and headingsOf", () => {
     // A closing fence of more marks, after up to three spaces, closes it; of the other mark, never.
     ["```\n# fake\n   `````\n# Real", ["Real"]],
     ["```\n~~~\n# fake\n```\n# Real", ["Real"]],
-    // A backtick fence's info string has no backtick: the line is text, and the heading after it too.
-    ["``` a`b\n# Real", ["Real"]],
+    // A backtick in the info string still opens a fence, as the renderer draws one.
+    ['```js title="a`b"\n# fake\n```\n# Real', ["Real"]],
     // Four spaces open no fence.
     ["    ```\n# Real", ["Real"]],
-  ])("opens and closes fences as CommonMark does: %j", (markdown, texts) => {
+  ])("opens and closes fences as the renderer does: %j", (markdown, texts) => {
     expect(headingsOf(markdown).map((heading) => heading.text)).toEqual(texts);
+  });
+
+  it("opens and closes a fence on exactly the lines the page's preparation does", () => {
+    const piece = fc.constantFrom(
+      " ",
+      "  ",
+      "\t",
+      "`",
+      "```",
+      "````",
+      "~~~",
+      "~",
+      "js",
+      "a`b",
+      "\r",
+      "x",
+    );
+    fc.assert(
+      fc.property(
+        fc.array(piece, { maxLength: 8 }),
+        fc.constantFrom("```", "````", "~~~"),
+        (parts, open) => {
+          const line = parts.join("");
+          const opened = matchFence(line);
+          expect(fenceAfter(line, undefined)).toBe(opened?.marks);
+          const closed = closesFence(line, open[0] ?? "`", open.length);
+          expect(fenceAfter(line, open)).toBe(closed ? undefined : open);
+        },
+      ),
+      { numRuns: 3000 },
+    );
   });
 
   it.each([

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DocsEngineProvider } from "../i18n/context";
 import { checkPlainInMdx } from "../node/plainInMdxCheck";
 import { DocMarkdown } from "./DocMarkdown";
-import { plainInMdx } from "./plainInMdx";
+import { directivesInMdx, plainInMdx } from "./plainInMdx";
 
 afterEach(cleanup);
 
@@ -48,6 +48,10 @@ const MARKDOWN_PIECE = fc.constantFrom(
   "\n## Heading {x} <y>\n",
   "\n- item {x}\n",
   "\n> quote <q>\n",
+  "\n> a `x\n> {y}` z\n",
+  '\n:::warning{title="Before <you> delete"}\nInside {x}.\n:::\n',
+  '\n:::tabs\n:::tab{title="macOS"}\nOpen.\n:::\n:::\n',
+  "\n:::tip[Read <this>]\nTip.\n:::\n",
 );
 
 describe("plainInMdx", () => {
@@ -85,7 +89,8 @@ describe("plainInMdx", () => {
         const plain = plainInMdx(markdown);
         // A file the build refuses, here or by the check it runs, never reaches a page.
         if (typeof plain !== "string" || checkPlainInMdx(markdown, plain) !== undefined) return;
-        expect(html(plain)).toBe(html(markdown));
+        // The page gets the containers back as the engine reads them (`directivesInMdx`).
+        expect(html(directivesInMdx(plain))).toBe(html(markdown));
       }),
       { numRuns: 100 },
     );
@@ -94,5 +99,40 @@ describe("plainInMdx", () => {
   it("keeps a code span that runs over two lines of a paragraph as code", () => {
     expect(plainInMdx("`a {\nb}` and {c}")).toBe("`a {\nb}` and \\{c\\}");
     expect(plainInMdx("`a {\n\nb}`")).toBe("`a \\{\n\nb\\}`");
+  });
+
+  it("keeps a code span that runs over two lines of a quote as code", () => {
+    expect(plainInMdx("> a `x\n> {y}` z {w}")).toBe("> a `x\n> {y}` z \\{w\\}");
+    // A new block inside the quote starts its own paragraph.
+    expect(plainInMdx("> a `x\n> - {y}`")).toBe("> a `x\n> - \\{y\\}`");
+  });
+
+  it.each([
+    [':::warning{title="Before <you> delete"}', ':::warning\\{title="Before \\<you> delete"\\}'],
+    [':::tab{title="macOS"}', ':::tab\\{title="macOS"\\}'],
+    [":::tip[Read <this>]", ":::tip[Read \\<this>]"],
+    [":::note", ":::note"],
+  ])(
+    "writes the container line %j so MDX reads text and the engine gets it back",
+    (line, plain) => {
+      expect(plainInMdx(line)).toBe(plain);
+      expect(directivesInMdx(plain)).toBe(line);
+    },
+  );
+
+  it.each([":::tip\\{x\\}", ':::tip{title="a \\{ b"}'])(
+    "refuses %j, which an MDX page could not keep apart from a container",
+    (line) => {
+      expect(plainInMdx(line)).toMatchObject({ line: 1 });
+    },
+  );
+
+  it("gives back a container written with escaped braces only outside code", () => {
+    const fence = "```";
+    expect(directivesInMdx(`${fence}\n:::tip\\{x\\}\n${fence}\n:::tip\\{x\\}`)).toBe(
+      `${fence}\n:::tip\\{x\\}\n${fence}\n:::tip{x}`,
+    );
+    expect(directivesInMdx("Text \\{x\\} and :::")).toBe("Text \\{x\\} and :::");
+    expect(directivesInMdx("no colons \\{x\\}")).toBe("no colons \\{x\\}");
   });
 });

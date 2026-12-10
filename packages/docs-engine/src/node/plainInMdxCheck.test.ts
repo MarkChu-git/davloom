@@ -31,6 +31,10 @@ const piece = fc.constantFrom(
   "\n## Heading {x} <y>\n",
   "\n- item {x}\n",
   "\n> quote <q>\n",
+  "\n> a `x\n> {y}` z\n",
+  '\n:::warning{title="Before <you> delete"}\nInside {x}.\n:::\n',
+  '\n:::tabs\n:::tab{title="macOS"}\nOpen.\n:::\n:::\n',
+  "\n:::tip[Read <this>]\nTip.\n:::\n",
 );
 
 describe("checkPlainInMdx", () => {
