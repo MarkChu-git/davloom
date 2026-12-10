@@ -197,9 +197,34 @@ describe("expandIncludes", () => {
     "docs/loop.md": "::include[./loop2.md]",
     "docs/loop2.md": "::include[./loop.md]",
     "shared/root.md": "From the root.",
+    "docs/Dockerfile": "FROM oven/bun",
+    "docs/sub.d/config": "key = 1",
+    "docs/.env": "A=1",
   };
   const options = { read: (path: string) => files[path], root: "" };
   const expand = (source: string) => expandIncludes(source, "docs/page.md", options);
+
+  it.each([
+    ["::include[./Dockerfile]", "```\nFROM oven/bun\n```"],
+    ["::include[./sub.d/config]", "```\nkey = 1\n```"],
+    ["::include[./.env]", "```\nA=1\n```"],
+    [
+      "::include[./Dockerfile]{meta='title=\"Dockerfile\"'}",
+      '```text title="Dockerfile"\nFROM oven/bun\n```',
+    ],
+    ["::include[./Dockerfile]{lang=dockerfile}", "```dockerfile\nFROM oven/bun\n```"],
+  ])(
+    "gives %s the language of its file name only, and none when it has no extension",
+    (source, expected) => {
+      expect(expand(source)).toBe(expected);
+      // Never a folder of the machine that built it.
+      expect(
+        expandIncludes(source, "/home/build/site.d/docs/page.md", {
+          read: (path) => files[path.replace("/home/build/site.d/", "")],
+        }),
+      ).toBe(expected);
+    },
+  );
 
   it.each([
     ["no include", "Text only.", "Text only."],

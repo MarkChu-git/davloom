@@ -19,6 +19,11 @@ export const MARKDOWN_QUERY = "markdown";
 
 export interface DocsMdxOptions {
   /**
+   * The one folder of the site's files, the same one its build gives `writeSiteFiles`: an include
+   * marked `cwd` resolves its path from it, and no include reads a file outside it.
+   */
+  readonly root: string;
+  /**
    * A module that exports `useMDXComponents()`, which each page then imports for its components.
    * Without one, as by default, a page takes them from the `components` the host passes when it
    * draws it (`createMdxPages(modules, mdxComponents)`), and imports nothing but React's JSX
@@ -63,7 +68,7 @@ export const readId = (id: string): { path: string; markdown: boolean; query: bo
 export const compileMdx = async (
   source: string,
   path: string,
-  options: DocsMdxOptions = {},
+  options: Omit<DocsMdxOptions, "root"> = {},
 ): Promise<string> =>
   // The page imports React itself, as every other module of a React site does: a page that imported
   // only React's JSX runtime would have a bundler split React from its JSX runtime into two chunks,
@@ -87,7 +92,7 @@ export const compileMdx = async (
  * `createDocsContent`. `file.md?markdown` is a Markdown file's text with its includes taken in and
  * its frontmatter as its header (`pageSourceFromDisk`), for the same glob.
  */
-export const docsMdx = (options: DocsMdxOptions = {}): DocsMdxPlugin => ({
+export const docsMdx = (options: DocsMdxOptions): DocsMdxPlugin => ({
   name: "davloom-docs-mdx",
   enforce: "pre",
   async load(id) {
@@ -99,7 +104,7 @@ export const docsMdx = (options: DocsMdxOptions = {}): DocsMdxPlugin => ({
     // A Markdown file's text as a page reads it, with its includes taken in and its frontmatter
     // as its header, worked out here at build time so no page's script carries that code. The
     // files it includes are watched too, so a change to one reloads the page.
-    const source = pageSourceFromDisk(await readFile(path, "utf8"), path, undefined, watch);
+    const source = pageSourceFromDisk(await readFile(path, "utf8"), path, options.root, watch);
     const text = mdx ? markdownOfMdx(source, path) : source;
     return `export default ${JSON.stringify(text)};\n`;
   },
@@ -108,7 +113,7 @@ export const docsMdx = (options: DocsMdxOptions = {}): DocsMdxPlugin => ({
     if (query || !path.endsWith(".mdx")) return null;
     // The page compiles from the same text its Markdown is read from: includes taken in, and its
     // frontmatter as its header.
-    const source = pageSourceFromDisk(code, path, undefined, watcherOf(this));
+    const source = pageSourceFromDisk(code, path, options.root, watcherOf(this));
     return { code: await compileMdx(source, path, options), map: null };
   },
 });

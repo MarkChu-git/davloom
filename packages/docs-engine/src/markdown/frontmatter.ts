@@ -1,3 +1,5 @@
+import { headingsOf } from "./headings";
+
 // The frontmatter of a page: a block of `key: value` lines between two `---` lines at the very top,
 // as Fumadocs pages (and most Markdown sites) start. This engine reads the plain values of its top
 // level, which is what a page's `title` and `description` are; a list, a map or a value on more
@@ -53,20 +55,39 @@ export const splitFrontmatter = (source: string): SplitFrontmatter => {
   return { data, lines: close + 1, body: lines.slice(close + 1).join("\n") };
 };
 
-/** Whether Markdown has a level 1 heading (`# Title`) at the start of a line, outside code fences. */
-const hasTitle = (markdown: string): boolean => {
-  let fence: string | undefined;
-  for (const line of markdown.split("\n")) {
-    const trimmed = line.trimStart();
-    const mark = trimmed.startsWith("```") ? "```" : trimmed.startsWith("~~~") ? "~~~" : undefined;
-    if (mark !== undefined) {
-      fence = fence === undefined ? mark : fence === mark ? undefined : fence;
-      continue;
-    }
-    if (fence === undefined && (line.startsWith("# ") || line.startsWith("#\t"))) return true;
+/**
+ * Whether Markdown has a level 1 heading (`# Title`) outside code fences, read by the rule every
+ * other reader of headings uses (`headingsOf`), so a longer fence holding a shorter one stays open.
+ */
+const hasTitle = (markdown: string): boolean =>
+  headingsOf(markdown).some((heading) => heading.level === 1);
+
+/**
+ * A value of the frontmatter as Markdown that shows it as it is written: each character that
+ * Markdown or MDX would read (`<Tabs>`, `{x}`, `*`) escaped with a backslash.
+ */
+export const escapeMarkdownText = (text: string): string => {
+  let out = "";
+  // One UTF-16 unit at a time: every character escaped is ASCII, and the rest are copied as they are.
+  for (let at = 0; at < text.length; at++) {
+    const ch = text.charAt(at);
+    const startsBlock = at === 0 && LINE_START_ACTIVE.includes(ch);
+    out += startsBlock || INLINE_ACTIVE.includes(ch) ? `\\${ch}` : ch;
   }
-  return false;
+  // A number and a dot or a parenthesis at the start would make a list.
+  let digits = 0;
+  while ("0123456789".includes(text[digits] ?? "_")) digits++;
+  const after = text[digits];
+  if (digits > 0 && (after === "." || after === ")")) {
+    return `${text.slice(0, digits)}\\${out.slice(digits)}`;
+  }
+  return out;
 };
+
+/** Characters Markdown or MDX read anywhere in a line. */
+const INLINE_ACTIVE = "\\`*_{}[]<>&";
+/** Characters that start a block when they open a line: a list, a heading, a quote, a table. */
+const LINE_START_ACTIVE = "-+#>=|~";
 
 /**
  * A page with its frontmatter written as Markdown, as Fumadocs draws a page's header: the `title`
@@ -83,8 +104,8 @@ export const withFrontmatter = (source: string): string => {
   const header = hasTitle(body)
     ? []
     : [
-        ...(title === undefined ? [] : [`# ${title}`, ""]),
-        ...(description === undefined ? [] : [description, ""]),
+        ...(title === undefined ? [] : [`# ${escapeMarkdownText(title)}`, ""]),
+        ...(description === undefined ? [] : [escapeMarkdownText(description), ""]),
       ];
   // The header fills the block's lines; a longer header than the block pushes the page down.
   const filled = [

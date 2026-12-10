@@ -2,7 +2,7 @@ import { Breadcrumbs, BreadcrumbItem } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Outline } from "@astryxdesign/core/Outline";
+import { Outline, parseOutlineFromMarkdown } from "@astryxdesign/core/Outline";
 import { Text } from "@astryxdesign/core/Text";
 import { colorVars, radiusVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
@@ -11,6 +11,7 @@ import { useEngineT } from "../i18n/context";
 import { DocMarkdown } from "../markdown/DocMarkdown";
 import { headingsOf, type DocHeading } from "../markdown/headings";
 import { PageHeadings, PageLinks } from "../markdown/pageContext";
+import { headingTextEnd } from "../markdown/prepare";
 import { Pager, type PagerTarget } from "./Pager";
 import type { TocItem } from "./TocRail";
 
@@ -92,6 +93,20 @@ export interface DocPageRail {
   readonly label: string;
 }
 
+/**
+ * The headings of a page with the text a reader sees in each: its inline Markdown (`**bold**`,
+ * `\#`, `&amp;`, links and code) read by the renderer's own parser, as the outline showed it before
+ * the anchors came from `headingsOf`. The anchors and the marks stay those of `headingsOf`.
+ */
+export const shownHeadings = (markdown: string): DocHeading[] => {
+  const lines = markdown.split("\n");
+  return headingsOf(markdown).map((heading) => {
+    const line = lines[heading.line] ?? "";
+    const label = parseOutlineFromMarkdown(line.slice(0, headingTextEnd(line)))[0]?.label;
+    return label === undefined || label === "" ? heading : { ...heading, text: label };
+  });
+};
+
 /** The headings of a page as the table of contents lists them: all but those marked `[!toc]`. */
 export const tocItems = (headings: readonly DocHeading[]): TocItem[] =>
   headings.flatMap((heading) =>
@@ -153,7 +168,7 @@ export const DocPage = ({
 }) => {
   const t = useEngineT();
   const { locale } = t;
-  const headings = useMemo(() => headingsOf(markdown), [markdown]);
+  const headings = useMemo(() => shownHeadings(markdown), [markdown]);
   // The table of contents: every heading but those marked `[!toc]`, with the anchors the page has.
   const items = useMemo(() => tocItems(headings), [headings]);
   const last = crumbs.length - 1;

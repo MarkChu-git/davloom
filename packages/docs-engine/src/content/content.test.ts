@@ -65,6 +65,18 @@ describe("the Markdown of the tiny site", () => {
     expect(bare.titleOf(faq!)).toBe("FAQ");
   });
 
+  it.each([
+    ["# Using \\<Tabs\\>\n", "Using <Tabs>"],
+    ["# Chosen [#mine]\n", "Chosen"],
+    ["```md\n# Not this\n```\n\n# This one\n", "This one"],
+    ["## Only a second level\n", "FAQ"],
+  ])("takes the title of %j as a reader sees it", (source, title) => {
+    const content = createDocsContent(tinyNav, {
+      sources: { ...TINY_SOURCES, "content/faq.md": source },
+    });
+    expect(content.titleOf(faq!)).toBe(title);
+  });
+
   it("says when a file last changed, or nothing where that is not known", () => {
     expect(tinyContent.lastUpdated(faq!)).toBe("2026-01-02T03:04:05+00:00");
     expect(tinyContent.lastUpdated(faq!, "pt-BR")).toBeUndefined();

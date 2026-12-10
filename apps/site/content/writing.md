@@ -120,7 +120,9 @@ A line with `::include[path]` puts the file at that path in its place: a Markdow
 part of the page, and any other file a code block. The path starts from the page's own folder.
 `#name` after it takes only a part: the text under the heading with that anchor, a
 `:::section{#name}` container, or the lines of a code file between `#region name` and
-`#endregion`. `lang=` and `meta=` set the code block's language and what follows it.
+`#endregion`. `lang=` and `meta=` set the code block's language and what follows it. An include
+reads only the files of this repository: a path that leads outside it, or to something that is not
+a plain file, stops the build with an error that names the page.
 
 ```md
 ::include[./_includes/shared-note.md]

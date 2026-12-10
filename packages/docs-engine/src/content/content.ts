@@ -119,7 +119,9 @@ export const createDocsContent = <L extends string>(
   };
 
   const titleOf = (page: SitePage, locale: L = DEFAULT_LOCALE): string =>
-    firstHeading(sourceOf(page, locale)) ?? page.label;
+    // Its text as `headingsOf` reads it: marks, code ticks and backslash escapes taken out, so a
+    // title from frontmatter such as `Using <Tabs>` is the page's title as it was written.
+    headingsOf(sourceOf(page, locale)).find((heading) => heading.level === 1)?.text ?? page.label;
 
   const allSources = (locale: L = DEFAULT_LOCALE): readonly (readonly [SitePage, string])[] =>
     nav.pages.map((page) => [page, sourceOf(page, locale)] as const);

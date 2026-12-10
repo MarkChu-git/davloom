@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { splitFrontmatter, withFrontmatter } from "./frontmatter";
+import { escapeMarkdownText, splitFrontmatter, withFrontmatter } from "./frontmatter";
+import { headingsOf } from "./headings";
 
 describe("splitFrontmatter", () => {
   it.each([
@@ -59,6 +60,36 @@ describe("withFrontmatter", () => {
     ],
   ])("writes %s", (_name, source, expected) => {
     expect(withFrontmatter(source)).toBe(expected);
+  });
+
+  it("keeps the title when a longer fence holds a shorter one with a # comment", () => {
+    const source =
+      "---\ntitle: My page\n---\n\nIntro\n\n````md example\n```bash\n# install the deps\nbun i\n```\n````\n";
+    expect(withFrontmatter(source).split("\n")[0]).toBe("# My page");
+  });
+
+  it.each([
+    ["Using <Tabs>", "Using \\<Tabs\\>"],
+    [
+      "{props.x} and *stars* _under_ `code` [x] & more",
+      "\\{props.x\\} and \\*stars\\* \\_under\\_ \\`code\\` \\[x\\] \\& more",
+    ],
+    ["- not a list", "\\- not a list"],
+    ["# not a heading", "\\# not a heading"],
+    ["> not a quote", "\\> not a quote"],
+    ["1. not a list", "1\\. not a list"],
+    ["12) not a list", "12\\) not a list"],
+    ["2026 is a year", "2026 is a year"],
+    ["a - b + c", "a - b + c"],
+    ["back\\slash", "back\\\\slash"],
+  ])("writes %j so it shows as it is written", (text, escaped) => {
+    expect(escapeMarkdownText(text)).toBe(escaped);
+  });
+
+  it("shows a title and description with Markdown or MDX in them as text", () => {
+    const page = withFrontmatter("---\ntitle: Using <Tabs>\ndescription: Pass {props}.\n---\nBody");
+    expect(page.split("\n").slice(0, 3)).toEqual(["# Using \\<Tabs\\>", "", "Pass \\{props\\}."]);
+    expect(headingsOf(page)[0]?.text).toBe("Using <Tabs>");
   });
 
   it("keeps every line after the block where it was, when the header fits in the block", () => {

@@ -234,11 +234,35 @@ describe("preparing a page", () => {
     ["astro @astrojs/mdx -D", "npm install astro @astrojs/mdx -D"],
     ["npm run build", "npm run build"],
     ["npx create-astro", "npx create-astro"],
+    ["npm-run-all", "npm install npm-run-all"],
+    ["npmlog -D", "npm install npmlog -D"],
+    ["npxify", "npm install npxify"],
+    ["astro\nnpm run dev", "npm install astro\nnpm run dev"],
+    ["astro\n\n  typescript -D", "npm install astro\n\nnpm install typescript -D"],
   ])("reads the package-install fence %j as %j", (body, command) => {
     expect(packageInstall(body)).toBe(command);
     const items = group(prepare(`\`\`\`package-install\n${body}\n\`\`\``).blocks[0]);
     expect(items.map((item) => item.tab)).toEqual([...PACKAGE_MANAGERS]);
     expect(items[0]?.code).toBe(command);
+  });
+
+  it("converts each line of a package-install fence on its own for each manager", () => {
+    const items = group(prepare("```package-install\nastro\nnpm-run-all -D\n```").blocks[0]);
+    expect(items.map((item) => item.code)).toEqual([
+      "npm install astro\nnpm install npm-run-all -D",
+      "pnpm add astro\npnpm add npm-run-all -D",
+      "yarn add astro\nyarn add npm-run-all -D",
+      "bun add astro\nbun add npm-run-all -d",
+    ]);
+  });
+
+  it.each([
+    "## Show a heading only in the list with `[toc]`",
+    "## Hide it with `[!toc]`",
+    "## Own anchor `[#x]`",
+  ])("keeps a heading whose mark is inside code on the page: %j", (line) => {
+    const { markdown } = prepare(line);
+    expect(markdown.startsWith(line)).toBe(true);
   });
 
   it("shares the choice of a tab set with every set of the same tab-group", () => {

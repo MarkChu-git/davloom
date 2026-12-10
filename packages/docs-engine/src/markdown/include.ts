@@ -216,6 +216,16 @@ export const markdownSection = (markdown: string, name: string): string | undefi
 /** Whether a path names a Markdown or an MDX file, which is taken in as text, not as code. */
 const isMarkdown = (path: string): boolean => path.endsWith(".md") || path.endsWith(".mdx");
 
+/**
+ * The extension of a file's name, the language of its code block: what follows the last dot of its
+ * last part (`Dockerfile` and `.env` have none), never a part of the folders above it.
+ */
+const extensionOf = (path: string): string => {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  return dot <= 0 ? "" : name.slice(dot + 1);
+};
+
 /** A fence that no run of backticks in the code closes. */
 const fenceFor = (code: string): string => {
   let longest = 0;
@@ -246,7 +256,14 @@ const included = (
       `${file}: the includes go round in a circle: ${[...stack, target].join(" -> ")}`,
     );
   }
-  const content = options.read(target);
+  let content: string | undefined;
+  try {
+    content = options.read(target);
+  } catch (error) {
+    // A file the host refuses to read: the page and its include are named, so it can be found.
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`${file}: ${request.spec}: ${reason}`, { cause: error });
+  }
   if (content === undefined) {
     throw new Error(`${file}: cannot include ${request.spec}: there is no file ${target}`);
   }
@@ -258,7 +275,10 @@ const included = (
     }
     const fence = fenceFor(code);
     const meta = request.attrs["meta"];
-    const info = `${lang ?? target.slice(target.lastIndexOf(".") + 1)}${meta === undefined ? "" : ` ${meta}`}`;
+    // A file with no extension has no language; `text` holds the place of one before a meta, which
+    // would read as the language otherwise.
+    const language = lang ?? extensionOf(target);
+    const info = meta === undefined ? language : `${language === "" ? "text" : language} ${meta}`;
     return `${fence}${info}\n${code}\n${fence}`;
   }
   const body = splitFrontmatter(content).body;

@@ -81,8 +81,64 @@ describe("headingSlug and headingsOf", () => {
     ["[#only]", { end: 7 }],
     ["[toc]", { end: 5 }],
     ["x [other]", { end: 9 }],
+    // An anchor is one word with nothing an address, HTML or MDX would read.
+    ["A [#two words]", { end: 14 }],
+    ["A [#a{b}]", { end: 9 }],
+    ["A [#a<b>]", { end: 9 }],
+    ['A [#"q"]', { end: 8 }],
+    ["Code `[toc]`", { end: 12 }],
+    ["Code `[#x]`", { end: 11 }],
   ])("reads the marks at the end of %j", (text, marks) => {
     expect(headingMarks(text)).toEqual(marks);
+  });
+
+  it.each([
+    [
+      "## Show a heading only in the list with `[toc]`",
+      "Show a heading only in the list with [toc]",
+    ],
+    ["## Hide it with `[!toc]`", "Hide it with [!toc]"],
+    ["## Own anchor `[#x]`", "Own anchor [#x]"],
+  ])("takes a mark inside code as text: %j", (line, text) => {
+    const [heading] = headingsOf(line);
+    expect(heading?.text).toBe(text);
+    expect(heading?.toc).toBeUndefined();
+    expect(heading?.id).toBe(headingSlug(text));
+  });
+
+  it.each([
+    ["## Install\n## Setup [#install]", ["install", "install-1"]],
+    ["## A [#x]\n## B [#x]", ["x", "x-1"]],
+    ["## B [#install]\n## Install", ["install", "install-1"]],
+    ["## X [#x-1]\n## X\n## X", ["x-1", "x", "x-2"]],
+  ])("never gives two headings one anchor, a chosen one too: %j", (markdown, ids) => {
+    expect(headingsOf(markdown).map((heading) => heading.id)).toEqual(ids);
+  });
+
+  it("never gives two headings one anchor, whatever anchors they choose", () => {
+    const line = fc.tuple(
+      fc.constantFrom("A", "B", "x", "Install"),
+      fc.option(fc.constantFrom("x", "x-1", "install", "a"), { nil: undefined }),
+    );
+    fc.assert(
+      fc.property(fc.array(line, { maxLength: 8 }), (lines) => {
+        const markdown = lines
+          .map(([text, id]) => `## ${text}${id === undefined ? "" : ` [#${id}]`}`)
+          .join("\n");
+        const ids = headingsOf(markdown).map((heading) => heading.id);
+        expect(new Set(ids).size).toBe(ids.length);
+      }),
+    );
+  });
+
+  it.each([
+    ["## Using \\<Tabs\\>", "Using <Tabs>"],
+    ["## A \\# sign", "A # sign"],
+    ["## Back \\\\ slash", "Back \\ slash"],
+    ["## Not \\a escape", "Not \\a escape"],
+    ["## Trailing \\", "Trailing \\"],
+  ])("reads the backslash escapes of %j", (line, text) => {
+    expect(headingsOf(line)[0]?.text).toBe(text);
   });
 
   it("reads the marks of a heading and keeps them out of its text and anchor", () => {

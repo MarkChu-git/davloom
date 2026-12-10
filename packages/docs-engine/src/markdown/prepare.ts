@@ -439,7 +439,15 @@ export const convertCommand = (line: string, to: PackageManager): string => {
  * of packages become `npm install` and them, and a command that starts with `npm` or `npx` stays.
  */
 export const packageInstall = (body: string): string =>
-  body.startsWith("npm") || body.startsWith("npx") ? body : `npm install ${body}`;
+  body
+    .split("\n")
+    .map((line) => {
+      const first = line.trim().split(/\s/, 1)[0] ?? "";
+      // A blank line stays; `npm-run-all` is a package, `npm` and `npx` a command.
+      if (first === "" || first === "npm" || first === "npx") return line;
+      return `npm install ${line.trim()}`;
+    })
+    .join("\n");
 
 const isBlank = (line: string) => line.trim() === "";
 

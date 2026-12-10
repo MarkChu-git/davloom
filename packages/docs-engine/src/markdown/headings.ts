@@ -68,6 +68,40 @@ export interface HeadingMarks {
 
 const isBlank = (ch: string | undefined): boolean => ch !== undefined && /\s/.test(ch);
 
+const NOT_IN_ANCHOR = "{}<>\"'`\\#[]";
+
+/** Whether a chosen anchor is one word without a character that MDX, HTML or a link would read. */
+const isAnchorWord = (word: string): boolean => {
+  for (const ch of word) if (isBlank(ch) || NOT_IN_ANCHOR.includes(ch)) return false;
+  return true;
+};
+
+/** Text with each backslash escape of an ASCII punctuation character read as that character. */
+export const unescapeMarkdown = (text: string): string => {
+  let out = "";
+  for (let at = 0; at < text.length; at++) {
+    const ch = text[at];
+    const next = text[at + 1];
+    if (ch === "\\" && next !== undefined && isAsciiPunctuation(next)) {
+      out += next;
+      at++;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+};
+
+const isAsciiPunctuation = (ch: string): boolean => {
+  const code = ch.charCodeAt(0);
+  return (
+    (code >= 33 && code <= 47) ||
+    (code >= 58 && code <= 64) ||
+    (code >= 91 && code <= 96) ||
+    (code >= 123 && code <= 126)
+  );
+};
+
 /**
  * The marks Fumadocs reads at the end of a heading: `[#id]` for its anchor, `[!toc]` to keep it out
  * of the table of contents and `[toc]` to keep it only there, in any order, each once. Read from the
@@ -85,6 +119,9 @@ export const headingMarks = (text: string): HeadingMarks => {
     if (open === -1) break;
     const inside = text.slice(open + 1, close - 1);
     const chosen = inside.startsWith("#") ? inside.slice(1).trim() : "";
+    // An anchor is one word an address and an MDX page take as it is: no blank, quote, brace,
+    // angle bracket, backtick or backslash. A mark that has one is text, not a mark.
+    if (chosen !== "" && !isAnchorWord(chosen)) break;
     if (id === undefined && chosen !== "") id = chosen;
     else if (toc === undefined && (inside === "!toc" || inside === "toc")) {
       toc = inside === "toc" ? "only" : "hidden";
@@ -184,16 +221,19 @@ export const headingsOf = (markdown: string): DocHeading[] => {
     if (fence !== undefined) continue;
     const heading = atxHeading(line);
     if (heading === undefined) continue;
-    const written = withoutLinks(heading.text).replace(/`/g, "");
-    const marks = headingMarks(written);
-    const text = written.slice(0, marks.end);
-    // A chosen anchor is counted too, so a later heading of the same words does not take it.
-    const counted = unique(headingSlug(marks.id ?? text) || "section");
+    const unlinked = withoutLinks(heading.text);
+    // The marks are read before the code ticks go, so a mark written inside code (`[toc]`) is text.
+    const marks = headingMarks(unlinked);
+    const written = unlinked.replace(/`/g, "");
+    const text = unescapeMarkdown(unlinked.slice(0, marks.end).replace(/`/g, ""));
+    // Every anchor goes through one count, a chosen one too: a chosen anchor that an earlier
+    // heading has gets a number, as a repeated heading does, so no two headings share an anchor.
+    const id = unique(marks.id ?? (headingSlug(text) || "section"));
     const base = asciiSlug(written) || "section";
     const seen = legacyCounts.get(base) ?? 0;
     legacyCounts.set(base, seen + 1);
     found.push({
-      id: marks.id ?? counted,
+      id,
       text,
       level: heading.level,
       line: number,

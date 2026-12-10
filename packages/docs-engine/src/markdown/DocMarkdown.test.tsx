@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocsEngineProvider } from "../i18n/context";
 import { calloutKindOf } from "./Callout";
+import { withFrontmatter } from "./frontmatter";
 import { DocMarkdown } from "./DocMarkdown";
 import { loadMath } from "./math";
 import { PageHeadings, PageLinks } from "./pageContext";
@@ -425,6 +426,22 @@ describe("a Markdown example's preview", () => {
     expect(inside.id).toBe("");
     expect(inside.querySelector("a")).toBeNull();
     expect(screen.getByRole("heading", { name: /^Outside/ }).id).not.toBe("");
+  });
+});
+
+describe("a frontmatter title with Markdown or MDX in it", () => {
+  it("shows as it is written", () => {
+    const { container } = render(
+      <DocsEngineProvider locale="en">
+        <DocMarkdown
+          source={withFrontmatter(
+            "---\ntitle: Using <Tabs>\ndescription: Pass {props} & *more*.\n---\nBody.",
+          )}
+        />
+      </DocsEngineProvider>,
+    );
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Using <Tabs>");
+    expect(container.textContent).toContain("Pass {props} & *more*.");
   });
 });
 

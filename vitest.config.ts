@@ -36,7 +36,8 @@ export const thresholds = {
 // Unit tests only. Runtime compatibility tests have their own configs in tests/integration/compat.
 export default defineConfig({
   // The site's MDX pages, compiled as its build compiles them (apps/site/vite.config.ts).
-  plugins: [docsMdx()],
+  // The one folder includes read from, as the site build gives it (apps/site/vite.config.ts).
+  plugins: [docsMdx({ root: fileURLToPath(new URL(".", import.meta.url)) })],
   resolve: {
     // Workers-only modules get a stand-in, so their wiring runs in the unit tests too.
     alias: {
