@@ -29,6 +29,7 @@ const EVERYWHERE = [
   "landing.spec.ts",
   "a11y.spec.ts",
   "mdx.spec.ts",
+  "graph.spec.ts",
 ];
 
 /**

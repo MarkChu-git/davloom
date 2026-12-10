@@ -141,6 +141,7 @@ export const DocPage = ({
   previous,
   next,
   renderRail = plainRail,
+  related,
 }: {
   /** The page's Markdown, with the links in it already resolved to the host's addresses. */
   markdown: string;
@@ -166,6 +167,8 @@ export const DocPage = ({
   next?: PagerTarget;
   /** Draws the table of contents beside the page. Without it, a plain list of links. */
   renderRail?: (rail: DocPageRail) => ReactNode;
+  /** What follows the text, before the links under it: the pages it links to (`DocsPageLinks`). */
+  related?: ReactNode;
 }) => {
   const t = useEngineT();
   const { locale } = t;
@@ -210,6 +213,7 @@ export const DocPage = ({
         <PageHeadings value={headings}>
           <PageLinks value={resolveLinks}>{body ?? <DocMarkdown source={markdown} />}</PageLinks>
         </PageHeadings>
+        {related}
         <HStack xstyle={styles.flush} gap={2} wrap="wrap">
           {links.map((link) => (
             <Button

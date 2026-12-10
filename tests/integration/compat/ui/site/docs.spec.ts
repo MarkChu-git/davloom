@@ -7,6 +7,7 @@ import {
   COPY,
   DIST,
   GITHUB,
+  GRAPH_BASE,
   LOCALES,
   PAGES,
   bar,
@@ -14,6 +15,7 @@ import {
   openSidebar,
   prefix,
   sidebarOf,
+  withoutZh,
   type Locale,
 } from "./site";
 
@@ -24,12 +26,16 @@ const DOCS = PAGES.filter((page) => page.kind === "docs");
 const outline = (page: Page, locale: Locale) =>
   page.getByRole("navigation", { name: COPY[locale]["doc.onThisPage"] });
 
+/** Whether a sidebar link is not a page but the map of the links between pages, listed last. */
+const isPage = (href: string) => withoutZh(href) !== GRAPH_BASE;
+
 /** The pages in the order of the sidebar: what the pager must walk through. */
 const order = async (page: Page, locale: Locale) => {
   await page.goto(`${prefix(locale)}/docs`);
-  return sidebarOf(page, locale)
+  const hrefs = await sidebarOf(page, locale)
     .locator("a[href]")
     .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
+  return hrefs.filter(isPage);
 };
 
 test.describe("the sidebar", () => {
@@ -91,7 +97,9 @@ test.describe("the pager", () => {
           ...(document
             .querySelector(`nav[aria-label="${COPY[locale]["nav.documentation"]}"]`)
             ?.querySelectorAll("a[href]") ?? []),
-        ].map((link) => link.getAttribute("href") ?? ""),
+        ]
+          .map((link) => link.getAttribute("href") ?? "")
+          .filter(isPage),
       );
       const at = hrefs.indexOf(entry.path);
       expect(at, `${entry.path} is in the sidebar`).toBeGreaterThanOrEqual(0);

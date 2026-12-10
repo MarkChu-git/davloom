@@ -62,6 +62,22 @@ Fumadocs code is bundled:
 
 Fumadocs is MIT-licensed, Copyright (c) 2023 Fuma.
 
+## Fumadocs: the Graph View
+
+The map of the links between pages in `@davloom/docs-engine` (`src/graph/`) follows the Graph View of
+the Fumadocs documentation (`apps/docs/lib/build-graph.ts` and `apps/docs/components/graph-view.tsx`):
+
+- the graph has the shape of `build-graph.ts`: a node for each page, with its address, title and
+  description, and a link from a page to each page its content links to;
+- the map follows `graph-view.tsx`: a force layout with a link, a many-body and a collision force, a
+  circle for each page with its title under it, the page under the pointer and its neighbours lit in
+  the accent color, and a click on a page opens it.
+
+The links are read from the engine's own content index instead of a compiled MDX tree, the layout is
+computed once and with the same result on every run, the map is drawn with TanStack Charts, Astryx
+and StyleX, and the keyboard path, the lists of links and the text without scripts are Davloom's own.
+No Fumadocs code or style is bundled. Fumadocs is MIT-licensed, Copyright (c) 2023 Fuma.
+
 ## React Bits: LightRays and BranchedMenu
 
 `src/effects/LightRays.tsx` is the `LightRays` background of

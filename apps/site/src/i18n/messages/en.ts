@@ -23,6 +23,8 @@ export const en = {
   "doc.edit": "Edit this page on GitHub",
   "doc.feedback": "Report a problem with this page",
   "doc.suffix": "Davloom",
+  "graph.description":
+    "A map of how the pages of the Davloom documentation link to each other, with every link also listed page by page.",
   "diagram.failed":
     "This diagram could not be drawn. Tell us with “Report a problem with this page” below the text.",
 
