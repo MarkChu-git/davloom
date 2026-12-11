@@ -2,7 +2,7 @@ import type { DocsFind, DocsSearchResult } from "../chrome/host";
 import { atxHeading, fenceAfter, headingsOf } from "../markdown/headings";
 import type { SitePage } from "../site/config";
 import type { SiteNav } from "../site/nav";
-import { Closeness, meet, queryTerms, wordsOf, type Meeting } from "./match";
+import { Closeness, holds, meet, queryTerms, wordsOf, type Meeting } from "./match";
 
 /** One result of the search: a page, a heading inside one, or an entry the host adds (an API operation). */
 export interface SearchEntry {
@@ -265,59 +265,104 @@ const closer = (name: Meeting | undefined, body: Meeting | undefined) =>
   body === undefined || (name !== undefined && name.closeness >= body.closeness) ? name : body;
 
 /**
- * The entries whose label, or whose detail for a page, holds every word of the query, pages before
- * headings and a label that starts with the query before the others. A word is found as typed, as
- * the start of a longer word, by another form of it (`recordings` finds `recording`), with a typo
- * once it has four letters (two from eight), and a run of Chinese or Japanese word by word. A result
- * that needs a changed form or a typo ranks after the same result with the words as typed. Each
- * result carries the words it met, in `marks`. The query "" lists the pages.
+ * A word of the query that fewer entries than this hold as typed may also be met by another form
+ * or a typo: the fallback, as a search engine's tolerance is, never in place of the words as typed.
+ */
+const FEW_EXACT = 3;
+
+const KIND_RANK = { page: 0, extra: 1, heading: 2 } as const;
+
+/** The rank of a result in its tier, the lower the earlier: the ranking of the search as typed. */
+const rankOf = (
+  entry: SearchEntry,
+  isNamed: boolean,
+  label: { startsWith: boolean; includes: boolean },
+) =>
+  KIND_RANK[entry.kind] + (label.startsWith ? 0 : 1) + (label.includes ? 0 : 1) + (isNamed ? 0 : 4);
+
+const ranked = (found: readonly { entry: SearchEntry; rank: number }[]) =>
+  found.toSorted((a, b) => a.rank - b.rank).map(({ entry }) => entry);
+
+/**
+ * The entries that hold every word of the query in their label, their detail for a page, or their
+ * text: pages before headings, a label that starts with the query before the others, and a result
+ * that needs the text after one named by the query. The query "" lists the pages.
+ *
+ * Two tiers, the first always whole before the second: the entries that hold every word as typed
+ * (a run of Chinese as one string), then, for a word that fewer than three entries hold as typed,
+ * those that meet it by another form (`recordings` finds `recording`), by the words of a Chinese
+ * run in any order, or with a typo (one from five letters, two from eight). Each result carries the
+ * words it met, in `marks`.
  */
 export const searchIndex = (index: readonly SearchEntry[], query: string): SearchEntry[] => {
   const terms = queryTerms(query);
   if (terms.length === 0) return index.filter((entry) => entry.kind === "page");
   const phrase = terms.map((term) => term.text).join(" ");
-  const scored = index.flatMap((entry) => {
+  const asTyped = terms.map((term) => term.text);
+  const exact: { entry: SearchEntry; rank: number }[] = [];
+  const others: SearchEntry[] = [];
+  const hits = terms.map(() => 0);
+  for (const entry of index) {
+    const readable = readableOf(entry);
+    let holdsAll = true;
+    let isNamed = true;
+    terms.forEach((term, at) => {
+      const inName = holds(term, readable.name);
+      if (inName || holds(term, readable.body)) hits[at] = (hits[at] ?? 0) + 1;
+      else holdsAll = false;
+      if (!inName) isNamed = false;
+    });
+    if (!holdsAll) {
+      others.push(entry);
+      continue;
+    }
+    const label = entry.label.toLowerCase();
+    const rank = rankOf(entry, isNamed, {
+      startsWith: label.startsWith(phrase),
+      includes: label.includes(phrase),
+    });
+    const shown = isNamed ? entry : withSnippet(entry, asTyped);
+    exact.push({ entry: { ...shown, marks: asTyped }, rank });
+  }
+  const fallback = terms.map((_, at) => (hits[at] ?? 0) < FEW_EXACT);
+  if (!fallback.includes(true) || exact.length >= MAX_RESULTS) {
+    return ranked(exact).slice(0, MAX_RESULTS);
+  }
+  const near = others.flatMap((entry) => {
     const readable = readableOf(entry);
     const marks: string[] = [];
     let isNamed = true;
-    let isExact = true;
-    for (const term of terms) {
-      const inName = meet(term, readable.name, readable.nameWords);
+    for (const [at, term] of terms.entries()) {
+      const may = fallback[at] ?? false;
+      const inName = meet(term, readable.name, readable.nameWords, may);
       // A word met as typed in the name needs no look at the text.
       const inBody =
         inName?.closeness === Closeness.Exact
           ? undefined
-          : meet(term, readable.body, readable.bodyWords);
+          : meet(term, readable.body, readable.bodyWords, may);
       const best = closer(inName, inBody);
-      // A word may be in the name or in the text, and a result that needs the text ranks last.
       if (best === undefined) return [];
       if (inName === undefined) isNamed = false;
-      if (best.closeness !== Closeness.Exact) isExact = false;
       marks.push(...(inName?.marks ?? []), ...(inBody?.marks ?? []));
     }
     const label = entry.label.toLowerCase();
-    // With a typo or another form, the label counts as starting with the query, or holding it,
-    // when it starts with a word the query met, or meets every word of the query on its own.
-    const inLabel = isExact ? [] : terms.map((term) => meet(term, label, readable.labelWords));
-    const labelMeetsAll = inLabel.length > 0 && inLabel.every((meeting) => meeting !== undefined);
-    const startsWith =
-      label.startsWith(phrase) ||
-      (labelMeetsAll && (inLabel[0]?.marks ?? []).some((mark) => label.startsWith(mark)));
-    const score =
-      2 *
-        ((entry.kind === "page" ? 0 : entry.kind === "extra" ? 1 : 2) +
-          (startsWith ? 0 : 1) +
-          (label.includes(phrase) || labelMeetsAll ? 0 : 1) +
-          (isNamed ? 0 : 4)) +
-      (isExact ? 0 : 1);
+    // The label counts as starting with the query, or holding it, when it starts with a word the
+    // query met, or meets every word of the query on its own.
+    const inLabel = terms.map((term, at) =>
+      meet(term, label, readable.labelWords, fallback[at] ?? false),
+    );
+    const labelMeetsAll = inLabel.every((meeting) => meeting !== undefined);
+    const rank = rankOf(entry, isNamed, {
+      startsWith:
+        label.startsWith(phrase) ||
+        (labelMeetsAll && (inLabel[0]?.marks ?? []).some((mark) => label.startsWith(mark))),
+      includes: label.includes(phrase) || labelMeetsAll,
+    });
     const unique = [...new Set(marks)];
     const shown = isNamed ? entry : withSnippet(entry, unique);
-    return [{ entry: { ...shown, marks: unique }, score }];
+    return [{ entry: { ...shown, marks: unique }, rank }];
   });
-  return scored
-    .toSorted((a, b) => a.score - b.score)
-    .slice(0, MAX_RESULTS)
-    .map(({ entry }) => entry);
+  return [...ranked(exact), ...ranked(near)].slice(0, MAX_RESULTS);
 };
 
 /**

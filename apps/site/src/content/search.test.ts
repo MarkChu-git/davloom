@@ -205,3 +205,104 @@ describe("the fields of an operation", () => {
     }
   });
 });
+
+/**
+ * The search before typos and other forms were added, kept as the oracle of the words as typed:
+ * every word of the query a substring of the name or the text, ranked by kind, by the label's start
+ * and by the name, 30 at most.
+ */
+const asTyped = (entries: readonly SearchEntry[], query: string): string[] => {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const phrase = words.join(" ");
+  return entries
+    .flatMap((entry) => {
+      const label = entry.label.toLowerCase();
+      const named = entry.kind === "heading" ? label : `${label} ${entry.detail.toLowerCase()}`;
+      const body = entry.text?.toLowerCase() ?? "";
+      if (!words.every((word) => named.includes(word) || body.includes(word))) return [];
+      const isNamed = words.every((word) => named.includes(word));
+      const score =
+        (entry.kind === "page" ? 0 : entry.kind === "extra" ? 1 : 2) +
+        (label.startsWith(phrase) ? 0 : 1) +
+        (label.includes(phrase) ? 0 : 1) +
+        (isNamed ? 0 : 4);
+      return [{ id: entry.id, score }];
+    })
+    .toSorted((a, b) => a.score - b.score)
+    .slice(0, 30)
+    .map(({ id }) => id);
+};
+
+describe("the words as typed come first, on the site's own index", () => {
+  const cases = [
+    ["en", "they", 9],
+    ["en", "node", 2],
+  ] as const;
+
+  it.each(cases)("%s %j finds what it found as typed, and nothing else", (locale, query, count) => {
+    const all = [
+      ...buildIndex(allSources(locale), locale),
+      ...operationEntries(OPERATIONS, locale),
+    ];
+    expect(asTyped(all, query)).toHaveLength(count);
+    expect(searchIndex(all, query).map((entry) => entry.id)).toEqual(asTyped(all, query));
+  });
+
+  it.each([
+    ["en", "sync"],
+    ["zh-CN", "页面"],
+    ["zh-CN", "上传"],
+    ["zh-CN", "服务器"],
+  ] as const)("%s %j finds only what holds it as typed", (locale, query) => {
+    const all = [
+      ...buildIndex(allSources(locale), locale),
+      ...operationEntries(OPERATIONS, locale),
+    ];
+    expect(asTyped(all, query).length).toBeGreaterThan(0);
+    expect(searchIndex(all, query).map((entry) => entry.id)).toEqual(asTyped(all, query));
+  });
+
+  for (const locale of ["en", "zh-CN"] as const) {
+    const all = [
+      ...buildIndex(allSources(locale), locale),
+      ...operationEntries(OPERATIONS, locale),
+    ];
+    const text = all.map((entry) => `${entry.label} ${entry.detail} ${entry.text ?? ""}`).join(" ");
+    // English: every word of four to ten letters. Chinese: every two and three characters in a row
+    // of the labels, and a spread of them from the text.
+    const queries =
+      locale === "en"
+        ? [...new Set(text.toLowerCase().match(/\b[a-z]{4,10}\b/g) ?? [])]
+        : [
+            ...new Set(
+              [...text.matchAll(/\p{Script=Han}+/gu)].flatMap(([run]) =>
+                [2, 3].flatMap((size) =>
+                  Array.from({ length: Math.max(0, run.length - size + 1) }, (_, at) =>
+                    run.slice(at, at + size),
+                  ),
+                ),
+              ),
+            ),
+          ].filter((_, at) => at % 3 === 0);
+
+    it(`keeps every result as typed, first and in order, for ${locale} (${queries.length} queries)`, () => {
+      expect(queries.length).toBeGreaterThan(300);
+      for (const query of queries) {
+        const typed = asTyped(all, query);
+        const found = searchIndex(all, query).map((entry) => entry.id);
+        expect(found.slice(0, typed.length), query).toEqual(typed);
+        // What follows the words as typed is only what they do not find.
+        if (typed.length === 30) expect(found).toHaveLength(30);
+      }
+    });
+  }
+
+  it("never lists more than 30, and adds a typo's results only after the words as typed", () => {
+    const all = [...buildIndex(allSources()), ...operationEntries(OPERATIONS)];
+    expect(asTyped(all, "dcoker")).toEqual([]);
+    const found = searchIndex(all, "dcoker");
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.length).toBeLessThanOrEqual(30);
+    expect(found[0]?.label).toBe("Docker");
+  });
+});

@@ -1,11 +1,12 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { tinyContent, tinyNav } from "../site/fixture";
 import { buildIndex, createDocsFinder } from "../search/search";
 import { createAppearance } from "./appearance";
 import { DocsChromeProvider, type DocsChromeHost } from "./host";
-import { Marked, SearchPalette } from "./SearchPalette";
+import { Marked, SearchPalette, groupHeadings } from "./SearchPalette";
 
 afterEach(cleanup);
 
@@ -75,5 +76,57 @@ describe("the search palette", () => {
       .map((option) => option.textContent ?? "");
     expect(labels[0]?.startsWith("Install")).toBe(true);
     expect([...install.querySelectorAll("mark")].length).toBeGreaterThan(0);
+  });
+});
+
+const result = (href: string, label: string, group: string, page?: string) => ({
+  href,
+  label,
+  detail: "",
+  group,
+  ...(page === undefined ? {} : { page }),
+});
+
+describe("groupHeadings", () => {
+  it("names a group by its page, or by its section without one", () => {
+    const headings = groupHeadings([
+      result("/docs/a", "A", "Start", "A"),
+      result("/docs/a#x", "X", "Start", "A"),
+      result("/reference/b", "B", "API reference"),
+    ]);
+    expect([...headings.values()]).toEqual(["A", "API reference"]);
+  });
+
+  it("keeps two pages of one name apart, and a page named as a section", () => {
+    const headings = groupHeadings([
+      result("/docs/guide/options", "Options", "Guide", "Options"),
+      result("/docs/config/options#a", "A", "Config", "Options"),
+      result("/docs/start", "Guide", "Start", "Guide"),
+      result("/x", "X", "Guide"),
+      result("/docs/other/options", "Options", "Guide", "Options"),
+    ]);
+    expect(headings.size).toBe(5);
+    expect(new Set(headings.values()).size).toBe(5);
+  });
+
+  it("gives every group a heading of its own, for any results", () => {
+    const name = fc.constantFrom("A", "B", "A (S)", "S");
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            href: fc.constantFrom("/a", "/b", "/c", "/a#h", "/b#h"),
+            group: fc.constantFrom("S", "T"),
+            page: fc.option(name, { nil: undefined }),
+          }),
+          { maxLength: 10 },
+        ),
+        (rows) => {
+          const found = rows.map((row) => result(row.href, "l", row.group, row.page));
+          const headings = groupHeadings(found);
+          expect(new Set(headings.values()).size).toBe(headings.size);
+        },
+      ),
+    );
   });
 });

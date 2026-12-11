@@ -37,18 +37,60 @@ export const Marked = ({ text, marks }: { text: string; marks?: readonly string[
   </>
 );
 
+/** What a result's group is: its page, by address, or the section of the site it is in. */
+const groupIdOf = (entry: DocsSearchResult): string =>
+  entry.page === undefined ? `section:${entry.group}` : `page:${entry.href.split("#")[0] ?? ""}`;
+
+const nameOf = (entry: DocsSearchResult) => entry.page ?? entry.group;
+
+const count = (names: Iterable<string>) => {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return counts;
+};
+
+/**
+ * The heading of each group of results, by group: a page's name, or a section's. The palette tells
+ * groups apart by their heading, so two groups that would show the same name (two pages of one
+ * name, a page named as a section) get the section after the name, then the address if that is
+ * not enough, and never merge.
+ */
+export const groupHeadings = (found: readonly DocsSearchResult[]): Map<string, string> => {
+  const first = new Map<string, DocsSearchResult>();
+  for (const entry of found) if (!first.has(groupIdOf(entry))) first.set(groupIdOf(entry), entry);
+  const byName = count([...first.values()].map(nameOf));
+  const headings = new Map(
+    [...first].map(([id, entry]) => {
+      const name = nameOf(entry);
+      const shared = (byName.get(name) ?? 0) > 1 && entry.page !== undefined;
+      return [id, shared ? `${name} (${entry.group})` : name] as const;
+    }),
+  );
+  const byHeading = count(headings.values());
+  for (const [id, heading] of headings) {
+    const entry = first.get(id);
+    if ((byHeading.get(heading) ?? 0) > 1 && entry?.page !== undefined) {
+      headings.set(id, `${heading} (${entry.href.split("#")[0] ?? ""})`);
+    }
+  }
+  return headings;
+};
+
 // A result of a query lists under the name of its page, with the page's headings beside it; the
 // list before a query, and what the host adds, keep the section of the site they are in.
-const toResult = (entry: DocsSearchResult): Result => ({
-  id: entry.href,
-  label: entry.label,
-  auxiliaryData: { group: entry.page ?? entry.group, entry },
-});
+const toResultList = (found: readonly DocsSearchResult[]): Result[] => {
+  const headings = groupHeadings(found);
+  return found.map((entry) => ({
+    id: entry.href,
+    label: entry.label,
+    auxiliaryData: { group: headings.get(groupIdOf(entry)) ?? entry.group, entry },
+  }));
+};
 
 const toResults = (
   found: readonly DocsSearchResult[] | Promise<readonly DocsSearchResult[]>,
 ): Result[] | Promise<Result[]> =>
-  "then" in found ? found.then((entries) => entries.map(toResult)) : found.map(toResult);
+  "then" in found ? found.then(toResultList) : toResultList(found);
 
 /** The search dialog, ⌘K, over what `find` searches: the host's index, which the shell loaded first. */
 export const SearchPalette = ({

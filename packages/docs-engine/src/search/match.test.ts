@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   Closeness,
   editDistance,
-  markPattern,
+  MAX_QUERY_LENGTH,
+  MAX_QUERY_TERMS,
   markedParts,
   meet,
   queryTerms,
@@ -107,7 +108,10 @@ describe("stemOf", () => {
 describe("typosAllowed", () => {
   it.each([
     ["dav", 0],
-    ["dock", 1],
+    ["dock", 0],
+    ["they", 0],
+    ["node", 0],
+    ["setup", 1],
     ["docker", 1],
     ["configur", 2],
     ["s3", 0],
@@ -156,13 +160,18 @@ describe("meet", () => {
     ["docker", "dock"],
     ["s4", "s3"],
     ["without", "反向代理"],
+    // Four letters hold no typo, and a typo never leads to a word of three letters.
+    ["they", "the cat"],
+    ["node", "a note"],
+    ["sync", "since"],
+    ["theme", "the"],
   ])("does not meet %j in %j", (query, text) => {
     expect(met(query, text)).toBeUndefined();
   });
 
   it("meets every word of a text as typed, and as typed with one letter swapped", () => {
     fc.assert(
-      fc.property(fc.stringMatching(/^[a-z]{4,12}$/), fc.nat(), (word, at) => {
+      fc.property(fc.stringMatching(/^[a-z]{5,12}$/), fc.nat(), (word, at) => {
         const text = `before ${word} after`;
         expect(met(word, text)?.closeness).toBe(Closeness.Exact);
         const i = at % (word.length - 1);
@@ -174,39 +183,77 @@ describe("meet", () => {
 });
 
 describe("marking", () => {
-  it("escapes what a pattern would read, and puts a longer word first", () => {
-    expect(markPattern(["a.b", "a"])?.source).toBe("a\\.b|a");
-    expect(markPattern([])).toBeUndefined();
-    expect(markPattern(["", ""])).toBeUndefined();
-  });
-
   it.each([
     ["Behind a reverse proxy", ["proxy"], ["Behind a reverse ", "[proxy]"]],
     ["Docker and docker", ["docker"], ["[Docker]", " and ", "[docker]"]],
     ["Configuration", ["conf", "configuration"], ["[Configuration]"]],
-    ["放在反向代理之后", ["反向", "代理"], ["放在", "[反向]", "[代理]", "之后"]],
+    ["放在反向代理之后", ["反向", "代理"], ["放在", "[反向代理]", "之后"]],
     ["(a+b)", ["a+b"], ["(", "[a+b]", ")"]],
     ["nothing here", undefined, ["nothing here"]],
+    ["İstanbul", ["i̇stanbul"], ["[İstanbul]"]],
+    ["İstanbul", ["istanbul"], ["[İstanbul]"]],
+    ["cafe\u0301 bar", ["cafe"], ["[cafe\u0301]", " bar"]],
+    ["caf\u00e9 bar", ["cafe\u0301"], ["[caf\u00e9]", " bar"]],
+    ["a.b and ab", ["a.b"], ["[a.b]", " and ab"]],
+    ["", ["x"], []],
   ] as const)("cuts %j at %j", (text, marks, parts) => {
     expect(
       markedParts(text, marks).map((part) => (part.isMarked ? `[${part.text}]` : part.text)),
     ).toEqual(parts);
   });
 
-  it("gives back the text it was given, and marks only what matches a mark", () => {
+  const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const graphemeStarts = (text: string) =>
+    new Set([
+      ...[...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].map(
+        (segment) => segment.index,
+      ),
+      text.length,
+    ]);
+  const unit = fc.constantFrom("a", "b", "e", "İ", "i", "\u0301", "\u0307", "é", "😀", " ", ".");
+
+  it("gives back the text it was given, marks whole graphemes, and only what matches a mark", () => {
     fc.assert(
       fc.property(
-        fc.string(),
-        fc.array(fc.string({ maxLength: 4 }), { maxLength: 4 }),
+        fc.oneof(fc.string(), fc.string({ unit, maxLength: 12 })),
+        fc.array(fc.oneof(fc.string({ maxLength: 4 }), fc.string({ unit, maxLength: 3 })), {
+          maxLength: 4,
+        }),
         (text, marks) => {
           const parts = markedParts(text, marks);
           expect(parts.map((part) => part.text).join("")).toBe(text);
-          const lower = marks.map((mark) => mark.toLowerCase());
-          for (const part of parts.filter((candidate) => candidate.isMarked)) {
-            expect(lower).toContain(part.text.toLowerCase());
+          const bounds = graphemeStarts(text);
+          const keys = marks.map(fold).filter((key) => key !== "");
+          let at = 0;
+          for (const part of parts) {
+            if (part.isMarked) {
+              expect(bounds.has(at)).toBe(true);
+              expect(bounds.has(at + part.text.length)).toBe(true);
+              expect(keys.some((key) => fold(part.text).includes(key))).toBe(true);
+            }
+            at += part.text.length;
           }
         },
       ),
     );
+  });
+});
+
+describe("queryTerms, for a pasted wall of text", () => {
+  it("reads each word once", () => {
+    expect(queryTerms("they ".repeat(5000))).toEqual([{ text: "they", parts: ["they"] }]);
+  });
+
+  it(`reads at most ${MAX_QUERY_TERMS} words and the first ${MAX_QUERY_LENGTH} characters`, () => {
+    fc.assert(
+      fc.property(fc.array(fc.stringMatching(/^[a-z]{1,9}$/), { maxLength: 400 }), (words) => {
+        const query = words.join(" ");
+        const terms = queryTerms(query);
+        expect(terms.length).toBeLessThanOrEqual(MAX_QUERY_TERMS);
+        expect(new Set(terms.map((term) => term.text)).size).toBe(terms.length);
+        for (const term of terms) expect(query.slice(0, MAX_QUERY_LENGTH)).toContain(term.text);
+      }),
+    );
+    expect(queryTerms(`${"x".repeat(MAX_QUERY_LENGTH)} beyond`)).toHaveLength(1);
   });
 });

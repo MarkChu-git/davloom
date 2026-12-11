@@ -42,17 +42,30 @@ export interface QueryTerm {
   readonly parts: readonly string[];
 }
 
-/** The words of a query, split at spaces, and a run of Chinese or Japanese split into its words. */
-export const queryTerms = (query: string): QueryTerm[] =>
-  query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((text) => {
-      if (!UNSPACED.test(text)) return { text, parts: [text] };
-      const parts = wordsOf(text);
-      return { text, parts: parts.length > 0 ? parts : [text] };
-    });
+/** The most characters of a query the search reads: a pasted page reads as its start. */
+export const MAX_QUERY_LENGTH = 256;
+
+/** The most distinct words of a query the search reads, so the work of a query stays small. */
+export const MAX_QUERY_TERMS = 12;
+
+/**
+ * The words of a query, split at spaces, each once, and a run of Chinese or Japanese split into its
+ * words. Only the first `MAX_QUERY_LENGTH` characters and `MAX_QUERY_TERMS` distinct words count.
+ */
+export const queryTerms = (query: string): QueryTerm[] => {
+  // A word that the limit cuts in two is left out, unless it is the only one.
+  const cut = query.slice(0, MAX_QUERY_LENGTH);
+  const whole =
+    query.length > MAX_QUERY_LENGTH && /\S/.test(query[MAX_QUERY_LENGTH] ?? "")
+      ? cut.replace(/\S*$/, "") || cut
+      : cut;
+  const words = new Set(whole.toLowerCase().split(/\s+/).filter(Boolean));
+  return [...words].slice(0, MAX_QUERY_TERMS).map((text) => {
+    if (!UNSPACED.test(text)) return { text, parts: [text] };
+    const parts = wordsOf(text);
+    return { text, parts: parts.length > 0 ? parts : [text] };
+  });
+};
 
 /**
  * A word with one ending of English taken off (`recordings` → `recording`, `configuring` →
@@ -107,9 +120,12 @@ export const editDistance = (a: string, b: string, limit: number): number => {
   return Math.min(previous[b.length] ?? limit + 1, limit + 1);
 };
 
-/** How many typos a word of the query may hold: none below four letters, two from eight. */
+/** How many typos a word of the query may hold: none below five letters, one from five, two from eight. */
 export const typosAllowed = (word: string): number =>
-  !/^\p{L}+$/u.test(word) || UNSPACED.test(word) || word.length < 4 ? 0 : word.length >= 8 ? 2 : 1;
+  !/^\p{L}+$/u.test(word) || UNSPACED.test(word) || word.length < 5 ? 0 : word.length >= 8 ? 2 : 1;
+
+/** The shortest word of a text that a typo may lead to. */
+const SHORTEST_TYPED = 4;
 
 /** How well a word of the query met a text: the higher, the closer. */
 export const Closeness = {
@@ -128,16 +144,22 @@ export interface Meeting {
   readonly marks: readonly string[];
 }
 
+/** Whether a word of the query is in a text as typed: the exact tier of the search. */
+export const holds = (term: QueryTerm, text: string): boolean => text.includes(term.text);
+
 /**
- * How a word of the query meets a text (in lower case) and its words: as typed, then by its stem or
- * its Chinese words, then with a typo; `undefined` when it does not.
+ * How a word of the query meets a text (in lower case) and its words: as typed, then, only when
+ * `fallback` lets it, by its stem or its Chinese words in any order, then with a typo; `undefined`
+ * when it does not. A typo never leads to a word shorter than four letters.
  */
 export const meet = (
   term: QueryTerm,
   text: string,
   words: () => readonly string[],
+  fallback = true,
 ): Meeting | undefined => {
-  if (text.includes(term.text)) return { closeness: Closeness.Exact, marks: [term.text] };
+  if (holds(term, text)) return { closeness: Closeness.Exact, marks: [term.text] };
+  if (!fallback) return undefined;
   if (term.parts.length > 1 && term.parts.every((part) => text.includes(part))) {
     return { closeness: Closeness.Form, marks: term.parts };
   }
@@ -150,7 +172,7 @@ export const meet = (
   if (limit === 0) return undefined;
   const typed = words().filter(
     (word) =>
-      word.length >= term.text.length - limit &&
+      word.length >= Math.max(SHORTEST_TYPED, term.text.length - limit) &&
       (editDistance(term.text, word, limit) <= limit ||
         (word.length > term.text.length &&
           editDistance(term.text, word.slice(0, term.text.length), limit) <= limit)),
@@ -158,32 +180,88 @@ export const meet = (
   return typed.length > 0 ? { closeness: Closeness.Typo, marks: typed } : undefined;
 };
 
-/**
- * Port of `buildRegexFromQuery` from Fumadocs (fumadocs-core/src/search/highlight.ts, MIT): the
- * words to mark as one pattern, each escaped, longest first so a longer word wins over its start.
- */
-export const markPattern = (marks: readonly string[]): RegExp | undefined => {
-  const source = [...new Set(marks.filter(Boolean))]
-    .toSorted((a, b) => b.length - a.length)
-    .map((mark) => mark.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("|");
-  return source === "" ? undefined : new RegExp(source, "giu");
+/** The start of each code point and its folded form: lower case, with no accents or other marks. */
+const folded = (text: string): { folded: string; starts: number[]; ends: number[] } => {
+  let out = "";
+  const starts: number[] = [];
+  const ends: number[] = [];
+  for (let at = 0; at < text.length;) {
+    const point = text.codePointAt(at) ?? 0;
+    const size = point > 0xffff ? 2 : 1;
+    const unit = text
+      .slice(at, at + size)
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase();
+    for (let index = 0; index < unit.length; index++) {
+      starts.push(at);
+      ends.push(at + size);
+    }
+    out += unit;
+    at += size;
+  }
+  return { folded: out, starts, ends };
 };
 
-/** A text cut into what to show plainly and what to mark, in order; joined, it is the text again. */
+/** The places a cluster of characters as a reader sees one (a grapheme) starts, and the text's end. */
+const graphemeBounds = (text: string): number[] => {
+  const bounds: number[] = [];
+  if (typeof Intl === "object" && typeof Intl.Segmenter === "function") {
+    for (const { index } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
+      text,
+    )) {
+      bounds.push(index);
+    }
+  } else {
+    for (let at = 0; at < text.length;) {
+      const point = text.codePointAt(at) ?? 0;
+      if (!/\p{M}/u.test(String.fromCodePoint(point)) || at === 0) bounds.push(at);
+      at += point > 0xffff ? 2 : 1;
+    }
+  }
+  bounds.push(text.length);
+  return bounds;
+};
+
+/**
+ * A text cut into what to show plainly and what to mark, in order; joined, it is the text again.
+ * Each mark is found case-blind and accent-blind (`İ` and `i̇`, `é` and `é` written as `e` and an
+ * accent), the longest first where two start at one place, as Fumadocs' `buildRegexFromQuery`
+ * (fumadocs-core/src/search/highlight.ts, MIT) orders its pattern; no pattern is built from the
+ * words. A mark covers whole graphemes, so an accent stays with its letter.
+ */
 export const markedParts = (
   text: string,
   marks: readonly string[] | undefined,
 ): { text: string; isMarked: boolean }[] => {
-  const pattern = markPattern(marks ?? []);
-  if (pattern === undefined) return text === "" ? [] : [{ text, isMarked: false }];
+  const keys = [
+    ...new Set((marks ?? []).map((mark) => folded(mark).folded).filter((key) => key !== "")),
+  ].toSorted((a, b) => b.length - a.length);
+  if (keys.length === 0) return text === "" ? [] : [{ text, isMarked: false }];
+  const { folded: haystack, starts, ends } = folded(text);
+  const bounds = graphemeBounds(text);
+  const ranges: [number, number][] = [];
+  for (let at = 0; at < haystack.length;) {
+    const key = keys.find((candidate) => haystack.startsWith(candidate, at));
+    if (key === undefined) {
+      at++;
+      continue;
+    }
+    let from = starts[at] ?? 0;
+    let to = ends[at + key.length - 1] ?? text.length;
+    from = bounds.findLast((bound) => bound <= from) ?? 0;
+    to = bounds.find((bound) => bound >= to) ?? text.length;
+    const last = ranges.at(-1);
+    if (last !== undefined && from <= last[1]) last[1] = Math.max(last[1], to);
+    else ranges.push([from, to]);
+    at += key.length;
+  }
   const parts: { text: string; isMarked: boolean }[] = [];
   let at = 0;
-  for (const match of text.matchAll(pattern)) {
-    if (match[0] === "") continue;
-    if (match.index > at) parts.push({ text: text.slice(at, match.index), isMarked: false });
-    parts.push({ text: match[0], isMarked: true });
-    at = match.index + match[0].length;
+  for (const [from, to] of ranges) {
+    if (from > at) parts.push({ text: text.slice(at, from), isMarked: false });
+    parts.push({ text: text.slice(from, to), isMarked: true });
+    at = to;
   }
   if (at < text.length) parts.push({ text: text.slice(at), isMarked: false });
   return parts;

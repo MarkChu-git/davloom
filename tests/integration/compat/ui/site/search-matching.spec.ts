@@ -57,13 +57,15 @@ test.describe("a typo", () => {
       return word === undefined ? [] : [{ ...target, word }];
     });
     expect(typed.length).toBeGreaterThan(2);
+    // The sidebar was read on /docs; one dialog takes every query, as a reader retypes in it.
+    await bar(page, "en").search.click();
+    await expect(dialog(page, "en")).toBeVisible();
     for (const target of typed) {
-      await page.goto("/docs");
-      await open(page, "en", swapped(target.word));
+      await input(page).fill("");
+      await input(page).fill(swapped(target.word));
       const hit = results(page).filter({ hasText: target.name }).first();
       await expect(hit, `"${swapped(target.word)}" finds ${target.name}`).toBeVisible();
       await expect(hit.locator("mark").first()).toBeVisible();
-      await page.keyboard.press("Escape");
     }
   });
 });
@@ -95,7 +97,7 @@ test.describe("the results", () => {
       await expect(hit.locator("mark").first()).toBeVisible();
       await hit.click();
       await expect(dialog(page, locale)).toBeHidden();
-      await expect(page).toHaveURL(new RegExp(`${target.href.replace(/[/.]/g, "\\$&")}#`));
+      await expect(page).toHaveURL((url) => url.pathname === target.href && url.hash !== "");
     });
   }
 

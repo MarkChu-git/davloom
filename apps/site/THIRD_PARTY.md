@@ -133,19 +133,21 @@ SOFTWARE.
 
 Two parts of the search of `@davloom/docs-engine` follow Fumadocs 16.20.1 (`fumadocs-core`):
 
-- the pattern of the words to mark in a result (`markPattern` in `src/search/match.ts`) is a port of
-  `buildRegexFromQuery` of `fumadocs-core/search` (`src/search/highlight.ts`): each word escaped and
-  joined into one case-insensitive pattern. It takes the words the search met (a typo or another form
-  of a word marks the word on the page) and puts a longer word first; the palette draws the marks as
-  `<mark>` elements with StyleX, in the place of Fumadocs' CSS Custom Highlight;
+- the words to mark in a result (`markedParts` in `src/search/match.ts`) follow
+  `buildRegexFromQuery` of `fumadocs-core/search` (`src/search/highlight.ts`): every word found
+  case-blind, the longest first where two start at one place. It builds no pattern from the words:
+  it finds them in a lower-case, accent-free form of the text and marks whole graphemes, and it
+  takes the words the search met (a typo or another form marks the word on the page). The palette
+  draws the marks as `<mark>` elements with StyleX, in the place of Fumadocs' CSS Custom Highlight;
 - the results of a query are listed under their page (`page` on a result, which the palette uses as
   the group of an Astryx `CommandPalette`), as `searchAdvanced` of `fumadocs-core/search` groups its
-  hits by `page_id`.
+  hits by `page_id` (a group is a page's address, its heading the page's name).
 
 The matching itself (the words a query meets as typed, by another form, with a typo, and Chinese and
 Japanese split with `Intl.Segmenter`) and the ranking are Davloom's own; Fumadocs leaves them to an
-engine (Orama). No Fumadocs package, component or style is bundled; the ported logic is used under
-Fumadocs' MIT license:
+engine (Orama), whose rule it keeps: a typo is tolerated, but the words as typed rank first. No
+Fumadocs package, component or style is bundled; the ported logic is used under Fumadocs' MIT
+license:
 
 ```text
 MIT License
