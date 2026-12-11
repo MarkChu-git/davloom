@@ -4,7 +4,6 @@ import { DocsEngineProvider } from "../i18n/context";
 import { headingsOf } from "../markdown/headings";
 import { DocPage, shownHeadings, tocItems } from "./DocPage";
 import { askAbout, assistantHref } from "../site/assistant";
-import { LazyPageActions } from "./LazyPageActions";
 import { PageActions } from "./PageActions";
 import { Pager } from "./Pager";
 
@@ -46,7 +45,9 @@ describe("PageActions", () => {
       </DocsEngineProvider>,
     );
     expect(screen.getByRole("group", { name: "页面操作" })).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "询问 AI 或查看源码" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "询问 AI 或查看源码" }));
+    });
     const file = await screen.findByRole("link", { name: "查看本页 Markdown 源码" });
     expect(file.getAttribute("href")).toBe("/zh/hi.md");
     const claude = screen.getByRole("link", { name: "向 Claude 询问本页" });
@@ -63,7 +64,9 @@ describe("PageActions", () => {
 
   it("closes the list after a link is followed, and leaves the click to the browser", async () => {
     render(<PageActions markdown="x" viewHref="/hi.md" assistants={assistants} />);
-    fireEvent.click(screen.getByRole("button", { name: "Ask AI or view source" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Ask AI or view source" }));
+    });
     const claude = await screen.findByRole("link", { name: "Ask Claude about this page" });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     // What the page's own handlers made of the click: cancelled, the browser would not follow it.
@@ -89,78 +92,29 @@ describe("PageActions", () => {
   });
 });
 
-describe("LazyPageActions", () => {
-  it("copies the Markdown at once, before the menu's code has come", async () => {
+describe("PageActions without a Markdown file", () => {
+  it("copies a text made on the press, and offers only the assistants", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<LazyPageActions markdown="# Op" assistants={assistants} />);
+    const make = vi.fn(() => "# Op");
+    render(<PageActions markdown={make} assistants={assistants} />);
+    // Nothing is made until the reader asks for it.
+    expect(make).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Copy page as Markdown" }));
     await screen.findByRole("button", { name: "Copied to clipboard" });
     expect(writeText).toHaveBeenCalledWith("# Op");
-  });
-
-  it("says what its button opens before the menu has loaded, and opens it on the first press", async () => {
-    render(<LazyPageActions markdown="x" assistants={assistants} />);
     const button = screen.getByRole("button", { name: "Ask AI or view source" });
-    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
     expect(button.getAttribute("aria-expanded")).toBe("false");
-    // In a test, React retries a part that waited for its code only for an update inside `act`.
     await act(async () => {
       fireEvent.click(button);
     });
-    // The first press fetches the menu's code, which takes a moment the first time.
-    const claude = await screen.findByRole(
-      "link",
-      { name: "Ask Claude about this page" },
-      { timeout: 4000 },
-    );
+    const claude = await screen.findByRole("link", { name: "Ask Claude about this page" });
     expect(claude.getAttribute("href")).toBe(assistants.claude);
     expect(screen.getByRole("link", { name: /ChatGPT/ }).getAttribute("href")).toBe(
       assistants.chatgpt,
     );
-    // Without a Markdown file, the menu offers none.
     expect(screen.queryByRole("link", { name: "View page as Markdown" })).toBeNull();
-    // The popover has taken the button over: it says the menu is open.
-    await waitFor(() => expect(button.getAttribute("aria-expanded")).toBe("true"));
-  });
-
-  it("offers the Markdown file when the page has one", async () => {
-    render(<LazyPageActions markdown="x" viewHref="/hi.md" assistants={assistants} />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Ask AI or view source" }));
-    });
-    const file = await screen.findByRole(
-      "link",
-      { name: "View page as Markdown" },
-      { timeout: 4000 },
-    );
-    expect(file.getAttribute("href")).toBe("/hi.md");
-  });
-
-  it("closes the menu after a link is followed, and leaves the click to the browser", async () => {
-    render(<LazyPageActions markdown="x" assistants={assistants} />);
-    const button = screen.getByRole("button", { name: "Ask AI or view source" });
-    await act(async () => {
-      fireEvent.click(button);
-    });
-    const claude = await screen.findByRole(
-      "link",
-      { name: "Ask Claude about this page" },
-      { timeout: 4000 },
-    );
-    let cancelledByPage: boolean | undefined;
-    const observe = (event: Event) => {
-      cancelledByPage = event.defaultPrevented;
-      event.preventDefault();
-    };
-    document.addEventListener("click", observe);
-    fireEvent.click(claude);
-    document.removeEventListener("click", observe);
-    expect(cancelledByPage).toBe(false);
-    await waitFor(() =>
-      expect(screen.queryByRole("link", { name: "Ask Claude about this page" })).toBeNull(),
-    );
-    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(button.getAttribute("aria-expanded")).toBe("true");
   });
 });
 

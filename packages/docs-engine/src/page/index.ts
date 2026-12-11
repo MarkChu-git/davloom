@@ -2,7 +2,6 @@
 // text of a page, the cards to the page before and after, and the table of contents that follows the
 // reader. A page of the API reference, which has no Markdown, imports these alone; `DocPage`, which
 // has the renderer, is in the package entry.
-export { LazyPageActions } from "./LazyPageActions";
 export { askAbout, assistantHref } from "../site/assistant";
 export { PageActions } from "./PageActions";
 export type { PageAssistant } from "./PageActions";

@@ -61,6 +61,8 @@ export const en = {
   "doc.openIn": "Ask AI or view source",
   "doc.openClaude": "Ask Claude about this page",
   "doc.openChatGPT": "Ask ChatGPT about this page",
+  "doc.linksFailed":
+    "The menu did not load completely. These links still work; close and reopen the menu to try again.",
   "pager.previous": "Previous",
   "pager.next": "Next",
   "pager.link": "{direction}: {label}",
@@ -143,6 +145,7 @@ export const zhCN: EngineMessages = {
   "doc.openIn": "询问 AI 或查看源码",
   "doc.openClaude": "向 Claude 询问本页",
   "doc.openChatGPT": "向 ChatGPT 询问本页",
+  "doc.linksFailed": "菜单没有完整加载。下面的链接仍然可用；关闭后重新打开菜单可以再试一次。",
   "pager.previous": "上一页",
   "pager.next": "下一页",
   "pager.link": "{direction}：{label}",

@@ -7,7 +7,7 @@ import { typeScriptOf } from "../../../../../apps/site/src/api/typescript";
 
 // What a reader can do with an operation of the API besides reading it: copy the page as Markdown
 // in its language, ask an assistant to read it, and copy the TypeScript type of its body and its
-// answer. The menu's code loads only when the reader comes to its button.
+// answer. The rows of the menu load only when the reader comes to its button.
 
 const SITE = "https://davloom.hanyang.app";
 
@@ -26,13 +26,17 @@ const trigger = (page: Page, locale: Locale) =>
 const menu = (page: Page, locale: Locale) =>
   page.getByRole("dialog", { name: COPY[locale]["doc.openIn"] });
 
-/** The scripts the page has fetched whose name is the menu's own chunk. */
+/** The menu rows' own chunk, by its address. */
+const MENU_CHUNK = /\/assets\/PageActionLinks-[^/]*\.js$/;
+
+/** The scripts the page has fetched whose name is the menu rows' own chunk. */
 const menuChunks = (page: Page) =>
   page.evaluate(
-    () =>
+    (source) =>
       performance
         .getEntriesByType("resource")
-        .filter((entry) => /\/PageActionsMenu-[^/]*\.js$/.test(entry.name)).length,
+        .filter((entry) => new RegExp(source).test(entry.name)).length,
+    MENU_CHUNK.source,
   );
 
 for (const locale of LOCALES) {
@@ -43,7 +47,7 @@ for (const locale of LOCALES) {
       await page.goto(referencePath(WRITE, locale));
       await expect(trigger(page, locale)).toHaveAttribute("aria-expanded", "false");
       expect(await menuChunks(page)).toBe(0);
-      // A tap or Enter does not point at the button first: the first press itself loads the menu.
+      // A tap or Enter does not point at the button first: the first press itself loads the rows.
       await trigger(page, locale).focus();
       await page.keyboard.press("Enter");
       await expect(menu(page, locale)).toBeVisible();
@@ -72,6 +76,57 @@ for (const locale of LOCALES) {
     });
   });
 }
+
+test.describe("when the menu's code fails to load once", () => {
+  // The refused fetch below is the point of these tests, not a fault of the page: the browser
+  // reports it as a failed request and logs it (Chromium's line names no address).
+  test.use({
+    expected: { ignore: [/PageActionLinks-/, /^console\.error: Failed to load resource/] },
+  });
+
+  for (const locale of LOCALES) {
+    test(`the menu in ${locale} still leads somewhere, and loads in full on the next press`, async ({
+      page,
+    }) => {
+      // The first fetch of the rows' chunk fails, as when a deploy replaced it or the network
+      // dropped, once the menu has opened; the next one is let through.
+      let refused = 0;
+      const opened = Promise.withResolvers<void>();
+      await page.route(MENU_CHUNK, async (route) => {
+        if (refused === 0) {
+          refused += 1;
+          await opened.promise;
+          await route.abort("failed");
+        } else await route.continue();
+      });
+      await page.goto(referencePath(WRITE, locale));
+      await trigger(page, locale).click();
+      // The button works whatever the fetch does: the menu is open.
+      await expect(menu(page, locale)).toBeVisible();
+      await expect(trigger(page, locale)).toHaveAttribute("aria-expanded", "true");
+      opened.resolve();
+      // It says what happened and what to do, and offers the same addresses as plain links.
+      await expect(menu(page, locale).getByText(COPY[locale]["doc.linksFailed"])).toBeVisible();
+      const prompt = `Read ${SITE}${referencePath(WRITE, locale)} so I can ask questions about it.`;
+      await expect(
+        menu(page, locale).getByRole("link", { name: COPY[locale]["doc.openClaude"] }),
+      ).toHaveAttribute("href", `https://claude.ai/new?${new URLSearchParams({ q: prompt })}`);
+      await expect(menu(page, locale).getByRole("link")).toHaveCount(2);
+      expect(refused).toBe(1);
+      // Closed and pressed again: the code is fetched once more, and the full menu opens.
+      await page.keyboard.press("Escape");
+      await expect(menu(page, locale)).toBeHidden();
+      await expect(trigger(page, locale)).toHaveAttribute("aria-expanded", "false");
+      await trigger(page, locale).click();
+      await expect(menu(page, locale)).toBeVisible();
+      await expect(menu(page, locale).getByText(COPY[locale]["doc.linksFailed"])).toBeHidden();
+      await expect(
+        menu(page, locale).getByRole("link", { name: COPY[locale]["doc.openClaude"] }),
+      ).toHaveAttribute("href", `https://claude.ai/new?${new URLSearchParams({ q: prompt })}`);
+      await expect(menu(page, locale).getByRole("link")).toHaveCount(2);
+    });
+  }
+});
 
 test.describe("copying an operation", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "the clipboard is read in Chromium");

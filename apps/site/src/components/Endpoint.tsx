@@ -32,7 +32,7 @@ import { apiText } from "../i18n/messages/api";
 import { FieldList } from "./FieldList";
 import { MethodToken } from "./MethodToken";
 import {
-  LazyPageActions,
+  PageActions,
   Pager,
   askAbout,
   assistantHref,
@@ -146,7 +146,7 @@ const CopyTypeScript = ({
   label: "ref.copyBodyType" | "ref.copyResponseType";
 }) => {
   const t = useT();
-  const [isCopied, copy] = useCopied(typeScriptOf(schema, name, t.locale));
+  const [isCopied, copy] = useCopied(() => typeScriptOf(schema, name, t.locale));
   return (
     <HStack>
       <Button
@@ -208,8 +208,8 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
           <Text type="large" color="secondary">
             {text.summary}
           </Text>
-          <LazyPageActions
-            markdown={operationMarkdown(operation, locale)}
+          <PageActions
+            markdown={() => operationMarkdown(operation, locale)}
             assistants={{
               claude: assistantHref("claude", askAbout(pageUrl)),
               chatgpt: assistantHref("chatgpt", askAbout(pageUrl)),

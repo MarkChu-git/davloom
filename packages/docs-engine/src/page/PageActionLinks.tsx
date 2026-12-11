@@ -5,8 +5,7 @@ import {
   typeScaleVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { ExternalLink } from "lucide-react";
-import type { ComponentType, SVGProps } from "react";
+import type { ComponentType, ReactNode, SVGProps } from "react";
 import { useEngineT } from "../i18n/context";
 import { ClaudeMark, MarkdownMark, OpenAIMark } from "./brandMarks";
 
@@ -38,7 +37,11 @@ const styles = stylex.create({
   },
   mark: { flexShrink: 0, color: colorVars["--color-text-secondary"] },
   label: { flex: 1, minWidth: 0 },
-  external: { flexShrink: 0, color: colorVars["--color-text-secondary"] },
+  external: {
+    flexShrink: 0,
+    display: "inline-flex",
+    color: colorVars["--color-text-secondary"],
+  },
 });
 
 /** One address the menu offers, opened in a tab of its own by the browser's own click on a link. */
@@ -46,11 +49,13 @@ const ActionLink = ({
   href,
   label,
   Mark,
+  external,
   onFollow,
 }: {
   href: string;
   label: string;
   Mark: ComponentType<SVGProps<SVGSVGElement>>;
+  external: ReactNode;
   /** Called when the link is followed; the click itself is left alone, so the browser opens it. */
   onFollow: () => void;
 }) => (
@@ -64,22 +69,26 @@ const ActionLink = ({
     >
       <Mark width={16} height={16} {...stylex.props(styles.mark)} />
       <span {...stylex.props(styles.label)}>{label}</span>
-      <ExternalLink size={14} aria-hidden {...stylex.props(styles.external)} />
+      <span {...stylex.props(styles.external)}>{external}</span>
     </a>
   </li>
 );
 
 /**
  * The rows of the menu "Ask AI or view source": the Markdown file, when the page has one, and each
- * assistant. `onFollow` runs when one is followed, to close the menu.
+ * assistant. `onFollow` runs when one is followed, to close the menu. `external` is the mark after
+ * each row that says it opens a new tab: it comes from the page, which already has the icons, so
+ * this module, which loads apart, does not carry an icon library of its own.
  */
 export const PageActionLinks = ({
   viewHref,
   assistants,
+  external,
   onFollow,
 }: {
   viewHref: string | undefined;
   assistants: Readonly<Record<PageAssistant, string>>;
+  external: ReactNode;
   onFollow: () => void;
 }) => {
   const t = useEngineT();
@@ -90,6 +99,7 @@ export const PageActionLinks = ({
           href={viewHref}
           label={t("doc.viewMarkdown")}
           Mark={MarkdownMark}
+          external={external}
           onFollow={onFollow}
         />
       )}
@@ -97,12 +107,14 @@ export const PageActionLinks = ({
         href={assistants.claude}
         label={t("doc.openClaude")}
         Mark={ClaudeMark}
+        external={external}
         onFollow={onFollow}
       />
       <ActionLink
         href={assistants.chatgpt}
         label={t("doc.openChatGPT")}
         Mark={OpenAIMark}
+        external={external}
         onFollow={onFollow}
       />
     </ul>
