@@ -144,6 +144,34 @@ export interface Meeting {
   readonly marks: readonly string[];
 }
 
+/**
+ * The endings a stem takes in the words that are its forms: `configur` is in `configure`,
+ * `configured` and `configuration`, `recording` in `recordings`. A word the stem only starts
+ * (`open` in `openapi`, `work` in `workers` or `workflow`) is another word.
+ */
+const ENDINGS = [
+  "",
+  "s",
+  "es",
+  "e",
+  "ed",
+  "ing",
+  "ings",
+  "y",
+  "ies",
+  "ly",
+  "ion",
+  "ions",
+  "ation",
+  "ations",
+  "ment",
+  "ments",
+];
+
+/** Whether a word of a text is the stem with one of the endings of its forms. */
+export const isFormOf = (word: string, stem: string): boolean =>
+  word.startsWith(stem) && ENDINGS.includes(word.slice(stem.length));
+
 /** Whether a word of the query is in a text as typed: the exact tier of the search. */
 export const holds = (term: QueryTerm, text: string): boolean => text.includes(term.text);
 
@@ -165,20 +193,52 @@ export const meet = (
   }
   const stem = stemOf(term.text);
   if (stem !== term.text) {
-    const formed = words().filter((word) => word.startsWith(stem));
+    const formed = words().filter((word) => isFormOf(word, stem));
     if (formed.length > 0) return { closeness: Closeness.Form, marks: formed };
   }
-  const limit = typosAllowed(term.text);
-  if (limit === 0) return undefined;
+  // A word with an ending holds a typo from one letter more (`fills` none, so it is no typo of
+  // `falls`; `wirting` one, for `writing`), two letters swapped aside (`flies` for `files`), and a typo is also counted between the stems, so
+  // `recordigns` finds `recording`.
+  const whole = stem === term.text ? typosAllowed(term.text) : typosAllowed(term.text.slice(0, -1));
+  const stemmed = stem === term.text ? 0 : typosAllowed(stem);
+  // Two letters swapped is the commonest typo, and is one from five letters, ending or not.
+  const swaps = typosAllowed(term.text) > 0;
+  if (whole === 0 && stemmed === 0 && !swaps) return undefined;
+  // A word with an ending is a whole word, not the start of one being typed: no typo in a start.
+  const hasEnding = stem !== term.text;
   const typed = words().filter(
     (word) =>
-      word.length >= Math.max(SHORTEST_TYPED, term.text.length - limit) &&
-      (editDistance(term.text, word, limit) <= limit ||
-        (word.length > term.text.length &&
-          editDistance(term.text, word.slice(0, term.text.length), limit) <= limit)),
+      isNear(term.text, word, whole, !hasEnding) ||
+      isNear(stem, stemOf(word), stemmed, false) ||
+      (swaps && isSwap(term.text, word)),
   );
   return typed.length > 0 ? { closeness: Closeness.Typo, marks: typed } : undefined;
 };
+
+/** Whether two words differ by two letters next to each other swapped, and by nothing else. */
+export const isSwap = (a: string, b: string): boolean => {
+  if (a.length !== b.length) return false;
+  let at = 0;
+  while (at < a.length && a[at] === b[at]) at++;
+  return (
+    at < a.length &&
+    a[at] === b[at + 1] &&
+    a[at + 1] === b[at] &&
+    a.slice(at + 2) === b.slice(at + 2)
+  );
+};
+
+/**
+ * Whether a word is at most `limit` typos from the query's word, and four letters long at least:
+ * the word itself, or, when `byStart`, its start as long as the query.
+ */
+const isNear = (query: string, word: string, limit: number, byStart: boolean): boolean =>
+  limit > 0 &&
+  word.length >= Math.max(SHORTEST_TYPED, query.length - limit) &&
+  (editDistance(query, word, limit) <= limit ||
+    (byStart &&
+      word.length > query.length &&
+      editDistance(query, word.slice(0, query.length), limit) <= limit));
 
 /** The start of each code point and its folded form: lower case, with no accents or other marks. */
 const folded = (text: string): { folded: string; starts: number[]; ends: number[] } => {
@@ -192,7 +252,9 @@ const folded = (text: string): { folded: string; starts: number[]; ends: number[
       .slice(at, at + size)
       .normalize("NFD")
       .replace(/\p{M}/gu, "")
-      .toLowerCase();
+      .toLowerCase()
+      // A Greek word's last sigma is `ς` in lower case and `σ` elsewhere: both are one letter.
+      .replaceAll("ς", "σ");
     for (let index = 0; index < unit.length; index++) {
       starts.push(at);
       ends.push(at + size);
@@ -203,24 +265,49 @@ const folded = (text: string): { folded: string; starts: number[]; ends: number[
   return { folded: out, starts, ends };
 };
 
-/** The places a cluster of characters as a reader sees one (a grapheme) starts, and the text's end. */
-const graphemeBounds = (text: string): number[] => {
-  const bounds: number[] = [];
-  if (typeof Intl === "object" && typeof Intl.Segmenter === "function") {
-    for (const { index } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
-      text,
-    )) {
-      bounds.push(index);
-    }
-  } else {
+/** The splitter of graphemes, made once; `null` where the runtime has none. */
+let graphemes: Intl.Segmenter | null | undefined;
+const graphemeSegmenter = (): Intl.Segmenter | null => {
+  if (graphemes === undefined) {
+    graphemes =
+      typeof Intl === "object" && typeof Intl.Segmenter === "function"
+        ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+        : null;
+  }
+  return graphemes;
+};
+
+/**
+ * For each place in a text, where the grapheme (a cluster of characters as a reader sees one) it
+ * is in starts and where the next one starts at or after it, found in one pass each way.
+ */
+const graphemeEdges = (text: string): { startOf: number[]; endOf: number[] } => {
+  const isBound: boolean[] = Array.from({ length: text.length + 1 }, () => false);
+  isBound[text.length] = true;
+  const split = graphemeSegmenter();
+  if (split === null) {
+    // Without a segmenter, a grapheme is a code point and the marks (accents) after it.
     for (let at = 0; at < text.length;) {
       const point = text.codePointAt(at) ?? 0;
-      if (!/\p{M}/u.test(String.fromCodePoint(point)) || at === 0) bounds.push(at);
+      if (at === 0 || !/\p{M}/u.test(String.fromCodePoint(point))) isBound[at] = true;
       at += point > 0xffff ? 2 : 1;
     }
+  } else {
+    for (const { index } of split.segment(text)) isBound[index] = true;
   }
-  bounds.push(text.length);
-  return bounds;
+  const startOf: number[] = [];
+  let last = 0;
+  for (let at = 0; at <= text.length; at++) {
+    if (isBound[at]) last = at;
+    startOf.push(last);
+  }
+  const endOf: number[] = Array.from({ length: text.length + 1 }, () => text.length);
+  let next = text.length;
+  for (let at = text.length; at >= 0; at--) {
+    if (isBound[at]) next = at;
+    endOf[at] = next;
+  }
+  return { startOf, endOf };
 };
 
 /**
@@ -239,7 +326,7 @@ export const markedParts = (
   ].toSorted((a, b) => b.length - a.length);
   if (keys.length === 0) return text === "" ? [] : [{ text, isMarked: false }];
   const { folded: haystack, starts, ends } = folded(text);
-  const bounds = graphemeBounds(text);
+  const { startOf, endOf } = graphemeEdges(text);
   const ranges: [number, number][] = [];
   for (let at = 0; at < haystack.length;) {
     const key = keys.find((candidate) => haystack.startsWith(candidate, at));
@@ -247,10 +334,8 @@ export const markedParts = (
       at++;
       continue;
     }
-    let from = starts[at] ?? 0;
-    let to = ends[at + key.length - 1] ?? text.length;
-    from = bounds.findLast((bound) => bound <= from) ?? 0;
-    to = bounds.find((bound) => bound >= to) ?? text.length;
+    const from = startOf[starts[at] ?? 0] ?? 0;
+    const to = endOf[ends[at + key.length - 1] ?? text.length] ?? text.length;
     const last = ranges.at(-1);
     if (last !== undefined && from <= last[1]) last[1] = Math.max(last[1], to);
     else ranges.push([from, to]);

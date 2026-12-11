@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { tinyContent, tinyNav } from "../site/fixture";
 import { buildIndex, createDocsFinder } from "../search/search";
 import { createAppearance } from "./appearance";
-import { DocsChromeProvider, type DocsChromeHost } from "./host";
+import { DocsChromeProvider, type DocsChromeHost, type DocsFind } from "./host";
 import { Marked, SearchPalette, groupHeadings } from "./SearchPalette";
 
 afterEach(cleanup);
@@ -128,5 +128,21 @@ describe("groupHeadings", () => {
         },
       ),
     );
+  });
+});
+
+const later: DocsFind = (query, locale) => Promise.resolve(find(query, locale));
+
+describe("the search palette over a find that answers later", () => {
+  it("lists what a promise gives, under the page of each result", async () => {
+    render(
+      <DocsChromeProvider host={host}>
+        <SearchPalette isOpen onOpenChange={vi.fn()} find={later} />
+      </DocsChromeProvider>,
+    );
+    expect(await screen.findAllByRole("option")).toHaveLength(tinyNav.pages.length);
+    await userEvent.setup().type(screen.getByRole("combobox"), "steps");
+    const install = await screen.findByRole("group", { name: "Install" });
+    expect(within(install).getByRole("option").querySelector("mark")?.textContent).toBe("Steps");
   });
 });

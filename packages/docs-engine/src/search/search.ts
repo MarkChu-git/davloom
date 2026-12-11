@@ -332,6 +332,7 @@ export const searchIndex = (index: readonly SearchEntry[], query: string): Searc
     const readable = readableOf(entry);
     const marks: string[] = [];
     let isNamed = true;
+    let hasTypo = false;
     for (const [at, term] of terms.entries()) {
       const may = fallback[at] ?? false;
       const inName = meet(term, readable.name, readable.nameWords, may);
@@ -343,6 +344,7 @@ export const searchIndex = (index: readonly SearchEntry[], query: string): Searc
       const best = closer(inName, inBody);
       if (best === undefined) return [];
       if (inName === undefined) isNamed = false;
+      if (best.closeness === Closeness.Typo) hasTypo = true;
       marks.push(...(inName?.marks ?? []), ...(inBody?.marks ?? []));
     }
     const label = entry.label.toLowerCase();
@@ -360,7 +362,8 @@ export const searchIndex = (index: readonly SearchEntry[], query: string): Searc
     });
     const unique = [...new Set(marks)];
     const shown = isNamed ? entry : withSnippet(entry, unique);
-    return [{ entry: { ...shown, marks: unique }, rank }];
+    // Another form of a word ranks before a typo, at the same rank otherwise.
+    return [{ entry: { ...shown, marks: unique }, rank: 2 * rank + (hasTypo ? 1 : 0) }];
   });
   return [...ranked(exact), ...ranked(near)].slice(0, MAX_RESULTS);
 };

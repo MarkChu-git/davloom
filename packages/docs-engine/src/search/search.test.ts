@@ -445,8 +445,8 @@ describe("searchIndex, past the words as typed", () => {
   it("ranks a result with the words as typed before one that needs a typo or another form", () => {
     const entries = [page("/a", "Dcoker notes"), page("/b", "Docker notes"), page("/c", "Dockers")];
     expect(searchIndex(entries, "docker").map((entry) => entry.id)).toEqual(["/b", "/c", "/a"]);
-    // Two edits from "dcoker", more than a word of seven letters may hold.
-    expect(searchIndex(entries, "dockers").map((entry) => entry.id)).toEqual(["/c", "/b"]);
+    // "dockers" is "docker" with an ending, one typo from "dcoker": after both as typed and as a form.
+    expect(searchIndex(entries, "dockers").map((entry) => entry.id)).toEqual(["/c", "/b", "/a"]);
   });
 
   it("finds the words of a Chinese query in another order, and each as typed", () => {
@@ -535,5 +535,37 @@ describe("searchIndex, ranking a typo", () => {
     ];
     expect(searchIndex(entries, "docekr").map((entry) => entry.id)).toEqual(["/docker", "/setup"]);
     expect(searchIndex(entries, "docker").map((entry) => entry.id)).toEqual(["/docker", "/setup"]);
+  });
+});
+
+describe("searchIndex, ranking within the typos", () => {
+  const page = (id: string, label: string, text = ""): SearchEntry => ({
+    id,
+    label,
+    detail: "",
+    group: "g",
+    kind: "page",
+    text,
+  });
+
+  it("puts a label that starts with the word met by a typo before one that holds it later", () => {
+    const entries = [
+      page("/later", "Run the server"),
+      page("/start", "Server setup"),
+      page("/text", "Elsewhere", "a server runs here"),
+    ];
+    expect(searchIndex(entries, "sevrer").map((entry) => entry.id)).toEqual([
+      "/start",
+      "/later",
+      "/text",
+    ]);
+  });
+
+  it("needs every word, some as typed and some by a typo, and marks both", () => {
+    const entries = [page("/a", "Docker setup"), page("/b", "Docker")];
+    const [hit, ...rest] = searchIndex(entries, "docker setpu");
+    expect(hit?.id).toBe("/a");
+    expect(rest).toEqual([]);
+    expect(hit?.marks).toEqual(["docker", "setup"]);
   });
 });

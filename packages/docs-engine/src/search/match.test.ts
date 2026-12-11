@@ -3,6 +3,9 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   Closeness,
+  holds,
+  isFormOf,
+  isSwap,
   editDistance,
   MAX_QUERY_LENGTH,
   MAX_QUERY_TERMS,
@@ -176,7 +179,10 @@ describe("meet", () => {
         expect(met(word, text)?.closeness).toBe(Closeness.Exact);
         const i = at % (word.length - 1);
         const swapped = word.slice(0, i) + word[i + 1] + word[i] + word.slice(i + 2);
-        expect(met(swapped, text)).toBeDefined();
+        // A typo is counted between stems: one the swap leaves too short to hold a typo is exempt.
+        if (typosAllowed(stemOf(swapped)) > 0 && stemOf(word) === word) {
+          expect(met(swapped, text)).toBeDefined();
+        }
       }),
     );
   });
@@ -255,5 +261,109 @@ describe("queryTerms, for a pasted wall of text", () => {
       }),
     );
     expect(queryTerms(`${"x".repeat(MAX_QUERY_LENGTH)} beyond`)).toHaveLength(1);
+  });
+});
+
+describe("the forms of a word", () => {
+  it.each([
+    ["recordings", "The recording starts", ["recording"]],
+    ["configuring", "Configure the server", ["configure"]],
+    ["configuring", "Its configuration", ["configuration"]],
+    ["deleting", "deleted keys", ["deleted"]],
+    ["libraries", "a library", ["library"]],
+  ] as const)("meet %j in %j", (query, text, marks) => {
+    expect(met(query, text)).toEqual({ closeness: Closeness.Form, marks });
+  });
+
+  it.each([
+    ["opening", "the openapi document and openssl"],
+    ["backed", "the backendid field"],
+    ["working", "workers and workflow"],
+    ["fills", "the water falls"],
+  ])("do not meet %j in %j, whose words the stem only starts", (query, text) => {
+    expect(met(query, text)).toBeUndefined();
+  });
+
+  it.each([
+    ["open", "openapi", false],
+    ["work", "works", true],
+    ["work", "workers", false],
+    ["configur", "configure", true],
+    ["configur", "configuration", true],
+    ["recording", "recording", true],
+    ["back", "backendid", false],
+  ] as const)("count %j in %j as a form: %s", (stem, word, isForm) => {
+    expect(isFormOf(word, stem)).toBe(isForm);
+  });
+});
+
+describe("marking letters that change in case", () => {
+  it("marks a Greek word in capitals by the lower-case word the search met, final sigma and all", () => {
+    const [term] = queryTerms("ΟΔΟΣ");
+    const meeting = term && meet(term, "η οδος".toLowerCase(), () => wordsOf("η οδος"));
+    expect(meeting?.closeness).toBe(Closeness.Exact);
+    expect(markedParts("Η ΟΔΟΣ", meeting?.marks)).toEqual([
+      { text: "Η ", isMarked: false },
+      { text: "ΟΔΟΣ", isMarked: true },
+    ]);
+    expect(markedParts("ΟΔΟΣ οδος", ["οδοσ"]).filter((part) => part.isMarked)).toHaveLength(2);
+  });
+
+  it("treats dotless ı as the search does: neither finds it by i", () => {
+    const [term] = queryTerms("i");
+    expect(term && holds(term, "ı")).toBe(false);
+    expect(markedParts("ıi", ["i"])).toEqual([
+      { text: "ı", isMarked: false },
+      { text: "i", isMarked: true },
+    ]);
+  });
+
+  it("marks across a long text with many marks, each grapheme whole", () => {
+    const text = "éa".repeat(2000);
+    const parts = markedParts(text, Array.from({ length: 50 }, (_, at) => `x${at}`).concat("e"));
+    expect(parts.filter((part) => part.isMarked)).toHaveLength(2000);
+    expect(parts.every((part) => !part.isMarked || part.text === "é")).toBe(true);
+  });
+});
+
+describe("queryTerms at the limit", () => {
+  it.each([
+    // One word longer than the limit is read up to the limit.
+    ["x".repeat(MAX_QUERY_LENGTH + 40), ["x".repeat(MAX_QUERY_LENGTH)]],
+    // A word that ends right at the limit is whole.
+    [`${"y".repeat(MAX_QUERY_LENGTH)} after`, ["y".repeat(MAX_QUERY_LENGTH)]],
+    // A word the limit cuts is left out.
+    [`a ${"z".repeat(MAX_QUERY_LENGTH)}`, ["a"]],
+  ])("reads %#", (query, texts) => {
+    expect(queryTerms(query).map((term) => term.text)).toEqual(texts);
+  });
+});
+
+describe("a typo in a word with an ending", () => {
+  it.each([
+    ["wirting", "Writing the docs", ["writing"]],
+    ["recordigns", "The recording starts", ["recording"]],
+    ["optoins", "Options", ["options"]],
+  ] as const)("meets %j in %j", (query, text, marks) => {
+    expect(met(query, text)).toEqual({ closeness: Closeness.Typo, marks });
+  });
+});
+
+describe("isSwap", () => {
+  it.each([
+    ["flies", "files", true],
+    ["fills", "falls", false],
+    ["abc", "abc", false],
+    ["abcd", "badc", false],
+    ["abc", "abcd", false],
+    ["ab", "ba", true],
+  ] as const)("%j and %j: %s", (a, b, swapped) => {
+    expect(isSwap(a, b)).toBe(swapped);
+    expect(isSwap(b, a)).toBe(swapped);
+  });
+
+  it("finds Files by flies, and fills no falls", () => {
+    expect(met("flies", "Files and code blocks")?.marks).toEqual(["files"]);
+    expect(met("fills", "the water falls")).toBeUndefined();
   });
 });

@@ -306,3 +306,28 @@ describe("the words as typed come first, on the site's own index", () => {
     expect(found[0]?.label).toBe("Docker");
   });
 });
+
+describe("a typo in a page's title, on the site's own index", () => {
+  it.each(["en", "zh-CN"] as const)(
+    "finds each page by a word of its title with two letters swapped, in %s",
+    (locale) => {
+      const all = [
+        ...buildIndex(allSources(locale), locale),
+        ...operationEntries(OPERATIONS, locale),
+      ];
+      const pages = all.filter((entry) => entry.kind === "page");
+      let checked = 0;
+      for (const target of pages) {
+        const word = target.label.split(/\s+/).find((candidate) => /^[a-z]{5,}$/i.test(candidate));
+        if (word === undefined) continue;
+        const typo = `${word[0]}${word[2]}${word[1]}${word.slice(3)}`;
+        expect(
+          searchIndex(all, typo).map((hit) => hit.id),
+          `${typo} finds ${target.id}`,
+        ).toContain(target.id);
+        checked++;
+      }
+      if (locale === "en") expect(checked).toBeGreaterThan(2);
+    },
+  );
+});
