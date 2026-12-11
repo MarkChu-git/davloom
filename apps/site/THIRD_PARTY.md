@@ -129,6 +129,50 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Fumadocs: the marks and the groups of the search's results
+
+Two parts of the search of `@davloom/docs-engine` follow Fumadocs 16.20.1 (`fumadocs-core`):
+
+- the words to mark in a result (`markedParts` in `src/search/match.ts`) follow
+  `buildRegexFromQuery` of `fumadocs-core/search` (`src/search/highlight.ts`): every word found
+  case-blind, the longest first where two start at one place. It builds no pattern from the words:
+  it finds them in a lower-case, accent-free form of the text and marks whole graphemes, and it
+  takes the words the search met (a typo or another form marks the word on the page). The palette
+  draws the marks as `<mark>` elements with StyleX, in the place of Fumadocs' CSS Custom Highlight;
+- the results of a query are listed under their page (`page` on a result, which the palette uses as
+  the group of an Astryx `CommandPalette`), as `searchAdvanced` of `fumadocs-core/search` groups its
+  hits by `page_id` (a group is a page's address, its heading the page's name).
+
+The matching itself (the words a query meets as typed, by another form, with a typo, and Chinese and
+Japanese split with `Intl.Segmenter`) and the ranking are Davloom's own; Fumadocs leaves them to an
+engine (Orama), whose rule it keeps: a typo is tolerated, but the words as typed rank first. No
+Fumadocs package, component or style is bundled; the ported logic is used under Fumadocs' MIT
+license:
+
+```text
+MIT License
+
+Copyright (c) 2023 Fuma
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## React Bits: LightRays and BranchedMenu
 
 `src/effects/LightRays.tsx` is the `LightRays` background of
