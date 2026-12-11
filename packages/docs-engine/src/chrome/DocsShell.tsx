@@ -43,8 +43,11 @@ const styles = stylex.create({
   // The page is prerendered, so which layout it has cannot wait for a script to measure the
   // screen: a sidebar that a script removes on a phone shifts the whole page when it does. The
   // shell is told it is never on a phone, and this hides the sidebar there; the menu has it.
+  // A style given here replaces the sidebar's own `flex`, so it is said again: as a block, its
+  // list keeps the height of all its links, and the links below the window are cut off where
+  // no wheel or finger can scroll to them.
   sideNav: {
-    display: { default: null, "@media (max-width: 760px)": "none", "@media print": "none" },
+    display: { default: "flex", "@media (max-width: 760px)": "none", "@media print": "none" },
   },
 });
 

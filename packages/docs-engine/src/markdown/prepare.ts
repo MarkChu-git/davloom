@@ -6,6 +6,7 @@
 // there as plain lines.
 
 import { headingMarks, headingsOf, type DocHeading } from "./headings";
+import { parseFileTree, type FileNode } from "./structure";
 
 /** The language of the fence that stands where a block was; its body is the block's number. */
 export const SLOT_LANGUAGE = "davloomslot";
@@ -112,6 +113,8 @@ export type Block =
   | { readonly kind: "example"; readonly code: string }
   /** A `math` fence: a formula as a block, written the way Fumadocs writes one. */
   | { readonly kind: "math"; readonly code: string }
+  /** A `files` fence: the tree it draws with box-drawing marks, as a file tree. */
+  | { readonly kind: "files"; readonly nodes: readonly FileNode[] }
   | {
       readonly kind: "directive";
       readonly name: string;
@@ -605,6 +608,13 @@ export const prepare = (source: string): Prepared => {
       }
       if (info.lang === "math") {
         place({ kind: "math", code: body }, indent);
+        tabbed = undefined;
+        continue;
+      }
+      // A `files` fence that names nothing stays the empty code block it is.
+      const tree = info.lang === "files" ? parseFileTree(body) : [];
+      if (tree.length > 0) {
+        place({ kind: "files", nodes: tree }, indent);
         tabbed = undefined;
         continue;
       }

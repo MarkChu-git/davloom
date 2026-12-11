@@ -74,6 +74,7 @@ const BlockView = ({ block }: { block: Block }) => {
   if (block.kind === "code") return <CodeView spec={block.spec} />;
   if (block.kind === "example") return <ExampleView code={block.code} />;
   if (block.kind === "math") return <MathView value={block.code} display="block" />;
+  if (block.kind === "files") return <FileTree nodes={block.nodes} />;
   if (block.kind === "codegroup") {
     return (
       <PersistedTabs
@@ -123,7 +124,7 @@ const BlockView = ({ block }: { block: Block }) => {
               <DocMarkdown
                 key={step.title}
                 prepared={{
-                  markdown: `### ${step.title}\n\n${step.markdown}`,
+                  markdown: `${"#".repeat(step.level)} ${step.title}\n\n${step.markdown}`,
                   blocks: inner.blocks,
                 }}
               />

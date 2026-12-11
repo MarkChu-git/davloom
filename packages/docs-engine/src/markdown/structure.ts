@@ -70,23 +70,81 @@ export const parseFiles = (body: string): FileNode[] => {
   return mark(roots);
 };
 
+/** The box-drawing marks and spaces before a name in a tree that `tree` prints. */
+const TREE_MARKS = /^[\s│├└─]+/u;
+
+/**
+ * The tree that a `files` code block draws with box-drawing marks, as the `tree` command prints it:
+ * a name sits under the nearest name above it that starts further left. A name that ends in `/`,
+ * or that has names under it, is a folder; several names at the left edge are several roots.
+ * Ported from `parseFileTree` in Fumadocs' `remark-mdx-files` (MIT, see THIRD_PARTY.md).
+ */
+export const parseFileTree = (code: string): FileNode[] => {
+  interface Draft {
+    readonly name: string;
+    readonly children: Draft[];
+  }
+  // The last name that started at each column.
+  const stack = new Map<number, Draft>();
+  const roots: Draft[] = [];
+  for (const line of code.split(/\r?\n/u)) {
+    const rest = line.replace(TREE_MARKS, "");
+    const name = rest.trimEnd();
+    if (name === "") continue;
+    // A child starts at a later column than its parent.
+    const column = line.length - rest.length;
+    let parent: Draft | undefined;
+    for (let at = column - 1; at >= 0 && parent === undefined; at--) parent = stack.get(at);
+    const node: Draft = { name, children: [] };
+    stack.set(column, node);
+    (parent?.children ?? roots).push(node);
+  }
+  const finish = (nodes: readonly Draft[]): FileNode[] =>
+    nodes.map((node) => ({
+      name: node.name.replace(/\/$/u, ""),
+      isFolder: node.name.endsWith("/") || node.children.length > 0,
+      children: finish(node.children),
+    }));
+  return finish(roots);
+};
+
 export interface Step {
   readonly title: string;
+  /** The level of the step's heading, 1 for `#` to 6 for `######`. */
+  readonly level: number;
   /** The Markdown under the heading, up to the next. */
   readonly markdown: string;
 }
 
-/** A step is a `###` heading and what follows it; what comes before the first is text above the steps. */
+/** An ATX heading: up to three spaces, one to six marks, then the text, closing marks dropped. */
+const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/u;
+
+/**
+ * A step is a heading and what follows it; what comes before the first is text above the steps.
+ * The steps are the headings of the highest level in the container, `###` as a rule but any of
+ * `#` to `######`, as Fumadocs' steps take any heading; a smaller heading stays inside its step.
+ */
 export const splitSteps = (markdown: string): { intro: string; steps: Step[] } => {
+  const lines = markdown.split("\n");
+  const levels = lines.flatMap((line) => {
+    const mark = HEADING.exec(line)?.[1];
+    return mark === undefined ? [] : [mark.length];
+  });
+  const level = Math.min(...levels);
   const steps: { title: string; lines: string[] }[] = [];
   const intro: string[] = [];
-  for (const line of markdown.split("\n")) {
-    const heading = /^###\s+(.+?)\s*#*\s*$/.exec(line);
-    if (heading !== null) steps.push({ title: heading[1] ?? "", lines: [] });
-    else (steps.at(-1)?.lines ?? intro).push(line);
+  for (const line of lines) {
+    const heading = HEADING.exec(line);
+    if (heading !== null && heading[1]?.length === level) {
+      steps.push({ title: heading[2] ?? "", lines: [] });
+    } else (steps.at(-1)?.lines ?? intro).push(line);
   }
   return {
     intro: intro.join("\n").trim(),
-    steps: steps.map((step) => ({ title: step.title, markdown: step.lines.join("\n").trim() })),
+    steps: steps.map((step) => ({
+      title: step.title,
+      level,
+      markdown: step.lines.join("\n").trim(),
+    })),
   };
 };

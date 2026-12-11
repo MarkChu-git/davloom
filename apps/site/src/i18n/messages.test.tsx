@@ -258,6 +258,7 @@ const ACTIONS: readonly MessageKey[] = [
   "doc.copyMarkdown",
   "doc.viewMarkdown",
   "doc.openIn",
+  "doc.askAi",
   "doc.openClaude",
   "doc.openChatGPT",
   "code.copy",

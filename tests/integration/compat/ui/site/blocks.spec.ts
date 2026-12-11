@@ -284,6 +284,28 @@ test.describe("a file tree", () => {
       expect(file).not.toBe(apps);
       expect(apps?.startsWith("true:")).toBe(true);
     });
+
+    test(`draws a files code block's box-drawing tree as the same tree, in ${locale}`, async ({
+      page,
+    }) => {
+      await page.goto(pageAt(locale, "/docs/writing/code").path);
+      // The second example of the section: its preview, the first panel of its tabs.
+      const tree = page
+        .getByRole("heading", { level: 2 })
+        .first()
+        .locator("xpath=following::*[@role='tabpanel'][2]")
+        .getByRole("list")
+        .first();
+      const items = tree.getByRole("listitem");
+      await expect(items).toHaveCount(7);
+      const names = (await items.allInnerTexts()).map((text) => text.split("\n")[0]?.trim());
+      expect(names).toEqual(["davloom", "apps", "api", "site", "packages", "core", "package.json"]);
+      const nesting = await items.evaluateAll((list) =>
+        list.map((item) => item.querySelectorAll(":scope > ul").length),
+      );
+      expect(nesting).toEqual([1, 1, 0, 0, 1, 0, 0]);
+      await expect(tree).not.toContainText("├");
+    });
   }
 });
 

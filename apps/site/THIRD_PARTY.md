@@ -195,6 +195,16 @@ header into each, and shows them on tabs whose choice is kept across pages, in t
 Fumadocs' usage tabs. No Fumadocs package, component or style is bundled; the ported logic is used
 under Fumadocs' MIT license, quoted in full in the section on the search above.
 
+## Fumadocs: a file tree from a `files` code block
+
+`parseFileTree` in `@davloom/docs-engine` (`src/markdown/structure.ts`) is ported from
+`parseFileTree` in `remark-mdx-files.ts` of Fumadocs 16.20.1 (`fumadocs-core`, `src/mdx-plugins/`):
+the box-drawing marks are dropped from each line, and a name goes under the nearest name above it
+that starts at an earlier column. The engine draws the result with its own Astryx and StyleX file
+tree, the one a `:::files` container draws; Fumadocs' `<auto-files>` is not ported. No Fumadocs
+package, component or style is bundled; the ported logic is used under Fumadocs' MIT license,
+quoted in full in the section on the search above.
+
 ## React Bits: LightRays and BranchedMenu
 
 `src/effects/LightRays.tsx` is the `LightRays` background of

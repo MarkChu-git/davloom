@@ -22,9 +22,9 @@ const WRITE = byId("postKeys");
 const actions = (page: Page, locale: Locale) =>
   page.getByRole("group", { name: COPY[locale]["doc.actions"] });
 const trigger = (page: Page, locale: Locale) =>
-  actions(page, locale).getByRole("button", { name: COPY[locale]["doc.openIn"] });
+  actions(page, locale).getByRole("button", { name: COPY[locale]["doc.askAi"], exact: true });
 const menu = (page: Page, locale: Locale) =>
-  page.getByRole("dialog", { name: COPY[locale]["doc.openIn"] });
+  page.getByRole("dialog", { name: COPY[locale]["doc.askAi"], exact: true });
 
 /** The menu rows' own chunk, by its address. */
 const MENU_CHUNK = /\/assets\/PageActionLinks-[^/]*\.js$/;

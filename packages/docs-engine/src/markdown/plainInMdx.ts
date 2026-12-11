@@ -1,5 +1,5 @@
 import { atxHeading, fenceAfter } from "./headings";
-import { matchDirective } from "./prepare";
+import { directiveEnd, matchDirective } from "./prepare";
 
 // A Markdown file means the same wherever it is included. An MDX page reads `{` as the start of an
 // expression and `<` as the start of a tag, where Markdown, as the renderer reads it, shows both as
@@ -137,8 +137,12 @@ const BLOCK_START = /^ {0,3}(?:[-*+][ \t]|\d{1,9}[.)][ \t]|>)/;
 /** The `>` that starts a quote's line, after up to three spaces, and one blank after it. */
 const QUOTE = /^ {0,3}>[ \t]?/;
 
-/** A setext heading's underline: `===` or `---`, alone on its line. */
-const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/;
+/**
+ * A thematic break: three or more `-`, `*` or `_`, spaces between them allowed. The renderer ends a
+ * paragraph there. It reads no setext headings: a line of `=` under text is more of the paragraph,
+ * and a line of `-` under text is a break, not a heading.
+ */
+const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 
 /** The containers whose body the engine reads line by line as written, not as Markdown. */
 const RAW_BODY = new Set(["files", "cards"]);
@@ -157,14 +161,19 @@ export const directivesInMdx = (markdown: string): string => {
   let fence: string | undefined;
   // How deep the lines are inside a container whose body is read as written; 0 outside one.
   let raw = 0;
-  return markdown
-    .split("\n")
-    .map((line) => {
+  const lines = markdown.split("\n");
+  // The lines as the engine reads them, to find where each container closes: an opening line that
+  // is never closed is text to the engine, and the lines after it are Markdown, kept as written.
+  const reads = lines.map((line) => line.replaceAll(/\\([{}<])/g, "$1"));
+  return lines
+    .map((line, index) => {
       const before = fence;
       fence = fenceAfter(line, fence);
       if (before !== undefined || fence !== undefined) return line;
-      const read = line.replaceAll(/\\([{}<])/g, "$1");
-      const opening = matchDirective(read);
+      const read = reads[index]!;
+      const written = matchDirective(read);
+      const opening =
+        written !== undefined && directiveEnd(reads, index) !== -1 ? written : undefined;
       if (raw > 0) {
         if (opening !== undefined) raw++;
         else if (CONTAINER_CLOSE.test(line)) raw--;
@@ -455,7 +464,10 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
       flush();
       continue;
     }
-    const opening = matchDirective(line);
+    // An opening line the engine never sees closed is no container: it reads it as text.
+    const written = matchDirective(line);
+    const opening =
+      written !== undefined && directiveEnd(lines, index) !== -1 ? written : undefined;
     if (raw > 0) {
       if (opening !== undefined) raw++;
       else if (CONTAINER_CLOSE.test(line)) raw--;
@@ -487,9 +499,10 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
       flush();
       block = [index];
       flush();
-    } else if (block.length > 0 && SETEXT_UNDERLINE.test(content ?? line)) {
-      // An underline ends the paragraph above it as a heading.
-      block.push(index);
+    } else if (THEMATIC_BREAK.test(content ?? line)) {
+      // A break ends the paragraph above it and is a block of its own.
+      flush();
+      block = [index];
       flush();
     } else if (
       first !== undefined &&

@@ -441,6 +441,39 @@ describe("a math fence", () => {
   });
 });
 
+describe("a files fence", () => {
+  it("becomes a file tree, in the page and in a list item", () => {
+    const { blocks, markdown } = prepare(
+      "```files\napp\n├── src/\n└── a.ts\n```\n\n- Item\n\n  ```files\n  b\n  ```",
+    );
+    expect(blocks).toEqual([
+      {
+        kind: "files",
+        nodes: [
+          {
+            name: "app",
+            isFolder: true,
+            children: [
+              { name: "src", isFolder: true, children: [] },
+              { name: "a.ts", isFolder: false, children: [] },
+            ],
+          },
+        ],
+      },
+      { kind: "files", nodes: [{ name: "b", isFolder: false, children: [] }] },
+    ]);
+    expect(markdown).not.toContain("├──");
+    expect(markdown).toContain(`  \`\`\`${SLOT_LANGUAGE}\n  1\n`);
+  });
+
+  it("stays a code block when it names nothing, or when its language only starts with files", () => {
+    expect(prepare("```files\n\n```").blocks).toEqual([expect.objectContaining({ kind: "code" })]);
+    expect(prepare("```filesystem\na\n```").blocks).toEqual([
+      expect.objectContaining({ kind: "code" }),
+    ]);
+  });
+});
+
 describe("a Markdown example", () => {
   it("takes a md fence marked example as one block that holds its Markdown once", () => {
     const body = "> [!TIP]\n> Hello\n\n:::cards\n- [A](a.md)\n:::";

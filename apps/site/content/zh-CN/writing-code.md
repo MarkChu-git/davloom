@@ -18,6 +18,20 @@ description: 文件树展示项目的目录结构，代码块可以带标题、�
 :::
 ```
 
+语言写成 `files` 的代码块，会把 `tree` 命令打印出的那几行画成同一棵树：每个名字归到它上方、起点更靠左的最近一个名字下面。
+
+````md example
+```files
+davloom/
+├── apps/
+│   ├── api/
+│   └── site/
+├── packages/
+│   └── core/
+└── package.json
+```
+````
+
 ## 代码块
 
 语言后面的词决定代码块怎么显示：`title="file.ts"`、`showLineNumbers`、用 `{1,3-5}` 标记行，以及 `wrap`。行尾的注释也能标记这一行：`// [!code highlight]`、`// [!code ++]` 和 `// [!code --]`（后两个会画成 diff）。

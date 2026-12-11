@@ -46,16 +46,23 @@ const markdownOnDisk = (page: SitePage) => readFileSync(resolve(DIST, `.${page.p
 
 const actions = (page: Page, locale: Locale) =>
   page.getByRole("group", { name: COPY[locale]["doc.actions"] });
-const trigger = (page: Page, locale: Locale) =>
-  actions(page, locale).getByRole("button", { name: COPY[locale]["doc.openIn"] });
-const menu = (page: Page, locale: Locale = "en") =>
-  page.getByRole("dialog", { name: COPY[locale]["doc.openIn"] });
-const row = (page: Page, locale: Locale, item: Item) =>
-  menu(page, locale).getByRole("link", { name: COPY[locale][NAME[item]] });
+/** The menu's name: a page with a Markdown file offers it and the assistants, a page without one only the assistants. */
+type MenuName = "doc.openIn" | "doc.askAi";
+const trigger = (page: Page, locale: Locale, name: MenuName = "doc.openIn") =>
+  actions(page, locale).getByRole("button", { name: COPY[locale][name], exact: true });
+const menu = (page: Page, locale: Locale = "en", name: MenuName = "doc.openIn") =>
+  page.getByRole("dialog", { name: COPY[locale][name], exact: true });
+const row = (page: Page, locale: Locale, item: Item, name: MenuName = "doc.openIn") =>
+  menu(page, locale, name).getByRole("link", { name: COPY[locale][NAME[item]] });
 
 /** Opens the menu the way the activation does: with the keyboard, or a click, or a tap. */
-const openMenu = async (page: Page, locale: Locale, how: "mouse" | "keyboard" | "touch") => {
-  const button = trigger(page, locale);
+const openMenu = async (
+  page: Page,
+  locale: Locale,
+  how: "mouse" | "keyboard" | "touch",
+  name: MenuName = "doc.openIn",
+) => {
+  const button = trigger(page, locale, name);
   if (how === "keyboard") {
     await button.focus();
     await page.keyboard.press("Enter");
@@ -64,7 +71,7 @@ const openMenu = async (page: Page, locale: Locale, how: "mouse" | "keyboard" | 
   } else {
     await button.click();
   }
-  await expect(menu(page, locale)).toBeVisible();
+  await expect(menu(page, locale, name)).toBeVisible();
   // The popover grows out of its button, and a press that starts on a link while it still moves
   // can end on something else, which a browser does not take for a click on the link. A reader
   // sees it open before pressing; the test waits for the same.
@@ -316,14 +323,20 @@ test.describe("the Markdown file of every page", () => {
     });
   }
 
-  test("is not offered by a page that has none: an operation's menu has no Markdown file", async ({
+  test("is not offered by a page that has none: an operation's menu has no Markdown file, and its button says so", async ({
     page,
   }) => {
-    for (const entry of BUILT.filter((candidate) => candidate.kind === "endpoint").slice(0, 2)) {
+    const endpoints = BUILT.filter((candidate) => candidate.kind === "endpoint");
+    for (const locale of ["en", "zh-CN"] as const) {
+      const entry = endpoints.find((candidate) => candidate.locale === locale);
+      expect(entry, `an endpoint page in ${locale}`).toBeDefined();
+      if (entry === undefined) continue;
       await page.goto(entry.path);
-      await openMenu(page, entry.locale, "mouse");
-      await expect(row(page, entry.locale, "view")).toHaveCount(0);
-      await expect(menu(page, entry.locale).getByRole("link")).toHaveCount(2);
+      // The button promises only what the menu holds: the assistants, not a source to view.
+      await expect(trigger(page, locale)).toHaveCount(0);
+      await openMenu(page, locale, "mouse", "doc.askAi");
+      await expect(row(page, locale, "view", "doc.askAi")).toHaveCount(0);
+      await expect(menu(page, locale, "doc.askAi").getByRole("link")).toHaveCount(2);
     }
   });
 });

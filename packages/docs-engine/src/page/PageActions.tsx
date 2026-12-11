@@ -78,6 +78,8 @@ export const PageActions = ({
   assistants: Readonly<Record<PageAssistant, string>>;
 }) => {
   const t = useEngineT();
+  // Without a Markdown file the menu holds the assistants only, and its button says just that.
+  const menuLabel = viewHref === undefined ? t("doc.askAi") : t("doc.openIn");
   const [isCopied, copy] = useCopied(markdown);
   const [isOpen, setIsOpen] = useState(false);
   // The rows are put in the popover once it has opened, and stay for its closing animation: the
@@ -105,7 +107,7 @@ export const PageActions = ({
         onClick={copy}
       />
       <Popover
-        label={t("doc.openIn")}
+        label={menuLabel}
         placement="below"
         alignment="end"
         padding={1}
@@ -125,7 +127,7 @@ export const PageActions = ({
         }
       >
         <Button
-          label={t("doc.openIn")}
+          label={menuLabel}
           variant="secondary"
           size="sm"
           icon={<FileText size={16} aria-hidden />}

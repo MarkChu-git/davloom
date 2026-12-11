@@ -338,6 +338,62 @@ test.describe("what a screen reader is told", () => {
   }
 });
 
+test.describe("the sidebar beside the page", () => {
+  test.skip(
+    ({ viewport }) => viewport !== null && viewport.width <= PHONE_MAX,
+    "a phone has the sidebar's links in its menu, which the phone's menu tests check",
+  );
+
+  for (const locale of LOCALES) {
+    // The reference has the longest sidebar, longer than any window: its last links start out
+    // below the window, where axe-core cannot see them and only a scroll brings them.
+    for (const [base, name] of [
+      ["/reference/get-keys", "nav.apiReference"],
+      ["/docs/quickstart", "nav.documentation"],
+    ] as const) {
+      test(`scrolls to its last link, and axe-core finds nothing on the way, on ${base} in ${locale}`, async ({
+        page,
+      }) => {
+        await page.goto(pageAt(locale, base).path);
+        await page.evaluate(() => document.fonts.ready);
+        const within = `nav[aria-label="${COPY[locale][name]}"]`;
+        const sidebar = page.locator(within).first();
+        // The links a visitor can reach: those of a closed folder are inert and shown to no one.
+        const links = sidebar.locator("a[href]:not([inert] *)");
+        const last = links.last();
+        // The wheel turns over the top of the sidebar, which the window always shows.
+        const box = await sidebar.boundingBox();
+        if (box === null) throw new Error("The sidebar has no box");
+        await page.mouse.move(box.x + box.width / 2, box.y + 40);
+        for (let step = 0; step < 20; step += 1) {
+          expect(await axeViolations(page, within), `after ${step} turns of the wheel`).toEqual([]);
+          if (await last.evaluate(reachable)) break;
+          await page.mouse.wheel(0, 300);
+          // Smooth scrolling moves the list over a few frames.
+          await page.waitForTimeout(150);
+        }
+        expect(await last.evaluate(reachable), await last.innerText()).toBe(true);
+        expect(await axeViolations(page, within)).toEqual([]);
+      });
+    }
+  }
+});
+
+/** Whether the whole element shows, inside the window and inside every box that cuts it. */
+const reachable = (element: Element): boolean => {
+  const box = element.getBoundingClientRect();
+  if (box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) {
+    return false;
+  }
+  for (let at = element.parentElement; at !== null; at = at.parentElement) {
+    const style = getComputedStyle(at);
+    if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+    const clip = at.getBoundingClientRect();
+    if (box.top < clip.top - 0.5 || box.bottom > clip.bottom + 0.5) return false;
+  }
+  return true;
+};
+
 test("a page with zoom at 200% and a larger text still has every control", async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 400 });
   await page.goto("/docs/quickstart");

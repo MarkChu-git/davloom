@@ -57,6 +57,11 @@ const MARKDOWN_PIECE = fc.constantFrom(
   "\n>\n",
   "\n> ---\n",
   "\n> ```\n> {q} <r>\n> ```\n",
+  "\n:::files\n",
+  "\n:::cards\n",
+  "\n:::\n",
+  "\n===\n",
+  "\n---\n",
 );
 
 /** Pieces with formulas and dollar signs, which the renderer reads and MDX does not. */
@@ -184,7 +189,6 @@ describe("plainInMdx", () => {
   it.each([
     ["> a `x\n>\n> {y}`", "> a \\`x\n>\n> \\{y\\}\\`"],
     ["> a `x\n> ---\n> {y}`", "> a \\`x\n> ---\n> \\{y\\}\\`"],
-    ["a `x\n===\n{y}`", "a \\`x\n===\n\\{y\\}\\`"],
     ["> a `x\n> ```\n> ```\n> {y}`", "> a \\`x\n> ```\n> ```\n> \\{y\\}\\`"],
     ["> ```\n> {z} <w>\n> ```\n> {v}", "> ```\n> {z} <w>\n> ```\n> \\{v\\}"],
   ])("ends a paragraph of a quote where Markdown ends it: %j", (markdown, plain) => {
@@ -195,7 +199,8 @@ describe("plainInMdx", () => {
   // MDX and the engine end these paragraphs at different lines (MDX reads a tag at the start of a
   // line, and a container line as text, either way), so a code span over them cannot mean the same
   // in both: the build stops.
-  it.each(["> a `x\n> <b>\n> {y}`", ":::note[x `]\n`{y}`\n:::"])(
+  // The renderer reads no setext headings, where MDX reads a line of `=` under text as one.
+  it.each(["> a `x\n> <b>\n> {y}`", ":::note[x `]\n`{y}`\n:::", "a `x\n===\n{y}`"])(
     "stops the build for %j, which MDX and the engine read apart",
     (markdown) => {
       const plain = plainInMdx(markdown);
@@ -294,10 +299,33 @@ describe("plainInMdx", () => {
   ])(
     "writes the container line %j so MDX reads text and the engine gets it back",
     (line, plain) => {
-      expect(plainInMdx(line)).toBe(plain);
-      expect(directivesInMdx(plain)).toBe(line);
+      expect(plainInMdx(`${line}\nBody.\n:::`)).toBe(`${plain}\nBody.\n:::`);
+      expect(directivesInMdx(`${plain}\nBody.\n:::`)).toBe(`${line}\nBody.\n:::`);
     },
   );
+
+  it("reads an opening line that is never closed as text, as the engine does", () => {
+    // The engine shows such a line as text and the lines after it as Markdown, so they are written
+    // and given back as text, a `:::files` or `:::cards` list's lines included.
+    expect(plainInMdx(':::warning{title="a <b>"}\nText {x}.')).toBe(
+      ':::warning\\{title="a \\<b>"\\}\nText \\{x\\}.',
+    );
+    expect(directivesInMdx(':::warning\\{title="a"\\}\nText \\{x\\}.')).toBe(
+      ':::warning\\{title="a"\\}\nText \\{x\\}.',
+    );
+    expect(directivesInMdx(":::cards\n- [a](/b) \\{c\\}")).toBe(":::cards\n- [a](/b) \\{c\\}");
+    expect(plainInMdx(":::cards\n- [a](/b) {c}\n\n\\{d\\}")).toBe(
+      ":::cards\n- [a](/b) \\{c\\}\n\n\\{d\\}",
+    );
+  });
+
+  it.each([
+    ["a\n---\n{b}", "a\n---\n\\{b\\}"],
+    ["`a\n***\nb`", "\\`a\n***\nb\\`"],
+    ["`a\n_ _ _\n{b}`", "\\`a\n_ _ _\n\\{b\\}\\`"],
+  ])("ends a paragraph at a thematic break, as the renderer does: %j", (markdown, plain) => {
+    expect(plainInMdx(markdown)).toBe(plain);
+  });
 
   it.each([":::tip\\{x\\}", ':::tip{title="a \\{ b"}'])(
     "refuses %j, which an MDX page could not keep apart from a container",
@@ -308,8 +336,8 @@ describe("plainInMdx", () => {
 
   it("gives back a container written with escaped braces only outside code", () => {
     const fence = "```";
-    expect(directivesInMdx(`${fence}\n:::tip\\{x\\}\n${fence}\n:::tip\\{x\\}`)).toBe(
-      `${fence}\n:::tip\\{x\\}\n${fence}\n:::tip{x}`,
+    expect(directivesInMdx(`${fence}\n:::tip\\{x\\}\n${fence}\n:::tip\\{x\\}\n:::`)).toBe(
+      `${fence}\n:::tip\\{x\\}\n${fence}\n:::tip{x}\n:::`,
     );
     expect(directivesInMdx("Text \\{x\\} and :::")).toBe("Text \\{x\\} and :::");
     expect(directivesInMdx("no colons \\{x\\}")).toBe("no colons \\{x\\}");

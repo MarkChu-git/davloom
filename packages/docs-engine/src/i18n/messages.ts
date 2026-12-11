@@ -59,6 +59,7 @@ export const en = {
   "doc.copied": "Copied to clipboard",
   "doc.viewMarkdown": "View page as Markdown",
   "doc.openIn": "Ask AI or view source",
+  "doc.askAi": "Ask AI about this page",
   "doc.openClaude": "Ask Claude about this page",
   "doc.openChatGPT": "Ask ChatGPT about this page",
   "doc.linksFailed":
@@ -143,6 +144,7 @@ export const zhCN: EngineMessages = {
   "doc.copied": "已复制到剪贴板",
   "doc.viewMarkdown": "查看本页 Markdown 源码",
   "doc.openIn": "询问 AI 或查看源码",
+  "doc.askAi": "向 AI 询问本页",
   "doc.openClaude": "向 Claude 询问本页",
   "doc.openChatGPT": "向 ChatGPT 询问本页",
   "doc.linksFailed": "菜单没有完整加载。下面的链接仍然可用；关闭后重新打开菜单可以再试一次。",

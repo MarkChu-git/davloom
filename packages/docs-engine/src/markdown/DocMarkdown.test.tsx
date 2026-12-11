@@ -237,6 +237,18 @@ describe("steps", () => {
     show(":::steps\n### Only\n\nx\n:::");
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
+
+  it("takes steps from headings of another level, keeping their level and the smaller headings in them", () => {
+    show(":::steps\n## Install\n\n### On Linux\n\nRun it.\n\n## Sign in\n\nOpen it.\n:::");
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    const first = within(items[0] ?? document.body);
+    expect(first.getByRole("heading", { level: 2, name: /Install/ })).toBeTruthy();
+    expect(first.getByRole("heading", { level: 3, name: /On Linux/ })).toBeTruthy();
+    expect(
+      within(items[1] ?? document.body).getByRole("heading", { level: 2, name: /Sign in/ }),
+    ).toBeTruthy();
+  });
 });
 
 describe("accordions", () => {
@@ -277,6 +289,18 @@ describe("a file tree", () => {
     expect(screen.getByText("index.ts")).toBeTruthy();
     expect(screen.getByText(/a\.ts/)).toBeTruthy();
     expect(screen.getByText("README.md")).toBeTruthy();
+  });
+
+  it("draws the same tree from a files fence that marks it out as `tree` prints it", () => {
+    show("```files\nsrc/\n├── index.ts\n└── util\n    └── a.ts\nREADME.md\n```");
+    const outer = document.querySelector("ul");
+    expect(outer?.querySelectorAll(":scope > li")).toHaveLength(2);
+    expect(document.querySelectorAll("ul").length).toBe(3);
+    expect(screen.getByText("a.ts")).toBeTruthy();
+    expect(screen.getByText("README.md")).toBeTruthy();
+    // The box-drawing marks are how the tree was typed, not part of any name.
+    expect(document.body.textContent).not.toMatch(/[├└│─]/u);
+    expect(document.querySelector("pre")).toBeNull();
   });
 });
 
