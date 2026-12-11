@@ -25,9 +25,18 @@ export interface TabItem {
  * Tabs whose choice is kept: another set of tabs with the same `group` (by default, the same
  * labels) opens on it too, now and on the next page. On paper, every tab prints, each under its
  * label; the chosen panel stays as it is (nothing in it is drawn anew), the others join it while
- * the page prints.
+ * the page prints. With `printsChoiceOnly`, only the chosen tab prints, under its label: one
+ * example in the reader's language rather than the same example in each.
  */
-export const PersistedTabs = ({ group, items }: { group: string; items: readonly TabItem[] }) => {
+export const PersistedTabs = ({
+  group,
+  items,
+  printsChoiceOnly = false,
+}: {
+  group: string;
+  items: readonly TabItem[];
+  printsChoiceOnly?: boolean;
+}) => {
   const id = useId();
   const [selected, select] = useTabChoice(
     group,
@@ -48,7 +57,7 @@ export const PersistedTabs = ({ group, items }: { group: string; items: readonly
         ))}
       </TabList>
       {items.map((item) =>
-        item.label === selected || printing ? (
+        item.label === selected || (printing && !printsChoiceOnly) ? (
           <Fragment key={item.label}>
             {printing ? (
               <Text weight="semibold" xstyle={styles.label}>

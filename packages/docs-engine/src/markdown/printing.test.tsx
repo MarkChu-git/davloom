@@ -224,4 +224,16 @@ describe("printing", () => {
     expect(screen.getByText(TABS[0].content)).toBeTruthy();
     expect(screen.queryByText(TABS[1].content)).toBeNull();
   });
+
+  it("prints only the chosen tab, under its label, when asked to", () => {
+    render(<PersistedTabs group="os-chosen" items={TABS} printsChoiceOnly />);
+    const inTabs = screen.getAllByText(TABS[0].label).length;
+    fire("beforeprint");
+    expect(screen.getAllByText(TABS[0].label)).toHaveLength(inTabs + 1);
+    expect(screen.getByText(TABS[0].content)).toBeTruthy();
+    for (const item of TABS.slice(1)) expect(screen.queryByText(item.content)).toBeNull();
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
+    fire("afterprint");
+    expect(screen.getAllByText(TABS[0].label)).toHaveLength(inTabs);
+  });
 });

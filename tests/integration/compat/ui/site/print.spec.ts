@@ -64,5 +64,52 @@ for (const locale of LOCALES) {
       await expect(requests.locator("visible=true")).toHaveCount(1);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     });
+
+    test("prints the example request in the language the reader chose, and only that", async ({
+      page,
+    }) => {
+      const operation = OPERATIONS.find((candidate) => candidate.slug === "post-keys");
+      expect(operation).toBeDefined();
+      await page.goto(referencePath(operation!, locale));
+      await page.getByRole("tab", { name: "Python" }).locator("visible=true").click();
+      await page.emulateMedia({ media: "print" });
+      const main = page.getByRole("main");
+      // Once the page has drawn itself for print, the chosen language prints under its name.
+      await expect(main.getByText("Python", { exact: true }).locator("visible=true")).toHaveCount(
+        1,
+      );
+      await expect(main.getByText("import requests").locator("visible=true")).toHaveCount(1);
+      await expect(main.getByText(COPY[locale]["ref.request"]).locator("visible=true")).toHaveCount(
+        1,
+      );
+      for (const other of ["curl -X POST", "await fetch(", "package main"]) {
+        await expect(main.getByText(other).locator("visible=true")).toHaveCount(0);
+      }
+    });
+
+    test("prints a long example whole, down to its last line", async ({ page }) => {
+      const operation = OPERATIONS.find((candidate) => candidate.slug === "post-keys");
+      expect(operation).toBeDefined();
+      await page.goto(referencePath(operation!, locale));
+      await page.getByRole("tab", { name: "Go" }).locator("visible=true").click();
+      // The boxes around the Go example that cut its text off: on screen it scrolls in one.
+      const last = "fmt.Println(res.Status, string(answer))";
+      const clipped = () =>
+        page.getByRole("main").evaluate((main, line) => {
+          const boxes = [...main.querySelectorAll("*")].filter((element) => {
+            const { overflowY } = getComputedStyle(element);
+            return (
+              (element.textContent ?? "").includes(line) &&
+              ["auto", "scroll", "hidden"].includes(overflowY) &&
+              element.scrollHeight > element.clientHeight + 1
+            );
+          });
+          return boxes.length;
+        }, last);
+      await expect(page.getByText(last).first()).toBeVisible();
+      expect(await clipped()).toBeGreaterThan(0);
+      await page.emulateMedia({ media: "print" });
+      await expect.poll(clipped).toBe(0);
+    });
   });
 }

@@ -7,9 +7,11 @@ import {
   SESSION_COOKIE,
   curlOf,
   goString,
+  jsUrl,
   pythonValue,
   requestOf,
   requestSamples,
+  shellUrl,
   type RequestLanguage,
 } from "./requests";
 import { OPERATIONS, type Operation } from "./spec";
@@ -64,10 +66,12 @@ describe("the example request", () => {
       "js",
       [
         "const url = `${process.env.DAVLOOM_URL}/api/keys/<id>`;",
+        "// On an https:// address the server names the cookie with the __Secure- prefix.",
+        `const cookie = (process.env.DAVLOOM_URL.startsWith("https://") ? "__Secure-" : "") + "${SESSION_COOKIE}";`,
         "const response = await fetch(url, {",
         '  method: "DELETE",',
         "  headers: {",
-        `    cookie: \`${SESSION_COOKIE}=\${process.env.DAVLOOM_SESSION}\`,`,
+        "    cookie: `${cookie}=${process.env.DAVLOOM_SESSION}`,",
         "    origin: process.env.DAVLOOM_URL,",
         "  },",
         "});",
@@ -81,12 +85,15 @@ describe("the example request", () => {
         "",
         "import requests",
         "",
-        'url = os.environ["DAVLOOM_URL"] + "/api/keys/<id>"',
+        'base = os.environ["DAVLOOM_URL"]',
+        'url = base + "/api/keys/<id>"',
+        "# On an https:// address the server names the cookie with the __Secure- prefix.",
+        `cookie = ("__Secure-" if base.startswith("https://") else "") + "${SESSION_COOKIE}"`,
         "response = requests.request(",
         '    "DELETE",',
         "    url,",
-        `    cookies={"${SESSION_COOKIE}": os.environ["DAVLOOM_SESSION"]},`,
-        '    headers={"origin": os.environ["DAVLOOM_URL"]},',
+        '    cookies={cookie: os.environ["DAVLOOM_SESSION"]},',
+        '    headers={"origin": base},',
         ")",
         "print(response.status_code, response.text)",
       ],
@@ -188,19 +195,49 @@ describe("goString", () => {
   it.each([
     ["{}", "`{}`"],
     ['{"a": "b"}', '`{"a": "b"}`'],
+    ["a\nb\tc", "`a\nb\tc`"],
+    ["名字 😀", "`名字 😀`"],
     ["a`b", '"a`b"'],
-  ])("writes %s as %s", (text, literal) => {
+    ["a\r\nb", '"a\\x0d\\x0ab"'],
+    ["a\u0000b", '"a\\x00b"'],
+    ["﻿a", '"\\ufeffa"'],
+    ["名\ud800", '"\\u540d\\ufffd"'],
+    ["😀\udc00", '"\\U0001f600\\ufffd"'],
+    ['"\\', '`"\\`'],
+  ])("writes %j as %s", (text, literal) => {
     expect(goString(text)).toBe(literal);
   });
 
-  it("uses a raw string exactly when the text has no backquote", () => {
+  it("uses a raw string for printable text without a backquote, as it is", () => {
     fc.assert(
       fc.property(fc.string(), (text) => {
         const literal = goString(text);
         expect(literal.startsWith("`")).toBe(!text.includes("`"));
         if (literal.startsWith("`")) expect(literal.slice(1, -1)).toBe(text);
-        else expect(JSON.parse(literal)).toBe(text);
       }),
     );
+  });
+});
+
+describe("shellUrl", () => {
+  it.each([
+    ["/api/keys/<id>", '"$DAVLOOM_URL/api/keys/<id>"'],
+    ["/a b?x=1&y=2", '"$DAVLOOM_URL/a b?x=1&y=2"'],
+    ["/$HOME", `"$DAVLOOM_URL"'/$HOME'`],
+    ["/it's `x` \\ !", `"$DAVLOOM_URL"'/it'\\''s \`x\` \\ !'`],
+    ["name", `"$DAVLOOM_URL"'name'`],
+    ["", '"$DAVLOOM_URL"'],
+  ])("writes %j as %s", (path, word) => {
+    expect(shellUrl(path)).toBe(word);
+  });
+});
+
+describe("jsUrl", () => {
+  it.each([
+    ["/api/keys", "`${process.env.DAVLOOM_URL}/api/keys`"],
+    ["/a`b\\c${d}$e", "`${process.env.DAVLOOM_URL}/a\\`b\\\\c\\${d}$e`"],
+    ["/a\rb", "`${process.env.DAVLOOM_URL}/a\\rb`"],
+  ])("writes %j as %s", (path, literal) => {
+    expect(jsUrl(path)).toBe(literal);
   });
 });
