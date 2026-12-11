@@ -31,27 +31,29 @@ import { referenceNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";
 
 // The examples sit beside the operation on a wide window and under its path on a narrow one.
-const RAIL_BREAKPOINT = "@media (max-width: 1320px)";
+const RAIL_BREAKPOINT = "@media screen and (max-width: 1320px)";
+// On paper the examples print in the text, where the narrow page has room for them.
+const PRINT = "@media print";
 
 const styles = stylex.create({
   layout: {
     width: "100%",
     maxWidth: "84rem",
     marginInline: "auto",
-    paddingInline: spacingVars["--spacing-6"],
-    paddingBlock: spacingVars["--spacing-8"],
+    paddingInline: { default: spacingVars["--spacing-6"], [PRINT]: 0 },
+    paddingBlock: { default: spacingVars["--spacing-8"], [PRINT]: 0 },
     boxSizing: "border-box",
     alignItems: "flex-start",
   },
-  article: { flex: 1, minWidth: 0, maxWidth: "44rem" },
+  article: { flex: 1, minWidth: 0, maxWidth: { default: "44rem", [PRINT]: "none" } },
   rail: {
     position: "sticky",
     top: spacingVars["--spacing-8"],
     width: "28rem",
     flexShrink: 0,
-    display: { default: "flex", [RAIL_BREAKPOINT]: "none" },
+    display: { default: "flex", [RAIL_BREAKPOINT]: "none", [PRINT]: "none" },
   },
-  inline: { display: { default: "none", [RAIL_BREAKPOINT]: "flex" } },
+  inline: { display: { default: "none", [RAIL_BREAKPOINT]: "flex", [PRINT]: "flex" } },
 });
 
 const statusColor = (status: string): "green" | "orange" | "red" | "gray" => {

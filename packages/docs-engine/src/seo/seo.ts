@@ -112,9 +112,11 @@ export const createSeo = <L extends string>(nav: SiteNav<L>, config: DocsSeoConf
     })}\n`;
   };
 
+  /** One part of llms-full.txt: the address it comes from, then its Markdown. */
+  const part = (path: string, markdown: string) =>
+    `<!-- ${origin}${path} -->\n\n${markdown.trim()}`;
+
   const llmsFullTxt = (sourceOf: (page: SitePage) => string): string => {
-    const part = (path: string, markdown: string) =>
-      `<!-- ${origin}${path} -->\n\n${markdown.trim()}`;
     const parts = [
       ...nav.pages.map((doc) => part(nav.docPath(doc, DEFAULT_LOCALE), sourceOf(doc))),
       ...(config.fullExtras ?? []).map((extra) => part(extra.path, extra.markdown())),

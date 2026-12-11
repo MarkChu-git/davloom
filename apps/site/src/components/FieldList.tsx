@@ -30,7 +30,12 @@ const styles = stylex.create({
     outlineColor: { default: null, ":target": colorVars["--color-border"] },
     outlineOffset: { default: null, ":target": spacingVars["--spacing-1"] },
   },
-  anchor: { textDecoration: "none", color: colorVars["--color-text-secondary"] },
+  // A link to the row leads nowhere on paper.
+  anchor: {
+    textDecoration: "none",
+    color: colorVars["--color-text-secondary"],
+    display: { default: null, "@media print": "none" },
+  },
 });
 
 /** The id of a field's row: the list's own prefix and the names down to the field. */

@@ -33,11 +33,17 @@ const styles = stylex.create({
   // same distance from the window's sides (8px) while the drawn edges are not: 17.3px on the left,
   // 18.7px (2.3px less on a phone) on the right. The padding on the right makes the inks equal.
   // The hidden menu button leaves a 4px gap after the last icon, which the 6.6px takes into account.
-  bar: { paddingInlineEnd: { default: "6.6px", "@media (max-width: 760px)": "10.3px" } },
+  // On paper the page prints without the bar and the sidebar, which are for finding a page.
+  bar: {
+    paddingInlineEnd: { default: "6.6px", "@media (max-width: 760px)": "10.3px" },
+    display: { default: null, "@media print": "none" },
+  },
   // The page is prerendered, so which layout it has cannot wait for a script to measure the
   // screen: a sidebar that a script removes on a phone shifts the whole page when it does. The
   // shell is told it is never on a phone, and this hides the sidebar there; the menu has it.
-  sideNav: { display: { default: null, "@media (max-width: 760px)": "none" } },
+  sideNav: {
+    display: { default: null, "@media (max-width: 760px)": "none", "@media print": "none" },
+  },
 });
 
 interface PaletteProps {

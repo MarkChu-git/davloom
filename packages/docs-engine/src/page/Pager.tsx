@@ -9,7 +9,11 @@ import { useEngineT } from "../i18n/context";
 
 const styles = stylex.create({
   // Side by side while two cards fit a row, one above the other on a narrow phone.
-  cards: { gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 14rem), 1fr))" },
+  // Left out on paper, where they lead nowhere.
+  cards: {
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 14rem), 1fr))",
+    display: { default: null, "@media print": "none" },
+  },
 });
 
 export interface PagerTarget {

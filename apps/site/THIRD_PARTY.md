@@ -173,6 +173,17 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Fumadocs: a page on paper
+
+The print styles of `@davloom/docs-engine` follow the guide "Export PDF" of Fumadocs 16.20.1
+(`apps/docs/content/docs/(framework)/[framework]/guides/export-pdf.mdx`): on paper the sidebar
+(and here the top bar, the lists of sections and the pager) is hidden with `@media print`, and an
+accordion prints its title and its content (`PrintingAccordion`); the tabs print every panel under
+its label in the same way. Davloom writes it as StyleX conditions and one hook,
+`usePrinting` in `src/markdown/printing.ts`, which follows `beforeprint`, `afterprint` and the
+`print` media query. No Fumadocs package, component or style is bundled; the idea is used under
+Fumadocs' MIT license, quoted in full in the section on the search above.
+
 ## React Bits: LightRays and BranchedMenu
 
 `src/effects/LightRays.tsx` is the `LightRays` background of

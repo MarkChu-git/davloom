@@ -117,6 +117,9 @@ describe("llms-full.txt of the tiny site", () => {
   });
 });
 
+/** A page's Markdown: its label as a heading. */
+const labelSource = (page: SitePage) => `# ${page.label}`;
+
 describe("llms-full.txt with the host's own parts", () => {
   const withExtras = createSeo(tinyNav, {
     summary: "Tinydocs is a tiny documentation site.",
@@ -126,10 +129,9 @@ describe("llms-full.txt with the host's own parts", () => {
       { path: "/api/one", markdown: () => "# One\n\n`GET /one`" },
     ],
   });
-  const source = (page: SitePage) => `# ${page.label}`;
 
   it("puts them after the pages, each trimmed under its address", () => {
-    const text = withExtras.llmsFullTxt(source);
+    const text = withExtras.llmsFullTxt(labelSource);
     const parts = text.split("\n\n---\n\n");
     expect(parts).toHaveLength(tinyNav.pages.length + 2);
     expect(parts.at(-2)).toBe(
@@ -139,7 +141,9 @@ describe("llms-full.txt with the host's own parts", () => {
   });
 
   it("is the pages alone without them, as before", () => {
-    expect(tinySeo.llmsFullTxt(source).split("\n\n---\n\n")).toHaveLength(tinyNav.pages.length);
+    expect(tinySeo.llmsFullTxt(labelSource).split("\n\n---\n\n")).toHaveLength(
+      tinyNav.pages.length,
+    );
   });
 });
 

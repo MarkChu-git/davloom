@@ -51,7 +51,7 @@ export const zhCN: Messages = {
   "ref.required": "必填",
   "ref.oneOf": "可取值：",
   "ref.fieldLink": "链接到字段 {name}",
-  "ref.refusalBody": "拒绝时的响应体",
+  "ref.refusalBody": "请求被拒绝时返回的内容",
 
   "landing.badge": "可在 Cloudflare 免费运行，无需绑定支付方式",
   "landing.title": "你自己的 WebDAV 网盘，免费运行在 <phrase>Cloudflare Workers 上</phrase>",
