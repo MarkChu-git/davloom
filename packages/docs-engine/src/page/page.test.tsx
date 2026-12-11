@@ -92,7 +92,23 @@ describe("PageActions", () => {
   });
 });
 
+/** A text maker that fails, as a host's generator might on data it does not expect. */
+const unmakeable = (): string => {
+  throw new Error("no text");
+};
+
 describe("PageActions without a Markdown file", () => {
+  it("copies nothing and stays as it was when its text cannot be made", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<PageActions markdown={unmakeable} assistants={assistants} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy page as Markdown" }));
+    });
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Copy page as Markdown" })).toBeDefined();
+  });
+
   it("copies a text made on the press, and offers only the assistants", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });

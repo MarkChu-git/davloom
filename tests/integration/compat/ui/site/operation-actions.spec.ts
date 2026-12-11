@@ -29,33 +29,39 @@ const menu = (page: Page, locale: Locale) =>
 /** The menu rows' own chunk, by its address. */
 const MENU_CHUNK = /\/assets\/PageActionLinks-[^/]*\.js$/;
 
-/** The scripts the page has fetched whose name is the menu rows' own chunk. */
-const menuChunks = (page: Page) =>
-  page.evaluate(
-    (source) =>
-      performance
-        .getEntriesByType("resource")
-        .filter((entry) => new RegExp(source).test(entry.name)).length,
-    MENU_CHUNK.source,
-  );
+/**
+ * Counts the requests the page makes for the menu rows' chunk, from the moment each is issued:
+ * the browser's own Resource Timing list records a fetch only once its answer has fully arrived,
+ * which can be after the menu has opened.
+ */
+const countMenuChunks = (page: Page) => {
+  const count = { requests: 0 };
+  page.on("request", (request) => {
+    if (MENU_CHUNK.test(new URL(request.url()).pathname)) count.requests += 1;
+  });
+  return count;
+};
 
 for (const locale of LOCALES) {
   test.describe(`the actions of an operation in ${locale}`, () => {
     test("open a menu of the two assistants, asked to read this page, on the first press", async ({
       page,
     }) => {
+      const chunks = countMenuChunks(page);
       await page.goto(referencePath(WRITE, locale));
       await expect(trigger(page, locale)).toHaveAttribute("aria-expanded", "false");
-      expect(await menuChunks(page)).toBe(0);
+      // Nothing has asked for the rows' code yet.
+      expect(chunks.requests).toBe(0);
       // A tap or Enter does not point at the button first: the first press itself loads the rows.
       await trigger(page, locale).focus();
       await page.keyboard.press("Enter");
       await expect(menu(page, locale)).toBeVisible();
       await expect(trigger(page, locale)).toHaveAttribute("aria-expanded", "true");
-      expect(await menuChunks(page)).toBe(1);
       const links = menu(page, locale).getByRole("link");
-      // No Markdown file of its own: the menu offers the assistants only.
+      // No Markdown file of its own: the menu offers the assistants only. The popover opens at
+      // once and its rows follow their code, which the press asked for once.
       await expect(links).toHaveCount(2);
+      expect(chunks.requests).toBe(1);
       const prompt = `Read ${SITE}${referencePath(WRITE, locale)} so I can ask questions about it.`;
       await expect(
         menu(page, locale).getByRole("link", { name: COPY[locale]["doc.openClaude"] }),
@@ -73,6 +79,8 @@ for (const locale of LOCALES) {
       await trigger(page, locale).click();
       await expect(menu(page, locale)).toBeVisible();
       await expect(links).toHaveCount(2);
+      // The code that came on the first press serves every later one.
+      expect(chunks.requests).toBe(1);
     });
   });
 }

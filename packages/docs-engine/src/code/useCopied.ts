@@ -18,7 +18,14 @@ export const useCopied = (text: string | (() => string)): [boolean, () => void] 
   const copy = () => {
     // A page served over plain HTTP, other than from localhost, has no clipboard to write to.
     if (typeof navigator.clipboard?.writeText !== "function") return;
-    navigator.clipboard.writeText(typeof text === "function" ? text() : text).then(
+    // A text that cannot be made leaves the button as it was, with nothing copied.
+    let made: string;
+    try {
+      made = typeof text === "function" ? text() : text;
+    } catch {
+      return;
+    }
+    navigator.clipboard.writeText(made).then(
       () => setIsCopied(true),
       () => undefined,
     );
