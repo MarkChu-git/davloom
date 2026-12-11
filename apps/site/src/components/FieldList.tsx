@@ -34,13 +34,26 @@ const styles = stylex.create({
   anchor: {
     textDecoration: "none",
     color: colorVars["--color-text-secondary"],
-    display: { default: null, "@media print": "none" },
+    // A style given here replaces the link's own `inline-flex`, so it is said again.
+    display: { default: "inline-flex", "@media print": "none" },
   },
 });
 
-/** The id of a field's row: the list's own prefix and the names down to the field. */
-export const fieldId = (prefix: string, name: string): string =>
-  `${prefix}-${name}`.replace(/[^A-Za-z0-9_.-]/g, "_");
+/**
+ * A field's name as a part of an id: letters, digits, `_` and `.` as they are, any other character
+ * (`-`, which joins the parts, and `~`, which starts an escape, included) as `~` and its code point
+ * in six hex digits. Two names never give one part, and the names of the API, all letters and
+ * digits, give the ids they always had.
+ */
+const idPart = (name: string): string =>
+  Array.from(name, (char) =>
+    /^[A-Za-z0-9_.]$/.test(char)
+      ? char
+      : `~${(char.codePointAt(0) ?? 0).toString(16).padStart(6, "0")}`,
+  ).join("");
+
+/** The id of a field's row: the list's own prefix and the names down to the field, joined by `-`. */
+export const fieldId = (prefix: string, name: string): string => `${prefix}-${idPart(name)}`;
 
 const FieldRow = ({ field, id }: { field: Field; id: string | undefined }) => {
   const t = useT();

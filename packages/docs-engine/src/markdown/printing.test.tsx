@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { Profiler } from "react";
+import { Profiler, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Accordions } from "./Accordions";
@@ -28,6 +28,21 @@ const fire = (type: "beforeprint" | "afterprint") =>
   act(() => {
     window.dispatchEvent(new Event(type));
   });
+
+/** Whether each accordion section is open, in order. */
+const expanded = () =>
+  screen.getAllByRole("button").map((button) => button.getAttribute("aria-expanded") === "true");
+const section = (title: string) => screen.getByRole("button", { name: title });
+
+/** A counter that keeps its count only while it stays on the page. */
+const Field = ({ name }: { name: string }) => {
+  const [count, setCount] = useState(0);
+  return (
+    <button type="button" aria-label={`Count in ${name}`} onClick={() => setCount(count + 1)}>
+      {count}
+    </button>
+  );
+};
 
 const Probe = () => <span>{usePrinting() ? "printing" : "on screen"}</span>;
 
@@ -71,15 +86,22 @@ describe("printing", () => {
     expect(drawn()).toBe(first + 2);
   });
 
-  it("follows the print media query of a print preview", () => {
+  it.each([
+    ["addEventListener", true],
+    ["addListener, in an older browser", false],
+  ])("follows the print media query of a print preview, by %s", (_, modern) => {
     const listeners = new Set<(event: MediaQueryListEvent) => void>();
-    const media = {
-      matches: false,
-      addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) =>
-        listeners.add(listener),
-      removeEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) =>
-        listeners.delete(listener),
-    };
+    const add = (listener: (event: MediaQueryListEvent) => void) => listeners.add(listener);
+    const remove = (listener: (event: MediaQueryListEvent) => void) => listeners.delete(listener);
+    const media = modern
+      ? {
+          matches: false,
+          addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) =>
+            add(listener),
+          removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) =>
+            remove(listener),
+        }
+      : { matches: false, addListener: add, removeListener: remove };
     vi.stubGlobal(
       "matchMedia",
       vi.fn(() => media),
@@ -91,6 +113,7 @@ describe("printing", () => {
       });
     const { unmount } = render(<Probe />);
     expect(window.matchMedia).toHaveBeenCalledWith("print");
+    expect(listeners.size).toBe(1);
     change(true);
     expect(screen.getByText("printing")).toBeTruthy();
     change(false);
@@ -109,8 +132,9 @@ describe("printing", () => {
       </>,
     );
     expect(screen.getByText("printing")).toBeTruthy();
-    expect(screen.getByText(ITEMS[2].content)).toBeTruthy();
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    for (const button of screen.getAllByRole("button")) {
+      expect(button.getAttribute("aria-expanded")).toBe("true");
+    }
     fire("afterprint");
   });
 
@@ -139,33 +163,64 @@ describe("printing", () => {
   });
 
   it.each([["multiple" as const], ["single" as const]])(
-    "prints every %s accordion section open, each under its title",
+    "prints every %s accordion section open, then gives back what the reader had open",
     (type) => {
       render(<Accordions type={type} items={ITEMS} />);
-      expect(screen.getAllByRole("button")).toHaveLength(ITEMS.length);
+      expect(expanded()).toEqual([true, false, false]);
+      // The reader closes Install and opens Update.
+      act(() => section("Install").click());
+      act(() => section("Update").click());
+      expect(expanded()).toEqual([false, true, false]);
       fire("beforeprint");
-      expect(screen.queryAllByRole("button")).toHaveLength(0);
-      for (const item of ITEMS) {
-        expect(screen.getByText(item.title)).toBeTruthy();
-        expect(screen.getByText(item.content)).toBeTruthy();
-      }
+      expect(expanded()).toEqual([true, true, true]);
+      for (const item of ITEMS) expect(screen.getByText(item.content)).toBeTruthy();
       fire("afterprint");
-      expect(screen.getAllByRole("button")).toHaveLength(ITEMS.length);
+      expect(expanded()).toEqual([false, true, false]);
     },
   );
+
+  it("keeps what a reader typed in an accordion section and in a tab across a print", () => {
+    const items = [
+      { title: "Note", open: true, content: <Field name="accordion" /> },
+      { title: "More", open: false, content: "More text." },
+    ];
+    const tabs = [
+      { label: "First", content: <Field name="tab" /> },
+      { label: "Second", content: "Second text." },
+    ];
+    render(
+      <>
+        <Accordions items={items} />
+        <PersistedTabs group="typed" items={tabs} />
+      </>,
+    );
+    for (const name of ["accordion", "tab"]) {
+      act(() => screen.getByRole("button", { name: `Count in ${name}` }).click());
+    }
+    fire("beforeprint");
+    expect(screen.getByText("Second text.")).toBeTruthy();
+    fire("afterprint");
+    for (const name of ["accordion", "tab"]) {
+      expect(screen.getByRole("button", { name: `Count in ${name}` }).textContent).toBe("1");
+    }
+  });
 
   it("prints every tab, each under its label, and returns to the chosen tab after", () => {
     render(<PersistedTabs group="os" items={TABS} />);
     expect(screen.getAllByRole("tab")).toHaveLength(TABS.length);
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
     expect(screen.queryByText(TABS[1].content)).toBeNull();
+    const inTabs = screen.getAllByText(TABS[1].label).length;
     fire("beforeprint");
-    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    // The row of tabs is hidden by the print style sheet; every panel follows its label.
     for (const item of TABS) {
-      expect(screen.getByText(item.label)).toBeTruthy();
+      expect(screen.getAllByText(item.label)).toHaveLength(inTabs + 1);
       expect(screen.getByText(item.content)).toBeTruthy();
     }
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
     fire("afterprint");
     expect(screen.getAllByRole("tab")).toHaveLength(TABS.length);
+    expect(screen.getAllByText(TABS[1].label)).toHaveLength(inTabs);
     expect(screen.getByText(TABS[0].content)).toBeTruthy();
     expect(screen.queryByText(TABS[1].content)).toBeNull();
   });

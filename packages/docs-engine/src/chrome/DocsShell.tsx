@@ -36,7 +36,8 @@ const styles = stylex.create({
   // On paper the page prints without the bar and the sidebar, which are for finding a page.
   bar: {
     paddingInlineEnd: { default: "6.6px", "@media (max-width: 760px)": "10.3px" },
-    display: { default: null, "@media print": "none" },
+    // A style given here replaces the bar's own `flex`, so it is said again.
+    display: { default: "flex", "@media print": "none" },
   },
   // The page is prerendered, so which layout it has cannot wait for a script to measure the
   // screen: a sidebar that a script removes on a phone shifts the whole page when it does. The

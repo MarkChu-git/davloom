@@ -1,9 +1,8 @@
 import { Collapsible, CollapsibleGroup } from "@astryxdesign/core/Collapsible";
-import { VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { usePrinting } from "./printing";
 
 const styles = stylex.create({
@@ -18,7 +17,8 @@ export interface AccordionItem {
 
 /**
  * Sections that open and close, with a rule between them (Fumadocs' Accordions). On paper, every
- * section prints open: its title, then its content.
+ * section prints open; what the reader had open and closed comes back after, and nothing inside a
+ * section is drawn anew, since only the group's open sections change.
  */
 export const Accordions = ({
   items,
@@ -28,24 +28,19 @@ export const Accordions = ({
   type?: "single" | "multiple";
 }) => {
   const printing = usePrinting();
-  const open = items.filter((item) => item.open).map((item) => item.title);
-  if (printing) {
-    return (
-      <VStack gap={3} xstyle={styles.group}>
-        {items.map((item) => (
-          <VStack key={item.title} gap={2}>
-            <Text weight="semibold">{item.title}</Text>
-            {item.content}
-          </VStack>
-        ))}
-      </VStack>
-    );
-  }
+  const [chosen, setChosen] = useState<readonly string[]>(() =>
+    items.filter((item) => item.open).map((item) => item.title),
+  );
+  // A group of one open section opens the first written open, as before.
+  const reader = type === "single" ? chosen.slice(0, 1) : chosen;
   return (
     <CollapsibleGroup
       hasDividers
       type={type}
-      defaultValue={type === "single" ? open[0] : open}
+      value={printing ? items.map((item) => item.title) : [...reader]}
+      onChange={(value) =>
+        setChosen(typeof value === "string" ? (value === "" ? [] : [value]) : value)
+      }
       xstyle={styles.group}
     >
       {items.map((item) => (

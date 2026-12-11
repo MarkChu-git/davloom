@@ -33,6 +33,13 @@ for (const locale of LOCALES) {
       await expect(main.getByText(words.answer)).toBeHidden();
       await expect(main.getByText(words.tabs[1])).toHaveCount(0);
       await expect(main.getByRole("link", { name: NEXT[locale] })).toHaveCount(1);
+      // The print styles leave the screen as it was: the bar and the pager keep their own layout.
+      await expect(bar(page, locale).nav).toHaveCSS("display", "flex");
+      const pager = main
+        .locator(".astryx-grid")
+        .filter({ has: page.getByRole("link", { name: NEXT[locale] }) })
+        .last();
+      await expect(pager).toHaveCSS("display", "grid");
       await page.emulateMedia({ media: "print" });
       await expect(bar(page, locale).nav).toBeHidden();
       await expect(sidebarOf(page, locale)).toBeHidden();

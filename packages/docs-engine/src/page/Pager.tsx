@@ -12,7 +12,8 @@ const styles = stylex.create({
   // Left out on paper, where they lead nowhere.
   cards: {
     gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 14rem), 1fr))",
-    display: { default: null, "@media print": "none" },
+    // The Grid draws itself as a grid; a style given here replaces that, so it is said again.
+    display: { default: "grid", "@media print": "none" },
   },
 });
 

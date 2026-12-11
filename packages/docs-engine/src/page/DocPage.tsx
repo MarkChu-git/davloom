@@ -39,7 +39,8 @@ const styles = stylex.create({
   // starts at the edge of the text above it, not 12px in.
   flush: {
     marginInlineStart: `calc(${spacingVars["--spacing-3"]} * -1)`,
-    display: { default: null, [PRINT]: "none" },
+    // A style given here replaces the stack's own `flex`, so it is said again.
+    display: { default: "flex", [PRINT]: "none" },
   },
   article: { flex: 1, minWidth: 0, maxWidth: "46rem" },
   // Under 1180px the rail has no room beside the page, so its list moves above the text.

@@ -31,14 +31,17 @@ const listen = () => {
   media = typeof window.matchMedia === "function" ? window.matchMedia("print") : undefined;
   window.addEventListener("beforeprint", start);
   window.addEventListener("afterprint", end);
-  media?.addEventListener("change", change);
+  // Safari before 14 has only the older `addListener` on a media query.
+  if (typeof media?.addEventListener === "function") media.addEventListener("change", change);
+  else media?.addListener(change);
   printing = media?.matches === true;
 };
 
 const unlisten = () => {
   window.removeEventListener("beforeprint", start);
   window.removeEventListener("afterprint", end);
-  media?.removeEventListener("change", change);
+  if (typeof media?.removeEventListener === "function") media.removeEventListener("change", change);
+  else media?.removeListener(change);
   media = undefined;
   printing = false;
 };

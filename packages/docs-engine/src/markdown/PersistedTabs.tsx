@@ -3,13 +3,17 @@ import { VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { useId, type ReactNode } from "react";
+import { Fragment, useId, type ReactNode } from "react";
 import { usePrinting } from "./printing";
 import { useTabChoice } from "./tabStore";
 
 const styles = stylex.create({
   tabs: { marginBlock: spacingVars["--spacing-4"] },
   panel: { paddingBlockStart: spacingVars["--spacing-3"] },
+  // On paper every panel prints under its own label, so the row of tabs is left out.
+  // A style given here replaces the list's own `flex`, so it is said again.
+  list: { display: { default: "flex", "@media print": "none" } },
+  label: { paddingBlockStart: spacingVars["--spacing-3"] },
 });
 
 export interface TabItem {
@@ -19,7 +23,9 @@ export interface TabItem {
 
 /**
  * Tabs whose choice is kept: another set of tabs with the same `group` (by default, the same
- * labels) opens on it too, now and on the next page. On paper, every tab prints, each under its label.
+ * labels) opens on it too, now and on the next page. On paper, every tab prints, each under its
+ * label; the chosen panel stays as it is (nothing in it is drawn anew), the others join it while
+ * the page prints.
  */
 export const PersistedTabs = ({ group, items }: { group: string; items: readonly TabItem[] }) => {
   const id = useId();
@@ -28,23 +34,10 @@ export const PersistedTabs = ({ group, items }: { group: string; items: readonly
     items.map((item) => item.label),
   );
   const panelId = (label: string) => `${id}-${items.findIndex((item) => item.label === label)}`;
-  const current = items.find((item) => item.label === selected);
   const printing = usePrinting();
-  if (printing) {
-    return (
-      <VStack gap={3} xstyle={styles.tabs}>
-        {items.map((item) => (
-          <VStack key={item.label} gap={2}>
-            <Text weight="semibold">{item.label}</Text>
-            {item.content}
-          </VStack>
-        ))}
-      </VStack>
-    );
-  }
   return (
     <VStack xstyle={styles.tabs}>
-      <TabList value={selected} onChange={select} role="tablist" hasDivider>
+      <TabList value={selected} onChange={select} role="tablist" hasDivider xstyle={styles.list}>
         {items.map((item) => (
           <Tab
             key={item.label}
@@ -54,9 +47,24 @@ export const PersistedTabs = ({ group, items }: { group: string; items: readonly
           />
         ))}
       </TabList>
-      <VStack role="tabpanel" id={panelId(selected)} xstyle={styles.panel}>
-        {current?.content}
-      </VStack>
+      {items.map((item) =>
+        item.label === selected || printing ? (
+          <Fragment key={item.label}>
+            {printing ? (
+              <Text weight="semibold" xstyle={styles.label}>
+                {item.label}
+              </Text>
+            ) : null}
+            <VStack
+              role={item.label === selected ? "tabpanel" : undefined}
+              id={item.label === selected ? panelId(item.label) : undefined}
+              xstyle={styles.panel}
+            >
+              {item.content}
+            </VStack>
+          </Fragment>
+        ) : null,
+      )}
     </VStack>
   );
 };
