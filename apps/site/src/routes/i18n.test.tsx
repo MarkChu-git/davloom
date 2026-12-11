@@ -286,7 +286,14 @@ describe("the bar and the menu in Chinese", () => {
     await user.click(screen.getByRole("button", { name: "搜索文档" }));
     const input = await screen.findByRole("combobox");
     await user.type(input, "反向代理");
-    await user.click(await screen.findByText("放在反向代理之后"));
+    // The words the search met are marked, so the heading is text in several elements of its option.
+    await user.click(
+      await screen.findByText(
+        (_, element) =>
+          element?.getAttribute("role") === "option" &&
+          (element.textContent ?? "").startsWith("放在反向代理之后"),
+      ),
+    );
     await waitFor(() => expect(router.state.location.pathname).toBe("/zh/docs/deployment/docker"));
     expect(router.state.location.hash).toBe(chineseAnchor("deployment/docker", "放在反向代理之后"));
   });

@@ -239,8 +239,13 @@ describe("the search", () => {
     await user.keyboard("{Control>}k{/Control}");
     const input = await screen.findByRole("combobox");
     await user.type(input, "docker");
+    // The words the search met are marked, so the detail is text in several elements of its option.
     await screen.findByText(
-      "Run it on your own machine with Docker, keeping files in any S3-compatible store.",
+      (_, element) =>
+        element?.getAttribute("role") === "option" &&
+        (element.textContent ?? "").includes(
+          "Run it on your own machine with Docker, keeping files in any S3-compatible store.",
+        ),
     );
     await user.keyboard("{ArrowDown}{Enter}");
     await waitFor(() => expect(router.state.location.pathname).toBe("/docs/deployment/docker"));
@@ -251,7 +256,12 @@ describe("the search", () => {
     const router = await openSite("/");
     await user.keyboard("{Control>}k{/Control}");
     await user.type(await screen.findByRole("combobox"), "/api/keys");
-    await screen.findByText(/POST \/api\/keys: Creates an API Key/);
+    // The words the search met are marked, so the detail is text in several elements of its option.
+    await screen.findByText(
+      (_, element) =>
+        element?.getAttribute("role") === "option" &&
+        /POST \/api\/keys: Creates an API Key/.test(element.textContent ?? ""),
+    );
     await user.keyboard("{ArrowDown}{Enter}");
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/reference\/.+-keys/));
   });
