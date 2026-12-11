@@ -10,6 +10,7 @@ import {
   type TrailStep,
   type TreeStep,
 } from "./tree";
+import { askAbout, assistantHref } from "./assistant";
 
 // What a site's documentation holds and in which order, as pure functions of its description
 // (`defineDocsSite`). They read no file and use no bundler feature, so a build script and a bundler
@@ -292,19 +293,13 @@ export const createSiteNav = <L extends string>(
     return `${repository.url}/issues/new?${query}`;
   };
 
-  // ChatGPT takes the prompt in `prompt`; it redirects the older `q` to it, and that redirect can lose
-  // the text (Fumadocs moved its link to `prompt` for this reason).
   const assistantUrl = (
     assistant: "claude" | "chatgpt",
     page: SitePage,
     locale: L = DEFAULT_LOCALE,
   ): string => {
     const markdownUrl = `${origin}${markdownPath(page, locale)}`;
-    const prompt =
-      site.assistantPrompt?.(markdownUrl) ?? `Read ${markdownUrl} so I can ask questions about it.`;
-    return assistant === "claude"
-      ? `https://claude.ai/new?${new URLSearchParams({ q: prompt })}`
-      : `https://chatgpt.com/?${new URLSearchParams({ prompt, hints: "search" })}`;
+    return assistantHref(assistant, site.assistantPrompt?.(markdownUrl) ?? askAbout(markdownUrl));
   };
 
   return {

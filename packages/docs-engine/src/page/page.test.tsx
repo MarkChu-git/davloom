@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocsEngineProvider } from "../i18n/context";
 import { headingsOf } from "../markdown/headings";
 import { DocPage, shownHeadings, tocItems } from "./DocPage";
+import { askAbout, assistantHref } from "../site/assistant";
+import { LazyPageActions } from "./LazyPageActions";
 import { PageActions } from "./PageActions";
 import { Pager } from "./Pager";
 
@@ -84,6 +86,96 @@ describe("PageActions", () => {
     await waitFor(() =>
       expect(screen.queryByRole("link", { name: "Ask Claude about this page" })).toBeNull(),
     );
+  });
+});
+
+describe("LazyPageActions", () => {
+  it("copies the Markdown at once, before the menu's code has come", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<LazyPageActions markdown="# Op" assistants={assistants} />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy page as Markdown" }));
+    await screen.findByRole("button", { name: "Copied to clipboard" });
+    expect(writeText).toHaveBeenCalledWith("# Op");
+  });
+
+  it("says what its button opens before the menu has loaded, and opens it on the first press", async () => {
+    render(<LazyPageActions markdown="x" assistants={assistants} />);
+    const button = screen.getByRole("button", { name: "Ask AI or view source" });
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    // In a test, React retries a part that waited for its code only for an update inside `act`.
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    // The first press fetches the menu's code, which takes a moment the first time.
+    const claude = await screen.findByRole(
+      "link",
+      { name: "Ask Claude about this page" },
+      { timeout: 4000 },
+    );
+    expect(claude.getAttribute("href")).toBe(assistants.claude);
+    expect(screen.getByRole("link", { name: /ChatGPT/ }).getAttribute("href")).toBe(
+      assistants.chatgpt,
+    );
+    // Without a Markdown file, the menu offers none.
+    expect(screen.queryByRole("link", { name: "View page as Markdown" })).toBeNull();
+    // The popover has taken the button over: it says the menu is open.
+    await waitFor(() => expect(button.getAttribute("aria-expanded")).toBe("true"));
+  });
+
+  it("offers the Markdown file when the page has one", async () => {
+    render(<LazyPageActions markdown="x" viewHref="/hi.md" assistants={assistants} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Ask AI or view source" }));
+    });
+    const file = await screen.findByRole(
+      "link",
+      { name: "View page as Markdown" },
+      { timeout: 4000 },
+    );
+    expect(file.getAttribute("href")).toBe("/hi.md");
+  });
+
+  it("closes the menu after a link is followed, and leaves the click to the browser", async () => {
+    render(<LazyPageActions markdown="x" assistants={assistants} />);
+    const button = screen.getByRole("button", { name: "Ask AI or view source" });
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    const claude = await screen.findByRole(
+      "link",
+      { name: "Ask Claude about this page" },
+      { timeout: 4000 },
+    );
+    let cancelledByPage: boolean | undefined;
+    const observe = (event: Event) => {
+      cancelledByPage = event.defaultPrevented;
+      event.preventDefault();
+    };
+    document.addEventListener("click", observe);
+    fireEvent.click(claude);
+    document.removeEventListener("click", observe);
+    expect(cancelledByPage).toBe(false);
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Ask Claude about this page" })).toBeNull(),
+    );
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("assistantHref", () => {
+  it.each([
+    [
+      "claude",
+      "https://claude.ai/new?q=Read+https%3A%2F%2Fx.example%2Fp+so+I+can+ask+questions+about+it.",
+    ],
+    [
+      "chatgpt",
+      "https://chatgpt.com/?prompt=Read+https%3A%2F%2Fx.example%2Fp+so+I+can+ask+questions+about+it.&hints=search",
+    ],
+  ] as const)("asks %s to read a page at its address", (assistant, href) => {
+    expect(assistantHref(assistant, askAbout("https://x.example/p"))).toBe(href);
   });
 });
 

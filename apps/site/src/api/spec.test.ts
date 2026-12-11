@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import openApi from "./openapi.json";
 import { curlOf } from "./requests";
 import {
+  MAP_KEY,
   OPERATIONS,
   OPERATION_GROUPS,
   REFERENCE_PATHS,
@@ -221,6 +222,48 @@ describe("fields", () => {
       ["b", false],
       ["c", false],
     ]);
+  });
+
+  it.each([
+    [{ type: "number" }, "number", []],
+    [{ anyOf: [{ type: "string" }, { type: "boolean" }] }, "string | boolean", []],
+    [
+      { type: "object", properties: { size: { type: "number" } }, required: ["size"] },
+      "object",
+      ["size"],
+    ],
+  ])("lists the values of a map of %j under %s", (values, type, children) => {
+    const list = fields({
+      type: "object",
+      properties: { name: { type: "string" } },
+      additionalProperties: values,
+    });
+    expect(list.map((field) => field.name)).toEqual(["name", MAP_KEY]);
+    const map = list[1];
+    expect([map?.type, map?.required, map?.children.map((child) => child.name)]).toEqual([
+      type,
+      false,
+      children,
+    ]);
+  });
+
+  it.each([[true], [false], [undefined]])(
+    "lists nothing more for additionalProperties %j, which names no values",
+    (more) => {
+      expect(fields({ type: "object", properties: { a: {} }, additionalProperties: more })).toEqual(
+        fields({ type: "object", properties: { a: {} } }),
+      );
+    },
+  );
+
+  it.each([
+    ["postRegistrationImport", "number"],
+    ["getBackends", "string | boolean"],
+  ])("shows the maps of the API: %s's values are %s", (id, type) => {
+    const map = walk(operation(id).responses[0]?.fields ?? []).find(
+      (field) => field.name === MAP_KEY,
+    );
+    expect(map?.type).toBe(type);
   });
 
   it("stops descending below four levels", () => {

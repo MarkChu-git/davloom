@@ -221,6 +221,34 @@ describe("the API reference", () => {
     },
   );
 
+  it.each([
+    [
+      "/reference/post-keys",
+      "Page actions",
+      "Copy page as Markdown",
+      ["Copy the request body's TypeScript type", "Copy the response's TypeScript type"],
+    ],
+    [
+      "/zh/reference/post-keys",
+      "页面操作",
+      "复制本页 Markdown",
+      ["复制请求体的 TypeScript 类型", "复制响应的 TypeScript 类型"],
+    ],
+  ])("offers the page actions of %s, and its types to copy", async (path, group, copy, types) => {
+    await openSite(path);
+    const actions = screen.getByRole("group", { name: group });
+    expect(actions.textContent).toContain(copy);
+    for (const label of types) expect(screen.getByRole("button", { name: label })).toBeDefined();
+  });
+
+  it("lists the values of a map under the name any key has", async () => {
+    await openSite("/reference/get-backends");
+    expect(screen.getByText("[key: string]")).toBeDefined();
+    expect(
+      document.getElementById("response-200-config-~00005bkey~00003a~000020string~00005d"),
+    ).not.toBeNull();
+  });
+
   it("lists the query parameters of an operation", async () => {
     await openSite("/reference/get-audit");
     expect(screen.getByRole("heading", { level: 2, name: "Query parameters" })).toBeDefined();
