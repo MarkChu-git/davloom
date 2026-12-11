@@ -156,7 +156,7 @@ test.describe("the outline", () => {
       await page.goto(`${prefix(locale)}/docs/deployment/docker`);
       for (const text of HEADINGS[locale]) {
         await outline(page, locale).getByRole("link", { name: text, exact: true }).click();
-        const id = new URL(page.url()).hash.slice(1);
+        const id = decodeURIComponent(new URL(page.url()).hash.slice(1));
         expect(id, text).not.toBe("");
         const heading = page.locator(`[id="${id}"]`);
         await expect(heading).toHaveText(text);

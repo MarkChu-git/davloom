@@ -141,13 +141,23 @@ const CASES: readonly (readonly [string, string, Shape[]])[] = [
   ],
   [
     "headings in components, numbered across the page",
-    "## 安装\n\n<Callout>\n\n## 配置\n\n</Callout>\n",
+    "## 安装\n\n<Callout>\n\n## 安装\n\n</Callout>\n",
     [
       {
-        markdown: `## 安装${anchor("section")}\n\n${fence(0)}`,
-        slots: [["<Callout>", { markdown: `## 配置${anchor("section-1")}`, slots: [] }]],
+        markdown: `## 安装${anchor("安装")}\n\n${fence(0)}`,
+        slots: [["<Callout>", { markdown: `## 安装${anchor("安装-1")}`, slots: [] }]],
       },
     ],
+  ],
+  [
+    "a heading with its own anchor, and one left out of the table of contents",
+    "## Install [#setup]\n\n## Changelog [!toc]\n",
+    [{ markdown: `## Install${anchor("setup")}\n\n## Changelog${anchor("changelog")}`, slots: [] }],
+  ],
+  [
+    "a heading only the table of contents shows, with a component in it",
+    "Before\n\n## Use <Badge>new</Badge> [toc]\n\nAfter\n",
+    [{ markdown: "Before\n\n\n\nAfter", slots: [] }],
   ],
   [
     "a heading with a closing run of #",
@@ -221,7 +231,7 @@ describe("remarkDocsBody", () => {
   });
 
   it.each([
-    ["an indented heading inside a component", "<Callout>\n  ## Title\n</Callout>\n", 2],
+    ["an indented heading inside a component", "<Callout>\n    ## Title\n</Callout>\n", 2],
     ["a heading underlined with =", "Title\n=====\n", 1],
   ])("stops on %s, with the line", (_, source, line) => {
     expect(() => treeOf(source)).toThrow(`page.mdx:${line}: write this heading as "## Title"`);
@@ -253,12 +263,29 @@ describe("remarkDocsBody", () => {
   // The anchors written into the Markdown are those the table of contents and the search find in
   // the page's Markdown, for any run of headings and paragraphs, in or out of components.
   it("anchors every heading as headingsOf does, for any page", () => {
-    const word = fc.constantFrom("Install", "安装", "Use it", "配置", "FAQ", "Install");
+    const word = fc.constantFrom(
+      "Install",
+      "安装",
+      "Use it",
+      "配置",
+      "FAQ",
+      "Install",
+      "Learn C#",
+      "C# ##",
+      "a _b_ c",
+      "`code` here",
+      "\\[l\\](u)",
+      "x [#a_b]",
+      "x [#-_a_-]",
+      "x [#a&quot;b]",
+      "x [#*y*]",
+    );
     const block = fc.oneof(
       word.map((text) => `## ${text}`),
-      word.map((text) => `### ${text}`),
+      word.map((text) => `  ### ${text}`),
       word.map((text) => `Some ${text}.`),
       word.map((text) => `<Callout>\n\n## ${text}\n\n</Callout>`),
+      fc.constant("```\n```js\n# fake\n```"),
     );
     fc.assert(
       fc.property(fc.array(block, { minLength: 1, maxLength: 12 }), (blocks) => {
@@ -269,7 +296,8 @@ describe("remarkDocsBody", () => {
             if (typeof item === "object" && !Array.isArray(item)) {
               for (const line of item.markdown.split("\n")) {
                 const at = line.indexOf(ANCHOR_MARK);
-                if (at !== -1) written.push(line.slice(at + 1, -1));
+                // The anchor is written with its punctuation escaped, which the renderer reads.
+                if (at !== -1) written.push(line.slice(at + 1, -1).replaceAll(/\\(.)/g, "$1"));
               }
               collect(item.slots);
             } else if (Array.isArray(item)) {

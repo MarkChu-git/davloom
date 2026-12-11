@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { Accordions as AccordionGroup } from "../markdown/Accordions";
-import { Callout as Box, isCalloutKind, type CalloutKind } from "../markdown/Callout";
+import { Callout as Box, calloutKindOf } from "../markdown/Callout";
 import { CardGrid } from "../markdown/CardGrid";
 import { DocMarkdown } from "../markdown/DocMarkdown";
 import { MarkdownExtensionProvider, type MarkdownExtension } from "../markdown/extension";
@@ -78,13 +78,6 @@ export const DocsMdxBody = ({ markdown, children }: { markdown: string; children
 /** One piece of JSX in a run of Markdown: what `DocsMdxBody` draws in its place. */
 export const DocsMdxSlot = ({ children }: { children?: ReactNode }) => <>{children}</>;
 
-/** Fumadocs' names of the kinds of a callout, and this engine's. */
-const CALLOUT_ALIASES: Readonly<Record<string, CalloutKind>> = {
-  warn: "warning",
-  error: "danger",
-  idea: "tip",
-};
-
 /**
  * A boxed note: `<Callout type="warn" title="Before you start">…</Callout>`. `type` (or `kind`) is
  * one of `note`, `info`, `tip`, `important`, `warning`, `danger` and `success`, or Fumadocs'
@@ -101,10 +94,8 @@ export const Callout = ({
   title?: string;
   children?: ReactNode;
 }) => {
-  const name = kind ?? type ?? "info";
-  const resolved = CALLOUT_ALIASES[name] ?? name;
   return (
-    <Box kind={isCalloutKind(resolved) ? resolved : "info"} title={title}>
+    <Box kind={calloutKindOf(kind ?? type ?? "info") ?? "info"} title={title}>
       {children}
     </Box>
   );

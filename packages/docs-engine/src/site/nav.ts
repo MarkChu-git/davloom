@@ -1,4 +1,5 @@
 import type { SiteGroup, SitePage, DocsSite, PageTranslation } from "./config";
+import { fenceAfter } from "../markdown/headings";
 import { createLocales, type DocsLocales } from "./locales";
 
 // What a site's documentation holds and in which order, as pure functions of its description
@@ -133,25 +134,20 @@ export const mapLinkDestinations = (text: string, map: (href: string) => string)
   return out + text.slice(copied);
 };
 
-/** The marks a line opens or closes a code fence with, or `undefined` for any other line. */
-const fenceMarks = (line: string): string | undefined => /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-
 /**
  * The Markdown with each piece of its prose replaced by `map(piece)`: code, fenced or inline, is
- * left alone. A piece is a line, or the part of a line between two spans of inline code.
+ * left alone. A piece is a line, or the part of a line between two spans of inline code. Fences
+ * open and close as `headingsOf` reads them (`fenceAfter`), so the page's links, its graph and
+ * its outline read the same prose.
  */
 export const mapProse = (markdown: string, map: (piece: string) => string): string => {
   let fence: string | undefined;
   return markdown
     .split("\n")
     .map((line) => {
-      const opening = fenceMarks(line);
-      if (opening !== undefined) {
-        if (fence === undefined) fence = opening;
-        else if (opening.startsWith(fence)) fence = undefined;
-        return line;
-      }
-      if (fence !== undefined) return line;
+      const before = fence;
+      fence = fenceAfter(line, fence);
+      if (before !== undefined || fence !== undefined) return line;
       // Text outside inline code is every other piece of the line once it is split on backticks.
       return line
         .split(/(`[^`]*`)/)

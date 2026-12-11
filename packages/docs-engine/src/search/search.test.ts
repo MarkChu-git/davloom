@@ -2,6 +2,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import type { DocsSearchResult } from "../chrome/host";
+import { headingsOf } from "../markdown/headings";
 import { tinyContent, tinyNav } from "../site/fixture";
 import {
   buildIndex,
@@ -207,10 +208,18 @@ describe("sectionTexts", () => {
     ["[a [b](c)", "a [b"],
     ["!![i](j)", "!i"],
     ["1. first", "first"],
-    ["   ### Not a heading in a list?", "Not a heading in a list?"],
     ["> quoted", "quoted"],
   ])("reads the line %j as %j", (line, expected) => {
     expect(sectionTexts(line)[0]?.text).toBe(expected);
+  });
+
+  it("starts a section at a heading indented up to three spaces, as headingsOf finds it", () => {
+    const markdown = "   ### Indented\n\nbody\n\n```\n```js\n# in code\n```\nafter";
+    expect(sectionTexts(markdown)).toEqual([
+      { level: 0, text: "" },
+      { level: 3, text: "body ```js # in code after" },
+    ]);
+    expect(headingsOf(markdown).map((heading) => heading.level)).toEqual([3]);
   });
 
   it("is what the regular expressions it replaces made of a page, on pages made of their own pieces", () => {
@@ -225,13 +234,24 @@ describe("sectionTexts", () => {
       const sections: { level: number; lines: string[] }[] = [{ level: 0, lines: [] }];
       let fence: string | undefined;
       for (const line of markdown.split("\n")) {
-        const opening = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-        if (opening !== undefined) {
-          if (fence === undefined) fence = opening;
-          else if (opening.startsWith(fence)) fence = undefined;
-          continue;
+        // Fences as the renderer reads them: any info string of one line opens one, and only a run
+        // of as many or more of the same marks, with nothing but spaces or tabs after it, closes it.
+        if (fence === undefined) {
+          const opening = /^ {0,3}(`{3,}|~{3,})([\s\S]*)$/.exec(line);
+          const marks = opening?.[1];
+          if (marks !== undefined && !/[\r\u2028\u2029]/.test(opening?.[2] ?? "")) {
+            fence = marks;
+            continue;
+          }
+        } else {
+          const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
+          if (closing !== undefined && closing[0] === fence[0] && closing.length >= fence.length) {
+            fence = undefined;
+            continue;
+          }
         }
-        const heading = fence === undefined ? /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line) : null;
+        const heading =
+          fence === undefined ? /^ {0,3}(#{1,6})\s+(.+?)(?:\s*[ \t]#+)?\s*$/.exec(line) : null;
         if (heading !== null) sections.push({ level: heading[1]?.length ?? 1, lines: [] });
         else sections.at(-1)?.lines.push(fence === undefined ? plain(line) : line);
       }

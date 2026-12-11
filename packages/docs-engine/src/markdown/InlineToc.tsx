@@ -27,7 +27,9 @@ const styles = stylex.create({
 /** The headings of the page as a list that opens and closes, as Fumadocs' InlineTOC. */
 export const InlineToc = () => {
   const t = useEngineT();
-  const headings = usePageHeadings().filter((heading) => heading.level > 1);
+  const headings = usePageHeadings().filter(
+    (heading) => heading.level > 1 && heading.toc !== "hidden",
+  );
   return (
     <Collapsible
       defaultIsOpen

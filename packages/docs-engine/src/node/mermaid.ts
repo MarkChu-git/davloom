@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS, mermaidConfig, type MermaidSettings } from "../mermai
 import { mergeSchemes } from "../mermaid/merge";
 import { sanitizeSvg } from "../mermaid/sanitize";
 import { diagramKey } from "../mermaid/source";
+import { pageSourceFromDisk } from "./source";
 
 // Draws the Mermaid diagrams of a site when it is built: the official `mermaid` package in a
 // headless Chromium that Playwright starts, each diagram in the light and the dark palette, cleaned
@@ -340,6 +341,11 @@ export const asServedScript = (code: string, names: ReadonlySet<string>): string
 export interface DocsMermaidOptions extends Omit<MermaidRenderOptions, "sources"> {
   /** The Markdown files whose diagrams are drawn, by absolute path. */
   readonly files: readonly string[];
+  /**
+   * The one folder includes read from, as `docsMdx` takes it: given, each file's includes are taken
+   * in first, so a diagram in an included file is drawn too.
+   */
+  readonly includeRoot?: string;
 }
 
 /** The part of a Vite plugin's context the plugin uses. */
@@ -379,7 +385,13 @@ export const docsMermaid = (options: DocsMermaidOptions) => {
   };
   const servedDir = (version: string): string => `${config.build.assetsDir}/mermaid-${version}`;
   const draw = async (): Promise<Record<string, string>> => {
-    const texts = await Promise.all(options.files.map((file) => readFile(file, "utf8")));
+    const texts = await Promise.all(
+      options.files.map(async (file) => {
+        const text = await readFile(file, "utf8");
+        const root = options.includeRoot;
+        return root === undefined ? text : pageSourceFromDisk(text, file, root);
+      }),
+    );
     return renderMermaid({ ...options, settings, sources: texts.flatMap(mermaidSources) });
   };
   return {

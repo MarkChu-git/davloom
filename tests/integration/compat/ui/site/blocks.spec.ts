@@ -306,8 +306,94 @@ test.describe("the list of sections a page holds inside its text", () => {
       await fold.click();
       await expect(links.first()).toBeVisible();
       await links.nth(1).click();
-      const id = new URL(page.url()).hash.slice(1);
+      const id = decodeURIComponent(new URL(page.url()).hash.slice(1));
       await expect(page.locator(`[id="${id}"]`)).toBeInViewport();
     });
   }
 });
+
+/** What the guide's sections on headings, includes and frontmatter say in each language. */
+const AUTHORING = {
+  en: {
+    warnTitle: "Pages moved from Fumadocs",
+    warnBody: "Keep their callouts as they are.",
+    ownAnchor: "A heading with an anchor of its own",
+    hidden: "a-heading-left-out-of-the-list-of-sections",
+    note: "This paragraph lives in its own file",
+    title: "Files and code blocks",
+    description: "A file tree shows the layout of a project",
+  },
+  "zh-CN": {
+    warnTitle: "从 Fumadocs 搬过来的页面",
+    warnBody: "提示块原样保留即可。",
+    ownAnchor: "自己指定锚点的标题",
+    hidden: "不出现在章节列表里的标题",
+    note: "这段文字单独存放在",
+    title: "文件和代码块",
+    description: "文件树展示项目的目录结构",
+  },
+} as const satisfies Record<Locale, unknown>;
+
+/** The links to a heading that are not the heading's own link: those of the lists of sections. */
+const listLinks = (page: Page, id: string) =>
+  page.locator(`a[href="#${encodeURIComponent(id)}"]:not(:is(h1, h2, h3, h4, h5, h6) a)`);
+
+for (const locale of LOCALES) {
+  const words = AUTHORING[locale];
+  test.describe(`what a writer adds to a page in ${locale}`, () => {
+    test("a callout named as Fumadocs names it takes its title from the brackets", async ({
+      page,
+    }) => {
+      await page.goto(guide(locale));
+      const callout = page
+        .getByRole("tabpanel")
+        .filter({ hasText: words.warnBody, hasNotText: ":::warn" })
+        .first();
+      await expect(callout).toContainText(words.warnTitle);
+      await expect(callout).not.toContainText(COPY[locale]["callout.warning"]);
+    });
+
+    test("a heading keeps the anchor written after it, and [!toc] keeps one out of the list of sections", async ({
+      page,
+    }) => {
+      await page.goto(guide(locale));
+      const own = page.getByRole("heading", { level: 3, name: words.ownAnchor });
+      await expect(own).toHaveAttribute("id", "own-anchor");
+      // The marks are read, not shown.
+      await expect(own).not.toContainText("[#own-anchor]");
+      const hidden = page.locator(`[id="${words.hidden}"]`);
+      await expect(hidden).toHaveCount(1);
+      await expect(hidden).not.toContainText("[!toc]");
+      expect(await listLinks(page, "own-anchor").count()).toBeGreaterThan(0);
+      await expect(listLinks(page, words.hidden)).toHaveCount(0);
+      await page.goto(`${guide(locale)}#own-anchor`);
+      await expect(own).toBeInViewport();
+    });
+
+    test("a page shows the text and the code it includes from other files", async ({ page }) => {
+      await page.goto(guide(locale));
+      await expect(page.getByText(words.note).first()).toBeVisible();
+      const setup = page
+        .locator("pre")
+        .filter({ hasText: "bun install --frozen-lockfile" })
+        .locator("xpath=..")
+        .first();
+      await expect(setup).toContainText("setup.sh");
+      await expect(setup).toContainText("bun run check");
+      // Only the region: not the comment above it, nor its markers.
+      await expect(setup).not.toContainText("region");
+      await expect(setup).not.toContainText("The commands that set up");
+    });
+
+    test("a page that starts with frontmatter shows its title and description, not the block", async ({
+      page,
+    }) => {
+      await page.goto(pageAt(locale, "/docs/writing/code").path);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(words.title);
+      await expect(page.getByText(words.description).first()).toBeVisible();
+      const text = await page.getByRole("main").innerText();
+      expect(text).not.toContain("title: ");
+      expect(text).not.toContain("description: ");
+    });
+  });
+}

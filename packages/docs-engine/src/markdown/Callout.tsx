@@ -28,6 +28,19 @@ export type CalloutKind = keyof typeof KINDS;
 /** Whether a container's name is one of the callouts. */
 export const isCalloutKind = (name: string): name is CalloutKind => Object.hasOwn(KINDS, name);
 
+/** Fumadocs' names of the kinds of a callout (and Docusaurus' `warn`), and this engine's. */
+const ALIASES: Readonly<Record<string, CalloutKind>> = {
+  warn: "warning",
+  error: "danger",
+  idea: "tip",
+};
+
+/** The kind of callout a name stands for, its own or Fumadocs' (`warn`, `error`, `idea`), if any. */
+export const calloutKindOf = (name: string): CalloutKind | undefined => {
+  const resolved = Object.hasOwn(ALIASES, name) ? ALIASES[name] : name;
+  return resolved !== undefined && isCalloutKind(resolved) ? resolved : undefined;
+};
+
 const styles = stylex.create({
   callout: { marginBlock: spacingVars["--spacing-4"] },
 });

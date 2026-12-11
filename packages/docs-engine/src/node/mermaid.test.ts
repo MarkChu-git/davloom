@@ -433,6 +433,20 @@ const asCode = (value: unknown): string =>
   );
 
 describe("docsMermaid", () => {
+  it("draws a diagram of a file a page includes, given the folder includes read from", async () => {
+    const { root } = hostDir();
+    const file = join(root, "page.md");
+    write(file, "# Page\n\n::include[./part.md]\n");
+    write(join(root, "part.md"), "```mermaid\ngraph BT\n```\n");
+    const browser = fakeBrowser();
+    const options = { root, files: [file], cacheDir: join(root, "cache"), launch: browser.launch };
+    const plugin = docsMermaid({ ...options, includeRoot: root });
+    expect(await plugin.load.call(context(), `\0${DIAGRAMS_MODULE}`)).toContain('"graph BT":');
+    // Without the folder the file is read as it is, its include a line of text.
+    const raw = docsMermaid(options);
+    expect(await raw.load.call(context(), `\0${DIAGRAMS_MODULE}`)).not.toContain("graph BT");
+  });
+
   it.each([
     [DIAGRAMS_MODULE, `\0${DIAGRAMS_MODULE}`],
     [RUNTIME_MODULE, `\0${RUNTIME_MODULE}`],

@@ -13,6 +13,7 @@ import {
   matchAlert,
   matchDirective,
   matchFence,
+  packageInstall,
   parseAttributes,
   parseInfo,
   prepare,
@@ -67,6 +68,15 @@ describe("the info string of a fence", () => {
     ["ts unknown-word", { lang: "ts" }],
     ['title="only"', { lang: "", title: "only" }],
     ['ts other="x"', { lang: "ts" }],
+    ["ts lineNumbers=4", { lang: "ts", lineNumbers: true, startLine: 4 }],
+    ['ts showLineNumbers="12"', { lang: "ts", lineNumbers: true, startLine: 12 }],
+    ["ts lineNumbers=0", { lang: "ts", lineNumbers: false }],
+    ["ts lineNumbers=x", { lang: "ts", lineNumbers: false }],
+    ['ts lineNumbers="-2"', { lang: "ts", lineNumbers: false }],
+    ["ts lineNumbers=1234567890", { lang: "ts", lineNumbers: false }],
+    ["ts other=4", { lang: "ts", lineNumbers: false }],
+    ["ts noCopy", { lang: "ts", noCopy: true }],
+    ['bash tab="macOS" tab-group="shell"', { lang: "bash", tab: "macOS", group: "shell" }],
   ])("reads %j", (info, expected) => {
     expect(parseInfo(info)).toMatchObject({
       lineNumbers: false,
@@ -123,15 +133,26 @@ describe("preparing a page", () => {
       blocks: [],
     });
     expect(prepare("# Title\n\n## 安装 ##\n").markdown).toBe(
-      `# Title ${ANCHOR_MARK}title${ANCHOR_MARK}\n\n## 安装 ${ANCHOR_MARK}section${ANCHOR_MARK}\n`,
+      `# Title ${ANCHOR_MARK}title${ANCHOR_MARK}\n\n## 安装 ${ANCHOR_MARK}安装${ANCHOR_MARK}\n`,
     );
   });
 
+  it.each([
+    ["## Installation [#install]", `## Installation ${ANCHOR_MARK}install${ANCHOR_MARK}`],
+    ["## Changelog [!toc] ##", `## Changelog ${ANCHOR_MARK}changelog${ANCHOR_MARK}`],
+    ["## 安装 [#setup] [!toc]  ", `## 安装 ${ANCHOR_MARK}setup${ANCHOR_MARK}`],
+    ["## API Reference [toc]", ""],
+    ["## [toc]", `## [toc] ${ANCHOR_MARK}toc${ANCHOR_MARK}`],
+    ["##   Spaced [#s]", `##   Spaced ${ANCHOR_MARK}s${ANCHOR_MARK}`],
+  ])("writes %j without the marks at its end, with its anchor", (line, written) => {
+    expect(prepare(line).markdown).toBe(written);
+  });
+
   it("gives a heading inside a container the number it has on the page, once", () => {
-    const { blocks } = prepare("## 甲\n\n:::steps\n### 乙\n\n### 丙\n:::\n\n## 丁");
+    const { blocks } = prepare("## 甲\n\n:::steps\n### 甲\n\n### 甲\n:::\n\n## 甲");
     const body = blocks[0]?.kind === "directive" ? blocks[0].body : "";
     expect(body).toBe(
-      `### 乙 ${ANCHOR_MARK}section-1${ANCHOR_MARK}\n\n### 丙 ${ANCHOR_MARK}section-2${ANCHOR_MARK}`,
+      `### 甲 ${ANCHOR_MARK}甲-1${ANCHOR_MARK}\n\n### 甲 ${ANCHOR_MARK}甲-2${ANCHOR_MARK}`,
     );
     // The body, prepared on its own as a step is, keeps the anchors it was given.
     expect(prepare(body).markdown).toBe(body);
@@ -206,6 +227,81 @@ describe("preparing a page", () => {
       "bun add foo -d",
     ]);
     expect(items.every((item) => item.lang === "bash")).toBe(true);
+  });
+
+  it.each([
+    ["astro", "npm install astro"],
+    ["astro @astrojs/mdx -D", "npm install astro @astrojs/mdx -D"],
+    ["npm run build", "npm run build"],
+    ["npx create-astro", "npx create-astro"],
+    ["npm-run-all", "npm install npm-run-all"],
+    ["npmlog -D", "npm install npmlog -D"],
+    ["npxify", "npm install npxify"],
+    ["astro\nnpm run dev", "npm install astro\nnpm run dev"],
+    ["astro\n\n  typescript -D", "npm install astro\n\nnpm install typescript -D"],
+  ])("reads the package-install fence %j as %j", (body, command) => {
+    expect(packageInstall(body)).toBe(command);
+    const items = group(prepare(`\`\`\`package-install\n${body}\n\`\`\``).blocks[0]);
+    expect(items.map((item) => item.tab)).toEqual([...PACKAGE_MANAGERS]);
+    expect(items[0]?.code).toBe(command);
+  });
+
+  it("converts each line of a package-install fence on its own for each manager", () => {
+    const items = group(prepare("```package-install\nastro\nnpm-run-all -D\n```").blocks[0]);
+    expect(items.map((item) => item.code)).toEqual([
+      "npm install astro\nnpm install npm-run-all -D",
+      "pnpm add astro\npnpm add npm-run-all -D",
+      "yarn add astro\nyarn add npm-run-all -D",
+      "bun add astro\nbun add npm-run-all -d",
+    ]);
+  });
+
+  it.each(["# install deps", "  # indented comment", "#no-space"])(
+    "keeps the comment line %j as it is in every tab of a package-install or npm fence",
+    (comment) => {
+      expect(packageInstall(`${comment}\nastro`)).toBe(`${comment}\nnpm install astro`);
+      for (const fence of ["package-install", "npm"]) {
+        const body = fence === "npm" ? "npm install astro" : "astro";
+        const items = group(prepare(`\`\`\`${fence}\n${comment}\n${body}\n\`\`\``).blocks[0]);
+        expect(items.map((item) => item.code.split("\n")[0])).toEqual(
+          PACKAGE_MANAGERS.map(() => comment),
+        );
+        expect(items.map((item) => item.code.split("\n")[1])).toEqual([
+          "npm install astro",
+          "pnpm add astro",
+          "yarn add astro",
+          "bun add astro",
+        ]);
+      }
+    },
+  );
+
+  it.each([
+    "## Show a heading only in the list with `[toc]`",
+    "## Hide it with `[!toc]`",
+    "## Own anchor `[#x]`",
+  ])("keeps a heading whose mark is inside code on the page: %j", (line) => {
+    const { markdown } = prepare(line);
+    expect(markdown.startsWith(line)).toBe(true);
+  });
+
+  it("shares the choice of a tab set with every set of the same tab-group", () => {
+    const items = group(
+      prepare(
+        '```bash tab="macOS" tab-group="shell"\nopen\n```\n```powershell tab="Windows"\nstart\n```',
+      ).blocks[0],
+    );
+    expect(items.map((item) => item.group)).toEqual(["shell", undefined]);
+  });
+
+  it("gives a container the label in brackets after its name as its title", () => {
+    expect(directive(prepare(":::warn[Back up first]\nbody\n:::").blocks[0])).toMatchObject({
+      name: "warn",
+      attrs: { title: "Back up first" },
+    });
+    expect(
+      directive(prepare(':::tip[Label]{title="Attribute"}\nbody\n:::').blocks[0]).attrs,
+    ).toEqual({ title: "Attribute" });
   });
 
   it("reads a container, with its attributes and body", () => {
@@ -448,6 +544,10 @@ describe("reading a line without backtracking", () => {
     [":::a{}", { name: "a", attrs: "" }],
     [":::a {x}", { name: "a", attrs: "x" }],
     [":::a {x\ny}", { name: "a", attrs: "x\ny" }],
+    [":::tip[Read this]", { name: "tip", attrs: undefined, label: "Read this" }],
+    [":::tip[ A [nested] one ] {x}", { name: "tip", attrs: "x", label: "A [nested] one" }],
+    [":::tip[an \\] escaped]", { name: "tip", attrs: undefined, label: "an \\] escaped" }],
+    [":::tip[]", { name: "tip", attrs: undefined, label: "" }],
   ])("reads %j as an opening container", (line, expected) => {
     expect(matchDirective(line)).toEqual(expected);
   });
@@ -464,6 +564,9 @@ describe("reading a line without backtracking", () => {
     ":::a {x} y",
     ":::a {x}{y}",
     ":::a {x}}",
+    ":::tip[open",
+    ":::tip[a] b",
+    ":::tip [a]",
     ":::a\r",
     ": ::a",
     " :::a",

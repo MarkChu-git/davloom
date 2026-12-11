@@ -1,6 +1,7 @@
-# Files and code blocks
-
-A file tree shows the layout of a project, and a code block can carry a title, line numbers, marked lines and a diff. Both are written as a fence, so the file still reads well on GitHub.
+---
+title: Files and code blocks
+description: A file tree shows the layout of a project, and a code block can carry a title, line numbers, marked lines and a diff. Both are written as a fence, so the file still reads well on GitHub.
+---
 
 ## File trees
 
@@ -56,5 +57,37 @@ reader picks stays picked.
 ````md example
 ```npm
 npm install --save-dev vitest
+```
+````
+
+A `package-install` fence needs only the names of the packages, as in Fumadocs.
+
+````md example
+```package-install
+astro
+```
+````
+
+`lineNumbers=4` numbers the lines from 4, for a part of a longer file, and `noCopy` leaves out the
+button that copies the block.
+
+````md example
+```js title="astro.config.mjs" lineNumbers=4 noCopy
+export default defineConfig({
+  site: "https://example.com",
+});
+```
+````
+
+`tab-group="name"` on the first block of a set of tabs shares the reader's choice with every set of
+tabs of that name, such as the `shell` tabs of [the writing guide](/docs/writing#tabs).
+
+````md example
+```bash tab="macOS" tab-group="shell"
+open -a Terminal
+```
+
+```powershell tab="Windows"
+Start-Process powershell
 ```
 ````

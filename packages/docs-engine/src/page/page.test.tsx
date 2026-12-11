@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocsEngineProvider } from "../i18n/context";
-import { DocPage } from "./DocPage";
+import { headingsOf } from "../markdown/headings";
+import { DocPage, shownHeadings, tocItems } from "./DocPage";
 import { PageActions } from "./PageActions";
 import { Pager } from "./Pager";
 
@@ -214,5 +215,54 @@ describe("DocPage", () => {
   it("says nothing of a date it was not given", async () => {
     render(page());
     await waitFor(() => expect(screen.queryByText(/Last updated/)).toBeNull());
+  });
+});
+
+describe("shownHeadings", () => {
+  it.each([
+    ["## **Bold** and _soft_", "Bold and soft"],
+    ["## A \\# sign", "A # sign"],
+    ["## Fish &amp; chips", "Fish & chips"],
+    ["## See [the guide](/docs) now", "See the guide now"],
+    ["## The `code` word", "The code word"],
+    ["## Closed ##", "Closed"],
+    ["## Chosen **anchor** [#mine] [!toc]", "Chosen anchor"],
+  ])("lists %j as the plain text a reader sees", (line, label) => {
+    const [heading] = shownHeadings(`# Page\n\n${line}`).slice(1);
+    expect(heading?.text).toBe(label);
+    expect(heading?.id).toBe(headingsOf(`# Page\n\n${line}`)[1]?.id);
+  });
+
+  it("shows the plain text in the outline beside the page", () => {
+    render(
+      <DocsEngineProvider locale="en">
+        <DocPage
+          markdown={"# Page\n\n## **Bold** &amp; `code`\n\nText."}
+          resolveLinks={(text) => text}
+          crumbs={[]}
+          trailLabel="Trail"
+        />
+      </DocsEngineProvider>,
+    );
+    const outline = screen
+      .getAllByRole("navigation")
+      .find((nav) => nav.textContent?.includes("Bold"));
+    expect(outline?.textContent).toContain("Bold & code");
+    expect(outline?.textContent).not.toContain("**");
+  });
+});
+
+describe("tocItems", () => {
+  it("lists every heading but those marked [!toc], with [toc] ones in it", () => {
+    expect(
+      tocItems([
+        { level: 2, text: "Shown", id: "shown", line: 0 },
+        { level: 2, text: "Hidden", id: "hidden", line: 2, toc: "hidden" },
+        { level: 3, text: "Only here", id: "only-here", line: 4, toc: "only" },
+      ]),
+    ).toEqual([
+      { id: "shown", label: "Shown", level: 2 },
+      { id: "only-here", label: "Only here", level: 3 },
+    ]);
   });
 });

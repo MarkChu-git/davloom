@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { compileMdx, docsMdx, readId } from "./mdx";
 
@@ -83,7 +83,7 @@ describe("compileMdx", () => {
 });
 
 describe("docsMdx", () => {
-  const plugin = docsMdx();
+  const plugin = docsMdx({ root: tmpdir() });
 
   it("runs before Vite's own plugins", () => {
     expect(plugin).toMatchObject({ name: "davloom-docs-mdx", enforce: "pre" });
@@ -104,7 +104,89 @@ describe("docsMdx", () => {
     await expect(plugin.load.call(undefined, `${file}?markdown`)).resolves.toContain("# Title");
   });
 
-  it.each(["/a/page.mdx", "/a/page.md?markdown", "/a/page.mdx?raw"])(
+  it("loads a Markdown file for ?markdown with its includes taken in and its frontmatter as its header", async () => {
+    const file = scratch("page.md", "---\ntitle: Page\n---\n::include[./note.md]\n");
+    writeFileSync(join(dirname(file), "note.md"), "A note.\n");
+    const addWatchFile = vi.fn();
+    const code = await plugin.load.call({ addWatchFile }, `${file}?markdown`);
+    expect(code).toBe(`export default ${JSON.stringify("# Page\n\n\nA note.\n")};\n`);
+    expect(addWatchFile).toHaveBeenCalledWith(file);
+    expect(addWatchFile).toHaveBeenCalledWith(join(dirname(file), "note.md"));
+  });
+
+  it("compiles an MDX page with its includes taken in, and watches the files they read", async () => {
+    const file = scratch("page.mdx", "# Title\n\n<include>./note.md</include>\n");
+    writeFileSync(join(dirname(file), "note.md"), "A note.\n");
+    const addWatchFile = vi.fn();
+    const result = await plugin.transform.call(
+      { addWatchFile },
+      "# Title\n\n<include>./note.md</include>\n",
+      file,
+    );
+    expect(result?.code).toContain("A note.");
+    expect(addWatchFile).toHaveBeenCalledWith(join(dirname(file), "note.md"));
+    // A context without a usable addWatchFile, or none at all, still compiles.
+    for (const context of [{ addWatchFile: "no" }, null, undefined]) {
+      await expect(
+        plugin.transform.call(context, "<include>./note.md</include>\n", file),
+      ).resolves.toMatchObject({ map: null });
+    }
+  });
+
+  it("shows a frontmatter title and description with MDX in them as text, in .mdx and in .md", async () => {
+    const source = "---\ntitle: Using <Tabs>\ndescription: Pass {props} & more.\n---\nBody.\n";
+    const file = scratch("page.mdx", source);
+    const page = await plugin.transform.call(undefined, source, file);
+    // The text reaches the page's Markdown escaped, never as a component or an expression.
+    expect(page?.code).toContain("# Using \\\\<Tabs\\\\>");
+    expect(page?.code).toContain("Pass \\\\{props\\\\} \\\\& more.");
+    expect(page?.code).not.toMatch(/\bTabs\b(?!\\)/);
+    const markdown = scratch("page.md", source);
+    const loaded = await plugin.load.call(undefined, `${markdown}?markdown`);
+    expect(loaded).toContain("# Using \\\\<Tabs\\\\>");
+  });
+
+  it("resolves a cwd include from the root it is given, and reads nothing outside it", async () => {
+    const page = scratch("page.md", "::include[shared/x.md]{cwd}\n");
+    const root = dirname(page);
+    mkdirSync(join(root, "shared"));
+    writeFileSync(join(root, "shared", "x.md"), "Shared.\n");
+    const rooted = docsMdx({ root });
+    await expect(rooted.load.call(undefined, `${page}?markdown`)).resolves.toContain("Shared.");
+    const outside = scratch("other.md", "::include[../../etc/passwd]\n");
+    await expect(rooted.load.call(undefined, `${outside}?markdown`)).rejects.toThrow("outside");
+  });
+
+  it("compiles a Markdown file included into an MDX page as Markdown, its braces and tags as text", async () => {
+    const page = "# Title\n\n<include>./note.md</include>\n";
+    const file = scratch("page.mdx", page);
+    writeFileSync(
+      join(dirname(file), "note.md"),
+      "A {broken expression, {1+1}, <b>bold</b> and <Tabs>.\n\n`{code}`\n",
+    );
+    const code = (await plugin.transform.call(undefined, page, file))?.code ?? "";
+    // The text reaches the page's Markdown escaped, never as an expression or a component.
+    expect(code).toContain(
+      "A \\\\{broken expression, \\\\{1+1\\\\}, \\\\<b>bold\\\\</b> and \\\\<Tabs>.",
+    );
+    expect(code).toContain("`{code}`");
+    expect(code).not.toContain("_components.b");
+    expect(code).not.toMatch(/\b1 ?\+ ?1\b(?!\\)/);
+  });
+
+  it("stops the build, naming the page, the included file and its line, where Markdown cannot mean the same in MDX", async () => {
+    const page = "# Title\n\n<include>./note.md</include>\n";
+    const file = scratch("page.mdx", page);
+    writeFileSync(
+      join(dirname(file), "note.md"),
+      "---\ntitle: Note\n---\nFine.\n\nPay $x^{2}$ now.\n",
+    );
+    await expect(plugin.transform.call(undefined, page, file)).rejects.toThrow(
+      `${file}: cannot include ./note.md: line 6 of ${join(dirname(file), "note.md")}: a formula`,
+    );
+  });
+
+  it.each(["/a/page.mdx", "/a/page.txt?markdown", "/a/page.md?raw", "/a/page.mdx?raw"])(
     "leaves %s to the other plugins when loading",
     async (id) => {
       await expect(plugin.load.call(undefined, id)).resolves.toBeNull();

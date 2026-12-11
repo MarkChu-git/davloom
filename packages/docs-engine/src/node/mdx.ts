@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { compile, type CompileOptions } from "@mdx-js/mdx";
 import { remarkDocsBody } from "./mdxBody";
 import { markdownOfMdx } from "./mdxMarkdown";
+import { pageSourceFromDisk } from "./source";
 
 export { markdownOfMdx };
 
@@ -17,6 +18,11 @@ export { markdownOfMdx };
 export const MARKDOWN_QUERY = "markdown";
 
 export interface DocsMdxOptions {
+  /**
+   * The one folder of the site's files, the same one its build gives `writeSiteFiles`: an include
+   * marked `cwd` resolves its path from it, and no include reads a file outside it.
+   */
+  readonly root: string;
   /**
    * A module that exports `useMDXComponents()`, which each page then imports for its components.
    * Without one, as by default, a page takes them from the `components` the host passes when it
@@ -34,8 +40,21 @@ export interface DocsMdxPlugin {
   readonly name: string;
   readonly enforce: "pre";
   load(this: { addWatchFile?: (file: string) => void } | void, id: string): Promise<string | null>;
-  transform(code: string, id: string): Promise<{ code: string; map: null } | null>;
+  /** Vite calls it with its plugin context, whose `addWatchFile` it uses when there is one. */
+  transform(this: unknown, code: string, id: string): Promise<{ code: string; map: null } | null>;
 }
+
+/** The `addWatchFile` of a Vite plugin context, bound to it, or undefined where there is none. */
+const watcherOf = (context: unknown): ((file: string) => void) | undefined => {
+  if (typeof context !== "object" || context === null || !("addWatchFile" in context)) {
+    return undefined;
+  }
+  const { addWatchFile } = context;
+  if (typeof addWatchFile !== "function") return undefined;
+  return (file) => {
+    Reflect.apply(addWatchFile, context, [file]);
+  };
+};
 
 /** The path of a module id and whether its query asks for Markdown. */
 export const readId = (id: string): { path: string; markdown: boolean; query: boolean } => {
@@ -49,7 +68,7 @@ export const readId = (id: string): { path: string; markdown: boolean; query: bo
 export const compileMdx = async (
   source: string,
   path: string,
-  options: DocsMdxOptions = {},
+  options: Omit<DocsMdxOptions, "root"> = {},
 ): Promise<string> =>
   // The page imports React itself, as every other module of a React site does: a page that imported
   // only React's JSX runtime would have a bundler split React from its JSX runtime into two chunks,
@@ -70,21 +89,31 @@ export const compileMdx = async (
  * The plugin. A file that ends in `.mdx` becomes a module whose `default` is its page, and
  * `file.mdx?markdown` a module whose `default` is the page's Markdown (`markdownOfMdx`), which is
  * what `import.meta.glob(..., { query: "?markdown", import: "default", eager: true })` gives
- * `createDocsContent` beside the Markdown files read with `?raw`.
+ * `createDocsContent`. `file.md?markdown` is a Markdown file's text with its includes taken in and
+ * its frontmatter as its header (`pageSourceFromDisk`), for the same glob.
  */
-export const docsMdx = (options: DocsMdxOptions = {}): DocsMdxPlugin => ({
+export const docsMdx = (options: DocsMdxOptions): DocsMdxPlugin => ({
   name: "davloom-docs-mdx",
   enforce: "pre",
   async load(id) {
     const { path, markdown } = readId(id);
-    if (!markdown || !path.endsWith(".mdx")) return null;
-    this?.addWatchFile?.(path);
-    const text = markdownOfMdx(await readFile(path, "utf8"), path);
+    const mdx = path.endsWith(".mdx");
+    if (!markdown || !(mdx || path.endsWith(".md"))) return null;
+    const watch = (file: string) => this?.addWatchFile?.(file);
+    watch(path);
+    // A Markdown file's text as a page reads it, with its includes taken in and its frontmatter
+    // as its header, worked out here at build time so no page's script carries that code. The
+    // files it includes are watched too, so a change to one reloads the page.
+    const source = pageSourceFromDisk(await readFile(path, "utf8"), path, options.root, watch);
+    const text = mdx ? markdownOfMdx(source, path) : source;
     return `export default ${JSON.stringify(text)};\n`;
   },
   async transform(code, id) {
     const { path, query } = readId(id);
     if (query || !path.endsWith(".mdx")) return null;
-    return { code: await compileMdx(code, path, options), map: null };
+    // The page compiles from the same text its Markdown is read from: includes taken in, and its
+    // frontmatter as its header.
+    const source = pageSourceFromDisk(code, path, options.root, watcherOf(this));
+    return { code: await compileMdx(source, path, options), map: null };
   },
 });

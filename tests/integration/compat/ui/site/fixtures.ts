@@ -79,6 +79,18 @@ export const test = base.extend<{
         // whatever page is open when it runs, and the address is the test server's: it is no
         // message of the page, and it appears at random on a busy machine.
         if (/has been classified as a bounce tracker/.test(message.text())) return;
+        // Firefox checks a MathML element's children as its HTML parser builds it: when a network
+        // chunk ends inside a `<msup>` after its first child, it reports the element it has so far
+        // ("Incorrect number of children for <msup/> tag.") although the page's markup is valid.
+        // Serving /docs/writing/diagrams in two chunks split after `<msup><mi>e</mi>` gives the
+        // message every time, with every script removed too, and the same HTML in one chunk never
+        // does; each `<msup>` has two children once the page is read. `mathml.spec.ts` checks the
+        // number of children of every such element of every page, so a real error still fails.
+        if (
+          browserName === "firefox" &&
+          /Invalid markup: Incorrect number of children for <msup\/> tag\./.test(message.text())
+        )
+          return;
         // A hint the browser logs when a page was kept open longer than it needed the part it had asked for early.
         if (
           /was preloaded using link preload but not used within a few seconds/.test(message.text())

@@ -10,7 +10,12 @@ import type { AnchorOf, SiteNav } from "../site/nav";
 
 /** What a host gives `createDocsContent`. */
 export interface DocsContentConfig {
-  /** The Markdown of each file, by the path `nav.contentFile` names it with. */
+  /**
+   * The Markdown of each file, by the path `nav.contentFile` names it with, as a page reads it:
+   * with its includes taken in and its frontmatter as its header. The `?markdown` query of the
+   * `docsMdx` plugin gives a file that way at build time; a host that reads files itself passes
+   * them through `pageSourceFromDisk`, or `expandIncludes` and `withFrontmatter`.
+   */
   readonly sources: Readonly<Record<string, string>>;
   /**
    * When a file last changed, as an ISO date, or `undefined` where that is not known. A page shows
@@ -114,15 +119,19 @@ export const createDocsContent = <L extends string>(
   };
 
   const titleOf = (page: SitePage, locale: L = DEFAULT_LOCALE): string =>
-    firstHeading(sourceOf(page, locale)) ?? page.label;
+    // Its text as `headingsOf` reads it: marks, code ticks and backslash escapes taken out, so a
+    // title from frontmatter such as `Using <Tabs>` is the page's title as it was written.
+    headingsOf(sourceOf(page, locale)).find((heading) => heading.level === 1)?.text ?? page.label;
 
   const allSources = (locale: L = DEFAULT_LOCALE): readonly (readonly [SitePage, string])[] =>
     nav.pages.map((page) => [page, sourceOf(page, locale)] as const);
 
   const anchorAcross = (page: SitePage, from: L, to: L, fragment: string): string => {
-    if (from === to) return fragment;
-    const index = headingsOf(sourceOf(page, from)).findIndex((heading) => heading.id === fragment);
-    return headingsOf(sourceOf(page, to))[index]?.id ?? fragment;
+    // A heading is found by its anchor, or by the one it had before anchors kept every script.
+    const index = headingsOf(sourceOf(page, from)).findIndex(
+      (heading) => heading.id === fragment || heading.legacyId === fragment,
+    );
+    return index === -1 ? fragment : (headingsOf(sourceOf(page, to))[index]?.id ?? fragment);
   };
 
   const anchorIn =
@@ -137,7 +146,8 @@ export const createDocsContent = <L extends string>(
     exists: (id: string) => boolean,
   ): string => {
     if (fragment === "" || exists(fragment)) return fragment;
-    for (const other of LOCALES.filter((candidate) => candidate !== locale)) {
+    // The page's own language first: a fragment may name a heading by the anchor it had before.
+    for (const other of [locale, ...LOCALES.filter((candidate) => candidate !== locale)]) {
       const mapped = page === undefined ? fragment : anchorAcross(page, other, locale, fragment);
       if (exists(mapped)) return mapped;
     }

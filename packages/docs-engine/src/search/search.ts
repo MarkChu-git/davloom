@@ -1,5 +1,5 @@
 import type { DocsFind, DocsSearchResult } from "../chrome/host";
-import { atxHeading, headingsOf } from "../markdown/headings";
+import { atxHeading, fenceAfter, headingsOf } from "../markdown/headings";
 import type { SitePage } from "../site/config";
 import type { SiteNav } from "../site/nav";
 
@@ -128,11 +128,21 @@ export const withoutComponentTags = (line: string): string => {
 
 /** Markdown as the words a reader would type: no marks of links, code, emphasis, tables or containers. */
 const plain = (line: string): string => {
-  const unmarked = withoutComponentTags(line).replace(LINE_MARK, "");
+  // A backslash escape is the character it escapes, and never a mark: `\[l\](u)` is no link and
+  // `\<Tabs\>` no tag. Each is held as a private-use character until the marks are gone.
+  const held = line.replace(/\\([!-/:-@[-`{-~])/g, (_, ch: string) =>
+    String.fromCharCode(HELD + ch.charCodeAt(0)),
+  );
+  const unmarked = withoutComponentTags(held).replace(LINE_MARK, "");
   // A container's opening or closing line: three or more colons and the rest of a line of its own.
   const unfenced = unmarked.startsWith(":::") && !LINE_BREAK.test(unmarked) ? "" : unmarked;
-  return withoutLinkMarks(unfenced.replace(/^\[!\w+\]\s*/, "")).replace(/[`*_|~]/g, " ");
+  return withoutLinkMarks(unfenced.replace(/^\[!\w+\]\s*/, ""))
+    .replace(/[`*_|~]/g, " ")
+    .replace(/[-]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - HELD));
 };
+
+/** Where the private-use characters that hold escaped ASCII punctuation start. */
+const HELD = 0xe000;
 
 /**
  * The text of a page by section, in the order of the headings `headingsOf` finds: what comes before
@@ -143,12 +153,10 @@ export const sectionTexts = (markdown: string): { level: number; text: string }[
   const sections: { level: number; lines: string[] }[] = [{ level: 0, lines: [] }];
   let fence: string | undefined;
   for (const line of markdown.split("\n")) {
-    const opening = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-    if (opening !== undefined) {
-      if (fence === undefined) fence = opening;
-      else if (opening.startsWith(fence)) fence = undefined;
-      continue;
-    }
+    // Fences open and close as `headingsOf` reads them, so the sections match its headings.
+    const before = fence;
+    fence = fenceAfter(line, fence);
+    if ((before === undefined) !== (fence === undefined)) continue;
     const heading = fence === undefined ? atxHeading(line) : undefined;
     if (heading !== undefined) sections.push({ level: heading.level, lines: [] });
     else sections.at(-1)?.lines.push(fence === undefined ? plain(line) : line);

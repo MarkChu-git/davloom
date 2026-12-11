@@ -41,6 +41,27 @@ follows Fumadocs 16.20.3 (`fumadocs-ui` and `fumadocs-core`):
 The components draw the engine's own Astryx and StyleX blocks; no Fumadocs code or style is bundled.
 Fumadocs is MIT-licensed, Copyright (c) 2023 Fuma.
 
+## Fumadocs and github-slugger: what a writer adds to a page
+
+`@davloom/docs-engine` reads these by hand, following Fumadocs 16.20.3 (`fumadocs-core`); no
+Fumadocs code is bundled:
+
+- the anchor of a heading follows [github-slugger](https://github.com/Flet/github-slugger) 2.0.0,
+  which Fumadocs' `remark-heading` uses: the same rule for the characters it keeps and the same
+  numbering of an anchor already taken (`headingSlug` and `headingsOf` in `src/markdown/headings.ts`);
+  github-slugger is ISC-licensed, Copyright (c) 2015, Dan Flettre;
+- the marks at the end of a heading, `[#id]`, `[!toc]` and `[toc]`, of `remark-heading` and
+  `remark-toc`;
+- `::include[path#part]` and `<include>` with `lang`, `meta` and `cwd`, Markdown sections and
+  headings as parts, and the VS Code region markers of code files, of `remark-include`
+  (`src/markdown/include.ts`);
+- the `package-install` fence of `remark-npm`, the code block meta `lineNumbers=N`, `noCopy` and
+  `tab-group` of `rehype-code` and `remark-code-tab`, the `:::name[label]` title of
+  `remark-directive-admonition`, and a page's `title` and `description` in its frontmatter as its
+  header (`src/markdown/frontmatter.ts`).
+
+Fumadocs is MIT-licensed, Copyright (c) 2023 Fuma.
+
 ## Fumadocs: the Graph View
 
 The map of the links between pages in `@davloom/docs-engine` (`src/graph/`) follows the Graph View of

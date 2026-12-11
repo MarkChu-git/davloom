@@ -5,7 +5,7 @@
 // still reads well: fences, GitHub's own `> [!NOTE]` alerts, and `:::name` containers, which show
 // there as plain lines.
 
-import { headingsOf } from "./headings";
+import { headingMarks, headingsOf, type DocHeading } from "./headings";
 
 /** The language of the fence that stands where a block was; its body is the block's number. */
 export const SLOT_LANGUAGE = "davloomslot";
@@ -94,6 +94,15 @@ export interface CodeSpec {
   readonly lineNumbers: boolean;
   readonly diff: boolean;
   readonly wrap: boolean;
+  /** The number of the first line, from `lineNumbers=4`, which also shows the numbers. */
+  readonly startLine?: number;
+  /** `noCopy`: the block has no button that copies it. */
+  readonly noCopy?: boolean;
+  /**
+   * `tab-group="id"` on the first block of a set of tabs: the name of the group whose choice they
+   * share and keep, in place of the names of the tabs.
+   */
+  readonly group?: string;
 }
 
 export type Block =
@@ -157,7 +166,7 @@ const isNameCode = (code: number): boolean =>
  */
 export const matchDirective = (
   line: string,
-): { name: string; attrs: string | undefined } | undefined => {
+): { name: string; attrs: string | undefined; label?: string } | undefined => {
   let at = 0;
   while (line[at] === ":") at++;
   if (at < 3) return undefined;
@@ -167,6 +176,22 @@ export const matchDirective = (
   const nameStart = at++;
   while (isNameCode(line.charCodeAt(at))) at++;
   const name = line.slice(nameStart, at);
+  // A label in brackets right after the name, as remark-directive reads one: `:::tip[Read this]`.
+  // Brackets inside it nest; a `\` keeps the character after it from counting.
+  let label: string | undefined;
+  if (line[at] === "[") {
+    let depth = 0;
+    let end = at;
+    for (; end < line.length; end++) {
+      const ch = line[end];
+      if (ch === "\\") end++;
+      else if (ch === "[") depth++;
+      else if (ch === "]" && --depth === 0) break;
+    }
+    if (end >= line.length) return undefined;
+    label = line.slice(at + 1, end).trim();
+    at = end + 1;
+  }
   at = skipBlanks(line, at);
   let attrs: string | undefined;
   if (line[at] === "{") {
@@ -175,7 +200,8 @@ export const matchDirective = (
     attrs = line.slice(at + 1, close);
     at = skipBlanks(line, close + 1);
   }
-  return at === line.length ? { name, attrs } : undefined;
+  if (at !== line.length) return undefined;
+  return label === undefined ? { name, attrs } : { name, attrs, label };
 };
 
 const ALERT_KINDS = ["note", "tip", "important", "warning", "caution"];
@@ -337,23 +363,52 @@ export const parseInfo = (info: string): Omit<CodeSpec, "code"> => {
   let lineNumbers = false;
   let diff = false;
   let wrap = false;
+  let startLine: number | undefined;
+  let noCopy = false;
+  let group: string | undefined;
   let isFirst = true;
   for (const part of infoParts(info)) {
     if (part.kind === "pair") {
       if (part.key === "title") title = part.text;
       else if (part.key === "tab") tab = part.text;
+      else if (part.key === "tab-group") group = part.text;
+      else if (isLineNumbers(part.key)) startLine = firstLine(part.text) ?? startLine;
     } else if (part.kind === "lines") {
       lines = [...lines, ...parseLineList(part.text)];
     } else {
       const word = part.text;
+      const equals = word.indexOf("=");
       if (isFirst) lang = word;
-      else if (word === "showLineNumbers" || word === "lineNumbers") lineNumbers = true;
-      else if (word === "diff") diff = true;
+      else if (isLineNumbers(word)) lineNumbers = true;
+      else if (equals !== -1 && isLineNumbers(word.slice(0, equals))) {
+        startLine = firstLine(word.slice(equals + 1)) ?? startLine;
+      } else if (word === "diff") diff = true;
       else if (word === "wrap") wrap = true;
+      else if (word === "noCopy") noCopy = true;
     }
     isFirst = false;
   }
-  return { lang, title, tab, lines, lineNumbers, diff, wrap };
+  return {
+    lang,
+    title,
+    tab,
+    lines,
+    lineNumbers: lineNumbers || startLine !== undefined,
+    diff,
+    wrap,
+    ...(startLine === undefined ? {} : { startLine }),
+    ...(noCopy ? { noCopy } : {}),
+    ...(group === undefined ? {} : { group }),
+  };
+};
+
+const isLineNumbers = (word: string): boolean =>
+  word === "showLineNumbers" || word === "lineNumbers";
+
+/** The number in `lineNumbers=4`: a whole number of at least 1, or undefined for anything else. */
+const firstLine = (text: string): number | undefined => {
+  const value = /^\d{1,9}$/.test(text) ? Number(text) : 0;
+  return value >= 1 ? value : undefined;
 };
 
 /** The managers an `npm` fence is shown in, as Fumadocs' remark-npm shows it. */
@@ -379,10 +434,25 @@ export const convertCommand = (line: string, to: PackageManager): string => {
   return [to, verb, ...rest].join(" ");
 };
 
+/**
+ * The npm command a `package-install` fence stands for, as Fumadocs' remark-npm reads one: the names
+ * of packages become `npm install` and them, and a command that starts with `npm` or `npx` stays.
+ */
+export const packageInstall = (body: string): string =>
+  body
+    .split("\n")
+    .map((line) => {
+      const first = line.trim().split(/\s/, 1)[0] ?? "";
+      // A blank line and a `#` comment stay; `npm-run-all` is a package, `npm` and `npx` a command.
+      if (first === "" || first.startsWith("#") || first === "npm" || first === "npx") return line;
+      return `npm install ${line.trim()}`;
+    })
+    .join("\n");
+
 const isBlank = (line: string) => line.trim() === "";
 
 /** The index of the line that closes the fence opened at `start`, or the end of the text. */
-const fenceEnd = (lines: readonly string[], start: number, marks: string): number => {
+export const fenceEnd = (lines: readonly string[], start: number, marks: string): number => {
   const mark = marks.startsWith("`") ? "`" : "~";
   for (let index = start + 1; index < lines.length; index++) {
     if (closesFence(lines[index] ?? "", mark, marks.length)) return index;
@@ -407,7 +477,7 @@ export const closesFence = (line: string, mark: string, count: number): boolean 
  * with the same number of colons: a bare line of colons closes the innermost one open. A line in
  * a code fence is never an opening or a closing.
  */
-const directiveEnd = (lines: readonly string[], start: number): number => {
+export const directiveEnd = (lines: readonly string[], start: number): number => {
   let depth = 0;
   for (let index = start; index < lines.length; index++) {
     const line = lines[index] ?? "";
@@ -462,10 +532,43 @@ const anchored = (source: string): string => {
   for (const heading of headingsOf(source)) {
     const line = lines[heading.line] ?? "";
     if (line.includes(ANCHOR_MARK)) continue;
-    lines[heading.line] =
-      `${line.slice(0, headingTailStart(line))} ${ANCHOR_MARK}${heading.id}${ANCHOR_MARK}`;
+    lines[heading.line] = anchoredHeading(line, heading);
   }
   return lines.join("\n");
+};
+
+/**
+ * A heading's line as the renderer gets it: its text without the marks Fumadocs reads at its end
+ * (`[#id]`, `[!toc]`, `[toc]`), then its anchor. A heading only the table of contents shows (`[toc]`)
+ * is an empty line: a component of the page draws it.
+ */
+export const anchoredHeading = (line: string, heading: DocHeading): string =>
+  heading.toc === "only" ? "" : `${line.slice(0, headingTextEnd(line))} ${anchorMark(heading.id)}`;
+
+/**
+ * The anchor written at the end of a heading, between two `ANCHOR_MARK`s, with a backslash before
+ * each ASCII punctuation character but `-`, `.` and `:`, which mean nothing inside a line: so
+ * Markdown and MDX read none of it (`a-_b_-c` is no emphasis), and the renderer shows the anchor
+ * exactly as `headingsOf` made it.
+ */
+export const anchorMark = (id: string): string => {
+  let escaped = "";
+  for (const ch of id) escaped += /^[!-,/;-@[-`{-~]$/.test(ch) ? `\\${ch}` : ch;
+  return `${ANCHOR_MARK}${escaped}${ANCHOR_MARK}`;
+};
+
+/**
+ * Where the text of a heading's line ends: before the closing `#`s, the blanks at the end, and the
+ * marks Fumadocs reads at the end of a heading, which the anchor takes the place of.
+ */
+export const headingTextEnd = (line: string): number => {
+  const head = line.slice(0, headingTailStart(line));
+  // The text starts after the up to three spaces, the `#`s and the blanks that follow them.
+  let start = 0;
+  while (start < 3 && head[start] === " ") start++;
+  while (head[start] === "#") start++;
+  while (isSpace(head[start])) start++;
+  return start + headingMarks(head.slice(start)).end;
 };
 
 /** Finds the blocks of a page and swaps each for a slot fence. */
@@ -505,8 +608,9 @@ export const prepare = (source: string): Prepared => {
         tabbed = undefined;
         continue;
       }
-      if (info.lang === "npm") {
+      if (info.lang === "npm" || info.lang === "package-install") {
         const { tab: _tab, ...base } = info;
+        const commands = info.lang === "npm" ? body : packageInstall(body);
         place(
           {
             kind: "codegroup",
@@ -514,7 +618,7 @@ export const prepare = (source: string): Prepared => {
               ...base,
               lang: "bash",
               tab: manager,
-              code: body
+              code: commands
                 .split("\n")
                 .map((command) => convertCommand(command, manager))
                 .join("\n"),
@@ -557,7 +661,11 @@ export const prepare = (source: string): Prepared => {
       place({
         kind: "directive",
         name: opening.name,
-        attrs: parseAttributes(opening.attrs),
+        // A label names the container as `title` does: `:::tip[Read this]`, `:::tab[macOS]`.
+        attrs: {
+          ...(opening.label === undefined || opening.label === "" ? {} : { title: opening.label }),
+          ...parseAttributes(opening.attrs),
+        },
         body: lines.slice(index + 1, end).join("\n"),
       });
       tabbed = undefined;

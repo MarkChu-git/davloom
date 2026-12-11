@@ -2,6 +2,12 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocsEngineProvider } from "../i18n/context";
+import { calloutKindOf } from "./Callout";
+import * as fc from "fast-check";
+import { shownHeadings } from "../page/DocPage";
+import { sectionTexts } from "../search/search";
+import { withFrontmatter } from "./frontmatter";
+import { headingsOf } from "./headings";
 import { DocMarkdown } from "./DocMarkdown";
 import { loadMath } from "./math";
 import { PageHeadings, PageLinks } from "./pageContext";
@@ -214,16 +220,17 @@ describe("steps", () => {
   });
 
   it("gives each heading the anchor the page's table of contents holds, in a step too", () => {
-    show("## 甲\n\n:::steps\n### 乙\n\n### 丙\n:::\n\n:::tip\n## 丁\n:::\n\n## 戊", "zh-CN");
+    // Five headings of the same words: each part of the page is rendered on its own, and still
+    // each heading has the number the page gives it.
+    show(
+      "## 安装\n\n:::steps\n### 安装\n\n### 安装\n:::\n\n:::tip\n## 安装\n:::\n\n## 安装",
+      "zh-CN",
+    );
     const ids = screen.getAllByRole("heading").map((heading) => heading.id);
-    expect(ids).toEqual(["section", "section-1", "section-2", "section-3", "section-4"]);
-    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
-      "甲",
-      "乙",
-      "丙",
-      "丁",
-      "戊",
-    ]);
+    expect(ids).toEqual(["安装", "安装-1", "安装-2", "安装-3", "安装-4"]);
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual(
+      Array.from({ length: 5 }, () => "安装"),
+    );
   });
 
   it("works with no text above the steps", () => {
@@ -423,5 +430,138 @@ describe("a Markdown example's preview", () => {
     expect(inside.id).toBe("");
     expect(inside.querySelector("a")).toBeNull();
     expect(screen.getByRole("heading", { name: /^Outside/ }).id).not.toBe("");
+  });
+});
+
+describe("a frontmatter title with Markdown or MDX in it", () => {
+  it("shows as it is written", () => {
+    const { container } = render(
+      <DocsEngineProvider locale="en">
+        <DocMarkdown
+          source={withFrontmatter(
+            "---\ntitle: Using <Tabs>\ndescription: Pass {props} & *more*.\n---\nBody.",
+          )}
+        />
+      </DocsEngineProvider>,
+    );
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Using <Tabs>");
+    expect(container.textContent).toContain("Pass {props} & *more*.");
+  });
+
+  it.each([
+    "Configure `wrangler.toml`",
+    "Read [the guide](guide.md) first",
+    "Learn C#",
+    "Issue #",
+    "Stars *x* and _y_ and ~~z~~",
+    "Using <Tabs> and {props}",
+    "Tom & Jerry &amp; more",
+    "Back \\ slash and \\[escaped\\]",
+    "Costs $5 or $6",
+    "Ends with [#x]",
+    "Ends with [!toc]",
+  ])("shows %j as its title, in the page, its outline and its anchor's text", (title) => {
+    const description = `About ${title}.`;
+    const page = withFrontmatter(
+      `---\ntitle: '${title.replaceAll("'", "''")}'\ndescription: '${description}'\n---\nBody.`,
+    );
+    const { container } = render(
+      <DocsEngineProvider locale="en">
+        <DocMarkdown source={page} />
+      </DocsEngineProvider>,
+    );
+    const [heading] = headingsOf(page);
+    expect(heading?.text).toBe(title);
+    expect(shownHeadings(page)[0]?.text).toBe(title);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+    expect(screen.getByRole("heading", { level: 1 }).id).toBe(heading?.id);
+    expect(container.textContent).toContain(description);
+    // The search finds the page by its description as written, escapes read.
+    expect(sectionTexts(page)[1]?.text).toBe(`${description} Body.`);
+  });
+});
+
+describe("the anchor of each heading", () => {
+  it("is in the page what headingsOf gives the outline and the search, whatever the heading", () => {
+    const text = fc.constantFrom(
+      "Install",
+      "安装",
+      "a _b_ c",
+      "*x*",
+      "C#",
+      "`code`",
+      "[l](u)",
+      "\\[l\\](u)",
+      "x &quot; y",
+      "a-_b_-c",
+      "x.y:z",
+    );
+    const mark = fc.constantFrom(
+      "",
+      " [#x]",
+      " [#a&quot;b]",
+      " [#x&lt;y]",
+      " [#*x*]",
+      " [#~~x~~]",
+      " [#$x$]",
+      " [#a_b]",
+      " [#-_a_-]",
+      " [#安装-1]",
+      " [!toc]",
+      " \\[#x]",
+    );
+    const line = fc
+      .tuple(
+        fc.constantFrom("", " ", "   "),
+        fc.integer({ min: 1, max: 4 }),
+        text,
+        mark,
+        fc.constantFrom("", " ##", "#"),
+      )
+      .map(
+        ([indent, level, words, marks, closing]) =>
+          `${indent}${"#".repeat(level)} ${words}${marks}${closing}`,
+      );
+    const block = fc.oneof(
+      line,
+      line,
+      fc.constant("```\n```js\n# fake\n```"),
+      fc.constant("~~~\n## fake ~~~\n~~~"),
+      fc.constant('```js title="a`b"\n# fake\n```'),
+      fc.constant("Text with _x_."),
+    );
+    fc.assert(
+      fc.property(fc.array(block, { minLength: 1, maxLength: 6 }), (blocks) => {
+        cleanup();
+        const markdown = blocks.join("\n\n");
+        show(markdown);
+        const ids = [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")].map((h) => h.id);
+        expect(ids).toEqual(headingsOf(markdown).map((heading) => heading.id));
+      }),
+      { numRuns: 150 },
+    );
+  }, 60_000);
+});
+
+describe("calloutKindOf", () => {
+  it.each([
+    ["info", "info"],
+    ["warning", "warning"],
+    ["warn", "warning"],
+    ["error", "danger"],
+    ["idea", "tip"],
+    ["toString", undefined],
+    ["unknown", undefined],
+  ])("reads %s as %s", (name, kind) => {
+    expect(calloutKindOf(name)).toBe(kind);
+  });
+
+  it("draws a callout of each alias with its kind's label", () => {
+    render(
+      <DocsEngineProvider locale="en">
+        <DocMarkdown source={":::warn[Back up first]\nBody.\n:::"} />
+      </DocsEngineProvider>,
+    );
+    expect(screen.getByText("Back up first")).toBeTruthy();
   });
 });

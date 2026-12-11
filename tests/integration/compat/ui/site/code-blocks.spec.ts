@@ -15,7 +15,10 @@ const block = (page: Page, code: string): Locator =>
 
 /** The set of tabs that holds the package managers. */
 const managers = (page: Page) =>
-  page.getByRole("tablist").filter({ has: page.getByRole("tab", { name: "pnpm" }) });
+  page
+    .getByRole("tablist")
+    .filter({ has: page.getByRole("tab", { name: "pnpm" }) })
+    .first();
 
 /** The text on the clipboard, in browsers that let a test read it. */
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
@@ -93,7 +96,7 @@ for (const locale of LOCALES) {
       await page.goto(guide(locale));
       const set = page
         .getByRole("tablist")
-        .filter({ has: page.getByRole("tab", { name: "macOS" }) });
+        .filter({ has: page.getByRole("tab", { name: "Debian" }) });
       expect(await tabNames(set.getByRole("tab"))).toEqual(["macOS", "Debian"]);
       const macOS = set.getByRole("tab", { name: "macOS" });
       const debian = set.getByRole("tab", { name: "Debian" });
@@ -111,6 +114,61 @@ for (const locale of LOCALES) {
         "true",
       );
       await expect(page.getByText("sudo apt install rclone")).toBeVisible();
+    });
+
+    test("a package-install block names only the packages and shows the command of each manager", async ({
+      page,
+    }) => {
+      await page.goto(guide(locale));
+      const tabs = page
+        .getByRole("tablist")
+        .filter({ has: page.getByRole("tab", { name: "pnpm" }) })
+        .nth(1);
+      expect(await tabNames(tabs.getByRole("tab"))).toEqual(["npm", "pnpm", "yarn", "bun"]);
+      await expect(page.getByText("npm install astro", { exact: true })).toBeVisible();
+      await tabs.getByRole("tab", { name: "bun" }).click();
+      await expect(page.getByText("bun add astro", { exact: true })).toBeVisible();
+      await expect(page.getByText("npm install astro", { exact: true })).toBeHidden();
+    });
+
+    test("a block numbers its lines from the line its fence names, and can leave out the copy button", async ({
+      page,
+    }) => {
+      await page.goto(guide(locale));
+      const config = block(page, 'site: "https://example.com"');
+      await expect(config).toContainText("astro.config.mjs");
+      const lines = config.locator("[data-line]");
+      await expect(lines).toHaveCount(3);
+      expect(await lineNumber(lines.nth(0))).toBe('"4"');
+      expect(await lineNumber(lines.nth(2))).toBe('"6"');
+      await expect(config.getByRole("button", { name: COPY[locale]["code.copy"] })).toHaveCount(0);
+    });
+
+    test("a tab-group shares the reader's choice with the tabs of that name on another page", async ({
+      page,
+    }) => {
+      await page.goto(guide(locale));
+      const set = page
+        .getByRole("tablist")
+        .filter({ has: page.getByRole("tab", { name: "Windows" }) });
+      await expect(set.getByRole("tab", { name: "macOS" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await expect(page.getByText("open -a Terminal", { exact: true })).toBeVisible();
+      await set.getByRole("tab", { name: "Windows" }).click();
+      await expect(page.getByText("Start-Process powershell", { exact: true })).toBeVisible();
+      await expect(page.getByText("open -a Terminal", { exact: true })).toBeHidden();
+      // The writing guide's own `shell` tabs open on the same choice.
+      await page.goto(pageAt(locale, "/docs/writing").path);
+      const shell = page
+        .getByRole("tablist")
+        .filter({ has: page.getByRole("tab", { name: "Windows" }) })
+        .last();
+      await expect(shell.getByRole("tab", { name: "Windows" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
     });
   });
 }
@@ -207,8 +265,7 @@ test.describe("copying a block", () => {
     // The block is a diff: what it holds is the patch, lines with their signs, as GitHub copies one.
     expect(await clipboard(page)).toBe('-const name = "Davloom";\n+const name = "Loom";');
     // The command is the one of the tab that is open.
-    const tabs = page.getByRole("tablist").filter({ has: page.getByRole("tab", { name: "pnpm" }) });
-    await tabs.getByRole("tab", { name: "pnpm" }).click();
+    await managers(page).getByRole("tab", { name: "pnpm" }).click();
     await block(page, "pnpm add --save-dev vitest")
       .getByRole("button", { name: COPY.en["code.copy"] })
       .click();

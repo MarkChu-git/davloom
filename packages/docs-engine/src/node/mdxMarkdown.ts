@@ -1,5 +1,6 @@
 import { createProcessor } from "@mdx-js/mdx";
 import { atxHeading } from "../markdown/headings";
+import { directivesInMdx } from "../markdown/plainInMdx";
 import {
   afterBreaks,
   applyEdits,
@@ -132,7 +133,8 @@ export const mdxMarkdown = (source: string, file = "page.mdx"): MdxMarkdown => {
   const edited = applyEdits(source, 0, source.length, edits);
   let lead = 0;
   while (edited[lead] === "\n" || edited[lead] === "\r") lead++;
-  const markdown = edited.slice(lead);
+  // A container written with escaped braces (`:::tip\{title="x"\}`) is the container it draws.
+  const markdown = directivesInMdx(edited.slice(lead));
   const trimmed = breaks(edited.slice(0, lead));
 
   const lineOf = (offset: number): number => {

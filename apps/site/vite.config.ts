@@ -28,6 +28,7 @@ const require = createRequire(import.meta.url);
 // The fonts are the page's, so the text is measured as the reader sees it.
 const mermaid = docsMermaid({
   root: import.meta.dirname,
+  includeRoot: root,
   files: LOCALES.flatMap((locale) =>
     DOC_PAGES.map((page) => resolve(root, contentFile(page.file, locale))),
   ),
@@ -44,7 +45,8 @@ export default defineConfig({
   define: { DAVLOOM_DOC_DATES: JSON.stringify(docDates) },
   plugins: [
     // Pages written in MDX (content/*.mdx): compiled here, at build time, into a script each.
-    docsMdx(),
+    // The repository is the one folder includes read from, as scripts/seo.ts gives writeSiteFiles.
+    docsMdx({ root }),
     mermaid,
     stylex({
       useCSSLayers: true,

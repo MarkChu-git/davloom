@@ -7,7 +7,7 @@ import { MERMAID_LANGUAGE } from "../mermaid/detect";
 import { useEngineT } from "../i18n/context";
 import { Accordions } from "./Accordions";
 import { CardGrid } from "./CardGrid";
-import { Callout, isCalloutKind } from "./Callout";
+import { Callout, calloutKindOf } from "./Callout";
 import { useMarkdownExtension } from "./extension";
 import { FileTree } from "./FileTree";
 import { InlineToc } from "./InlineToc";
@@ -35,6 +35,8 @@ const CodeView = ({ spec }: { spec: CodeSpec }) =>
       lineNumbers={spec.lineNumbers}
       diff={spec.diff}
       wrap={spec.wrap}
+      startLine={spec.startLine}
+      noCopy={spec.noCopy}
     />
   );
 
@@ -75,7 +77,7 @@ const BlockView = ({ block }: { block: Block }) => {
   if (block.kind === "codegroup") {
     return (
       <PersistedTabs
-        group={block.items.map((item) => item.tab ?? item.lang).join("|")}
+        group={block.items[0]?.group ?? block.items.map((item) => item.tab ?? item.lang).join("|")}
         items={block.items.map((item) => ({
           label: item.tab ?? item.lang,
           content: <CodeView spec={item} />,
@@ -84,9 +86,10 @@ const BlockView = ({ block }: { block: Block }) => {
     );
   }
   const { name, attrs, body } = block;
-  if (isCalloutKind(name)) {
+  const kind = calloutKindOf(name);
+  if (kind !== undefined) {
     return (
-      <Callout kind={name} title={attrs["title"]}>
+      <Callout kind={kind} title={attrs["title"]}>
         <DocMarkdown source={body} />
       </Callout>
     );
