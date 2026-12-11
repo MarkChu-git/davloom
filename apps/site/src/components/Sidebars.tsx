@@ -1,4 +1,4 @@
-import { ThemeSwitch, docsSidebarEntries, type DocsNavigation } from "@davloom/docs-engine/chrome";
+import { docsSidebarEntries, lazyOptional, type DocsNavigation } from "@davloom/docs-engine/chrome";
 import { PenLine } from "lucide-react";
 import { OPERATION_GROUPS, referencePath, type Operation } from "../api/spec";
 import { GRAPH_PATH, nav, type DocPage } from "../content/nav";
@@ -8,6 +8,15 @@ import { withLocale } from "../i18n/locale";
 import { operationGroupTitle, operationText } from "../i18n/messages/content";
 import { GithubGlyph } from "./GithubMark";
 import { MethodToken } from "./MethodToken";
+
+/**
+ * The color mode choice below the sidebar, loaded apart: the prerendered page has it, and the
+ * shell hydrates the sidebar's footer after the rest of the page (`Later` in `DocsShell`), so its
+ * code loads then, not with the code every page needs first.
+ */
+const SidebarColorMode = lazyOptional(() =>
+  import("./SidebarColorMode").then((module) => module.SidebarColorMode),
+);
 
 /** The icons site.ts names in the sidebar. */
 const SIDEBAR_ICONS = { pen: PenLine, github: GithubGlyph };
@@ -34,7 +43,7 @@ export const docsNavigation = (
       isCurrent: current === "graph",
     },
   ],
-  footer: <ThemeSwitch mode="light-dark-system" transition />,
+  footer: <SidebarColorMode />,
 });
 
 /** The sidebar of the API reference: the overview, then every operation under its group. */

@@ -103,20 +103,21 @@ describe("plainInMdx", () => {
 
   it("keeps a code span that runs over two lines of a paragraph as code", () => {
     expect(plainInMdx("`a {\nb}` and {c}")).toBe("`a {\nb}` and \\{c\\}");
-    expect(plainInMdx("`a {\n\nb}`")).toBe("`a \\{\n\nb\\}`");
+    // A backtick that a blank line leaves unclosed is text, and written so.
+    expect(plainInMdx("`a {\n\nb}`")).toBe("\\`a \\{\n\nb\\}\\`");
   });
 
   it("keeps a code span that runs over two lines of a quote as code", () => {
     expect(plainInMdx("> a `x\n> {y}` z {w}")).toBe("> a `x\n> {y}` z \\{w\\}");
     // A new block inside the quote starts its own paragraph.
-    expect(plainInMdx("> a `x\n> - {y}`")).toBe("> a `x\n> - \\{y\\}`");
+    expect(plainInMdx("> a `x\n> - {y}`")).toBe("> a \\`x\n> - \\{y\\}\\`");
   });
 
   it.each([
-    ["> a `x\n>\n> {y}`", "> a `x\n>\n> \\{y\\}`"],
-    ["> a `x\n> ---\n> {y}`", "> a `x\n> ---\n> \\{y\\}`"],
-    ["a `x\n===\n{y}`", "a `x\n===\n\\{y\\}`"],
-    ["> a `x\n> ```\n> ```\n> {y}`", "> a `x\n> ```\n> ```\n> \\{y\\}`"],
+    ["> a `x\n>\n> {y}`", "> a \\`x\n>\n> \\{y\\}\\`"],
+    ["> a `x\n> ---\n> {y}`", "> a \\`x\n> ---\n> \\{y\\}\\`"],
+    ["a `x\n===\n{y}`", "a \\`x\n===\n\\{y\\}\\`"],
+    ["> a `x\n> ```\n> ```\n> {y}`", "> a \\`x\n> ```\n> ```\n> \\{y\\}\\`"],
     ["> ```\n> {z} <w>\n> ```\n> {v}", "> ```\n> {z} <w>\n> ```\n> \\{v\\}"],
   ])("ends a paragraph of a quote where Markdown ends it: %j", (markdown, plain) => {
     expect(plainInMdx(markdown)).toBe(plain);
@@ -126,13 +127,79 @@ describe("plainInMdx", () => {
   // MDX and the engine end these paragraphs at different lines (MDX reads a tag at the start of a
   // line, and a container line as text, either way), so a code span over them cannot mean the same
   // in both: the build stops.
-  it.each(["> a `x\n> <b>\n> {y}`", ":::note[x `]\n`{y}`\n:::", "a `b\n:::note{x}\nc` {d}\n:::"])(
+  it.each(["> a `x\n> <b>\n> {y}`", ":::note[x `]\n`{y}`\n:::"])(
     "stops the build for %j, which MDX and the engine read apart",
     (markdown) => {
       const plain = plainInMdx(markdown);
       expect(typeof plain === "string" ? checkPlainInMdx(markdown, plain) : plain).toBeDefined();
     },
   );
+
+  // The engine ends a paragraph at a container's lines, where MDX reads on: a backtick that opens
+  // no code span in the engine's paragraph is written escaped, so MDX cannot close it in another.
+  const B = "`";
+  it.each([
+    [
+      [
+        `${B}${B} a ${B} <b> ${B}${B}${B}{code}${B}`,
+        ':::warning{title="Before <you> delete"}',
+        "Inside {x}.",
+        ":::",
+        `${B}${B} a ${B} <b> ${B}${B}`,
+      ],
+      [
+        String.raw`\`\` a ${B} <b> ${B}${B}${B}{code}${B}`,
+        String.raw`:::warning\{title="Before \<you> delete"\}`,
+        String.raw`Inside \{x\}.`,
+        ":::",
+        `${B}${B} a ${B} <b> ${B}${B}`,
+      ],
+    ],
+    [
+      [`a ${B}b`, ":::note{x}", `c${B} {d}`, ":::"],
+      [String.raw`a \`b`, String.raw`:::note\{x\}`, String.raw`c\` \{d\}`, ":::"],
+    ],
+    [
+      [`${B}${B} x`, ":::tip", `${B}${B} <b>`, ":::"],
+      [String.raw`\`\` x`, ":::tip", String.raw`\`\` \<b>`, ":::"],
+    ],
+    [
+      [":::tip", `${B}x`, ":::", `<b>${B}`],
+      [":::tip", String.raw`\`x`, ":::", String.raw`\<b>\``],
+    ],
+    [
+      [`x ${B}${B}${B} a ${B}${B} b`, ":::tip", `c ${B}${B} <d>`, ":::"],
+      [String.raw`x \`\`\` a \`\` b`, ":::tip", String.raw`c \`\` \<d>`, ":::"],
+    ],
+    [
+      [String.raw`\`${B} a`, ":::tip", `${B} <b>`, ":::"],
+      [String.raw`\`\` a`, ":::tip", String.raw`\` \<b>`, ":::"],
+    ],
+  ])("reads %j as the engine does, across a container", (lines, plainLines) => {
+    const markdown = lines.join("\n");
+    const plain = plainLines.join("\n");
+    expect(plainInMdx(markdown)).toBe(plain);
+    expect(checkPlainInMdx(markdown, plain)).toBeUndefined();
+    expect(html(directivesInMdx(plain))).toBe(html(markdown));
+  });
+
+  it.each([
+    ["`` a ` <b> ```{code}`\n<!-- note -->`` a ` <b> ``", 2],
+    ["a `b\n<?x` d", 2],
+    ["a `b\n<i>` and <j>", 2],
+    ["a `b\n<https://example.com>` c", 2],
+    ["a `b\n<!-- c -->` d", 2],
+    ["> a `x\n> <b>\n> {y}`", 2],
+  ])("stops the build for %j, where MDX ends a code span at a tag", (markdown, line) => {
+    expect(plainInMdx(markdown)).toMatchObject({ line });
+  });
+
+  it("keeps a code span over a line that starts with a tag MDX reads on past", () => {
+    const markdown = "> a quote with `code {y}\n> <z>` over two lines";
+    const plain = plainInMdx(markdown);
+    expect(plain).toBe("> a quote with `code {y}\n> <z>` over two lines");
+    expect(checkPlainInMdx(markdown, typeof plain === "string" ? plain : "")).toBeUndefined();
+  });
 
   it("gives the engine a :::files or :::cards list as written", () => {
     const files = ":::files\n- src/\n  - {id}.ts\n  - <name>.md\n:::\nAfter {x}.";

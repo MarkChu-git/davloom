@@ -4,7 +4,15 @@ import { HStack } from "@astryxdesign/core/Layout";
 import { SideNav } from "@astryxdesign/core/SideNav";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { flushSync } from "react-dom";
 import { useDocsChrome, type DocsSearchHost } from "./host";
 import { LanguageSwitch } from "./LanguageSwitch";
@@ -176,6 +184,28 @@ const TopLink = ({ link }: { link: ResolvedTopLink }) => (
   </TopNavItem>
 );
 
+/**
+ * A part of the page that React hydrates after the frame around it, in steps that let the browser
+ * answer in between: a boundary already drawn from the prerendered HTML is hydrated at the lowest
+ * priority, time-sliced, so the sidebar and the page's text do not make one long task with the top
+ * bar. Nothing in it waits for anything, so the prerendered HTML is the same; a click on it before
+ * then hydrates it at once and is replayed.
+ */
+const Later = ({ children, onReady }: { children: ReactNode; onReady?: () => void }) => (
+  <Suspense fallback={null}>
+    {onReady === undefined ? null : <Ready onReady={onReady} />}
+    {children}
+  </Suspense>
+);
+
+/** Says when the part it is in has handlers: its effect runs once the part is hydrated. */
+const Ready = ({ onReady }: { onReady: () => void }) => {
+  useEffect(() => {
+    onReady();
+  }, [onReady]);
+  return null;
+};
+
 /** What names the site in the top bar: its mark and name, which link to its home page. */
 export interface DocsBrand {
   readonly name: string;
@@ -229,11 +259,30 @@ export const DocsShell = ({
   useSearchShortcut(openSearch, isSearching, search);
   const placed = placeLinks(links, path);
   useSettledFragment();
-  // Marks the page once its frame has handlers, so a test (or a script) that acts on the
-  // prerendered HTML waits for this instead of clicking a button that does nothing yet.
-  useEffect(() => {
-    document.documentElement.setAttribute("data-hydrated", "true");
-  }, []);
+  // Marks the page once its frame and the parts hydrated after it have handlers, so a test (or a
+  // script) that acts on the prerendered HTML waits for this instead of pointing at a control
+  // that does nothing yet. The parts: the frame, the page, and the sidebar's list, banner and footer.
+  const parts =
+    2 +
+    (navigation === undefined
+      ? 0
+      : 1 + (navigation.banner === undefined ? 0 : 1) + (navigation.footer === undefined ? 0 : 1));
+  const ready = useRef(new Set<string>());
+  const readyPart = useCallback(
+    (part: string) => {
+      ready.current.add(part);
+      if (ready.current.size >= parts) {
+        document.documentElement.setAttribute("data-hydrated", "true");
+      }
+    },
+    [parts],
+  );
+  const frameReady = useCallback(() => readyPart("frame"), [readyPart]);
+  const pageReady = useCallback(() => readyPart("page"), [readyPart]);
+  const listReady = useCallback(() => readyPart("list"), [readyPart]);
+  const bannerReady = useCallback(() => readyPart("banner"), [readyPart]);
+  const footerReady = useCallback(() => readyPart("footer"), [readyPart]);
+  useEffect(frameReady, [frameReady]);
   const entries =
     navigation === undefined ? undefined : <NavEntries entries={navigation.entries} />;
   const searchEnabled = search.enabled !== false;
@@ -283,9 +332,9 @@ export const DocsShell = ({
                 >
                   {navigation === undefined ? undefined : (
                     <>
-                      {navigation.banner}
+                      <Later>{navigation.banner}</Later>
                       {entries}
-                      {navigation.footer}
+                      <Later>{navigation.footer}</Later>
                     </>
                   )}
                 </NavMenu>
@@ -298,15 +347,23 @@ export const DocsShell = ({
             <SideNav
               aria-label={navigation.label}
               xstyle={styles.sideNav}
-              topContent={navigation.banner}
-              footer={navigation.footer}
+              topContent={
+                navigation.banner === undefined ? undefined : (
+                  <Later onReady={bannerReady}>{navigation.banner}</Later>
+                )
+              }
+              footer={
+                navigation.footer === undefined ? undefined : (
+                  <Later onReady={footerReady}>{navigation.footer}</Later>
+                )
+              }
             >
-              {entries}
+              <Later onReady={listReady}>{entries}</Later>
             </SideNav>
           )
         }
       >
-        {children}
+        <Later onReady={pageReady}>{children}</Later>
       </AppShell>
       {Palette === undefined ? null : (
         <Palette isOpen={isSearching} onOpenChange={setIsSearching} />

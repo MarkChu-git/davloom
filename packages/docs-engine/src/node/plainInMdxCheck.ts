@@ -1,5 +1,7 @@
 import { createProcessor } from "@mdx-js/mdx";
-import type { NotPlainInMdx } from "../markdown/plainInMdx";
+import { fenceAfter } from "../markdown/headings";
+import { directivesInMdx, type NotPlainInMdx } from "../markdown/plainInMdx";
+import { directiveEnd, matchDirective } from "../markdown/prepare";
 import type { MdxNode } from "./mdxTree";
 
 // The proof that an included Markdown file, made plain for an MDX page (`plainInMdx`), means there
@@ -63,6 +65,30 @@ const parse = (processor: typeof mdx, text: string): MdxNode =>
   processor.parse(text) as unknown as MdxNode;
 
 /**
+ * The lines that open and close a container (`:::warning{…}` to `:::`), outside code fences. The
+ * renderer cuts the page there, so a paragraph, and a code span in it, ends at such a line; a
+ * parser that knows no containers reads the line as text of the paragraph around it.
+ */
+const containerLines = (lines: readonly string[]): Set<number> => {
+  const found = new Set<number>();
+  let fence: string | undefined;
+  for (const [index, line] of lines.entries()) {
+    const before = fence;
+    fence = fenceAfter(line, fence);
+    if (before !== undefined || fence !== undefined || matchDirective(line) === undefined) continue;
+    const end = directiveEnd(lines, index);
+    if (end < 0) continue;
+    found.add(index);
+    found.add(end);
+  }
+  return found;
+};
+
+/** A text with the given lines put as thematic breaks, which end a paragraph as a container does. */
+const cutAt = (lines: readonly string[], cuts: ReadonlySet<number>): string =>
+  lines.map((line, index) => (cuts.has(index) ? "***" : line)).join("\n");
+
+/**
  * Where an included Markdown file, made plain for an MDX page, would read otherwise there than on
  * its own page, or `undefined` when it reads the same.
  */
@@ -84,12 +110,37 @@ export const checkPlainInMdx = (original: string, plain: string): NotPlainInMdx 
   if (code !== undefined) {
     return { line: code.line, reason: "an MDX page would read this as code, not as text" };
   }
-  const here = meanings(parse(markdown, original));
-  const length = Math.max(here.length, there.length);
-  for (let index = 0; index < length; index++) {
-    if (here[index]?.key !== there[index]?.key) {
+  // The engine reads a container's lines itself, from the text `directivesInMdx` gives it back, and
+  // the Markdown between them as paragraphs of their own: both sides are compared that way.
+  const originalLines = original.split("\n");
+  const plainLines = plain.split("\n");
+  const cuts = containerLines(originalLines);
+  const restored = directivesInMdx(plain).split("\n");
+  for (const index of cuts) {
+    if (restored[index] !== originalLines[index]) {
       return {
-        line: there[index]?.line ?? here[index]?.line ?? 1,
+        line: index + 1,
+        reason: "this line would read differently in an MDX page than on its own page",
+      };
+    }
+  }
+  const here = meanings(parse(markdown, cutAt(originalLines, cuts)));
+  let cutThere = there;
+  if (cuts.size > 0) {
+    try {
+      cutThere = meanings(parse(mdx, cutAt(plainLines, cuts)));
+    } catch {
+      return {
+        line: (cuts.values().next().value ?? 0) + 1,
+        reason: "this line would read differently in an MDX page than on its own page",
+      };
+    }
+  }
+  const length = Math.max(here.length, cutThere.length);
+  for (let index = 0; index < length; index++) {
+    if (here[index]?.key !== cutThere[index]?.key) {
+      return {
+        line: cutThere[index]?.line ?? here[index]?.line ?? 1,
         reason: "this line would read differently in an MDX page than on its own page",
       };
     }
