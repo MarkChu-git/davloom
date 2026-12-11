@@ -2,7 +2,7 @@ import { loadMathFor } from "@davloom/docs-engine/math";
 import { loadMermaidFor } from "@davloom/docs-engine/mermaid";
 import { localeOfPath, withoutLocale, type Locale } from "../i18n/locale";
 import { loadSource } from "./docs";
-import { isLeaving, watchingLeave } from "./leaving";
+import { staysAfterLeave, watchingLeave } from "./leaving";
 import { mermaidHost } from "./mermaid";
 import { contentFile, nav, type DocPage } from "./nav";
 
@@ -50,7 +50,7 @@ export const loadDocRoute = async (
     if (typeof window === "undefined" || preload || signal?.aborted === true) throw error;
     // The browser leaves for the page itself, or for another one the reader asked for, which
     // cancelled this load: the move in this page waits for nothing else.
-    if (!isLeaving()) window.location.assign(href);
+    if (await staysAfterLeave()) window.location.assign(href);
     await new Promise<never>(() => undefined);
   }
 };

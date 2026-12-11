@@ -4,6 +4,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getRouter } from "../router";
 import { loadSource } from "./docs";
+import { STAY_CHECK_MS } from "./leaving";
 import { loadDocRoute, preloadLink } from "./load";
 import { DOC_PAGES } from "./nav";
 
@@ -46,6 +47,23 @@ describe("a move to a page whose text does not load", () => {
     expect(settled).toBe("waiting");
     expect(assign).not.toHaveBeenCalled();
     window.dispatchEvent(new Event("pageshow"));
+  });
+
+  it("goes to the whole page after a moment when the browser started to leave but stayed", async () => {
+    vi.useFakeTimers();
+    const assign = vi.fn();
+    vi.spyOn(window.location, "assign").mockImplementation(assign);
+    vi.mocked(loadSource).mockImplementationOnce(() => {
+      // A link that downloads a file: the browser starts to leave, and the page stays.
+      window.dispatchEvent(new Event("beforeunload"));
+      return Promise.reject(new Error("offline"));
+    });
+    void loadDocRoute(page, "en", { preload: false, href: "/docs/x" });
+    await vi.advanceTimersByTimeAsync(STAY_CHECK_MS - 1);
+    expect(assign).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(assign).toHaveBeenCalledWith("/docs/x");
+    vi.useRealTimers();
   });
 
   it("leaves a preload that failed to the move itself", async () => {

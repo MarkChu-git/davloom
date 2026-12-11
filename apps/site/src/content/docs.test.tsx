@@ -3,6 +3,7 @@ import { buildDocsGraph, buildDocsGraphFromLinks } from "@davloom/docs-engine/gr
 import { headingsOf } from "@davloom/docs-engine/headings";
 import { describe, expect, it, vi } from "vitest";
 import { LOCALES } from "../i18n/locale";
+import { STAY_CHECK_MS } from "./leaving";
 import {
   allSources,
   anchorAcross,
@@ -101,6 +102,7 @@ describe("a page's text whose script cannot be fetched", () => {
   });
 
   it("is not asked for when the script failed because the page is going away", async () => {
+    vi.useFakeTimers();
     const fetched = vi.spyOn(globalThis, "fetch");
     const [load] = Object.values(
       withMarkdownFiles({
@@ -111,10 +113,38 @@ describe("a page's text whose script cannot be fetched", () => {
         },
       }),
     );
-    await expect(load?.()).rejects.toThrow("cancelled");
+    const loaded = load?.();
+    const failed = expect(loaded).rejects.toThrow("cancelled");
+    // The next page comes in, and this one is hidden for good.
+    window.dispatchEvent(new Event("pagehide"));
+    await vi.advanceTimersByTimeAsync(STAY_CHECK_MS);
+    await failed;
     expect(fetched).not.toHaveBeenCalled();
     fetched.mockRestore();
     window.dispatchEvent(new Event("pageshow"));
+    vi.useRealTimers();
+  });
+
+  it("comes after a moment when the browser started to leave but the page stayed", async () => {
+    vi.useFakeTimers();
+    const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("# Setup"));
+    const [load] = Object.values(
+      withMarkdownFiles({
+        "apps/site/content/quickstart.md": () => {
+          // A link that downloads a file: the browser starts to leave, then stays.
+          window.dispatchEvent(new Event("beforeunload"));
+          return Promise.reject(new Error("gone"));
+        },
+      }),
+    );
+    const loaded = load?.();
+    await vi.advanceTimersByTimeAsync(STAY_CHECK_MS - 1);
+    expect(fetched).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(loaded).resolves.toBe("# Setup");
+    expect(fetched).toHaveBeenCalledWith("/docs/quickstart.md");
+    fetched.mockRestore();
+    vi.useRealTimers();
   });
 
   it("fails as the script did for a file that has no page", async () => {

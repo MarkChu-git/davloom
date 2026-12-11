@@ -337,3 +337,84 @@ test.describe("a page the reader leaves while it loads another page's text", () 
     });
   }
 });
+
+// A `beforeunload` that leads nowhere (a link that downloads a file, a leave another handler
+// cancelled) looks like a leave until the browser stays. A page's text that fails meanwhile must
+// still come, from its .md file, once the page is plainly still here: a move never hangs on it.
+test.describe("a page the browser started to leave but kept", () => {
+  test.use({
+    expected: {
+      ignore: [
+        /net::ERR_FAILED|NS_ERROR_FAILURE|Blocked by Web Inspector|Load failed|aborted/i,
+        /Failed to fetch|error loading dynamically imported module|Importing a module script failed/i,
+        // The file the download link gives is not a page: the browser saves it.
+        /zz-download/,
+      ],
+    },
+  });
+  const target = "/docs/connect";
+
+  /** Fails the text of the page the link goes to, a while after the move asked for it. */
+  const failText = async (page: Page) => {
+    const chunk = chunkOf(target);
+    await page.route(
+      (url) => url.pathname === chunk,
+      async (route) => {
+        await new Promise((done) => setTimeout(done, 600));
+        await route.abort().catch(() => undefined);
+      },
+    );
+  };
+
+  const movesThere = async (page: Page) => {
+    await expect(page).toHaveURL(target, { timeout: 10_000 });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(titleOf(target), {
+      timeout: 10_000,
+    });
+    // In this page, not by loading the page from the server.
+    expect(await page.evaluate(() => "stayed" in window)).toBe(true);
+  };
+
+  test("finishes a move after a link that downloads a file", async ({ page }) => {
+    await page.route("**/zz-download", (route) =>
+      route.fulfill({
+        body: "a file",
+        headers: {
+          "content-type": "application/octet-stream",
+          "content-disposition": "attachment; filename=a.bin",
+        },
+      }),
+    );
+    await failText(page);
+    await page.goto("/docs/quickstart");
+    await page.evaluate(() => Object.assign(window, { stayed: true }));
+    await page.locator(`a[href="${target}"]:visible`).first().dispatchEvent("click");
+    const fulfilled = page.waitForResponse("**/zz-download");
+    await page.evaluate(() => {
+      window.location.href = "/zz-download";
+    });
+    await fulfilled;
+    await movesThere(page);
+  });
+
+  test("finishes a move after a leave another handler cancelled", async ({ page }) => {
+    await failText(page);
+    await page.goto("/docs/quickstart");
+    await page.evaluate(() => {
+      Object.assign(window, { stayed: true });
+      window.addEventListener("beforeunload", (event) => event.preventDefault());
+    });
+    let asked = false;
+    page.on("dialog", async (dialog) => {
+      asked = dialog.type() === "beforeunload";
+      await dialog.dismiss();
+    });
+    // A click the reader made, which lets the page ask before it is left.
+    await page.locator(`a[href="${target}"]:visible`).first().click();
+    await page.evaluate(() => {
+      window.location.href = "/docs/security";
+    });
+    await expect.poll(() => asked).toBe(true);
+    await movesThere(page);
+  });
+});

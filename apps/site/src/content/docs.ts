@@ -1,6 +1,6 @@
 import { createDocsContent, type DocsPageMeta } from "@davloom/docs-engine/content";
 import type { Locale } from "../i18n/locale";
-import { isLeaving, watchingLeave } from "./leaving";
+import { staysAfterLeave, watchingLeave } from "./leaving";
 import { nav, pageBySlug, docPath } from "./nav";
 
 // The Markdown files the navigation names (see nav.ts), by their path from the repository root.
@@ -69,8 +69,9 @@ export const withMarkdownFiles = (
       () =>
         watchingLeave(loadScript).catch(async (error: unknown) => {
           const address = markdownFiles.get(file);
+          if (typeof window === "undefined" || address === undefined) throw error;
           // A script the browser cancelled because the page is going away needs no way back.
-          if (typeof window === "undefined" || address === undefined || isLeaving()) throw error;
+          if (!(await staysAfterLeave())) throw error;
           const response = await fetch(address);
           if (!response.ok) throw error;
           return response.text();
