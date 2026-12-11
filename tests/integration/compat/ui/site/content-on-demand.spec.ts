@@ -419,6 +419,61 @@ test.describe("a page the browser started to leave but kept", () => {
   });
 });
 
+// WebKit cancels a page's loads as soon as the browser starts to leave it, but hides the page only
+// once the next one answers. A slow site must not see its page replaced by the one the move in this
+// page was loading, even when that move fails for good and would load the page whole.
+test.describe("a page the reader leaves for a site that answers slowly", () => {
+  test.use({
+    expected: {
+      ignore: [
+        /net::ERR_FAILED|NS_ERROR_FAILURE|Blocked by Web Inspector|Load failed|aborted/i,
+        /Failed to fetch|error loading dynamically imported module|Importing a module script failed/i,
+      ],
+    },
+  });
+
+  test("goes to that site, not to the page the move was loading", async ({ page }) => {
+    const target = "/docs/connect";
+    const chunk = chunkOf(target);
+    const away = "https://slow-site.test/";
+    // The move's text and its `.md` copy both fail, a while after they are asked for.
+    await page.route(
+      (url) => url.pathname === chunk || url.pathname === `${target}.md`,
+      async (route) => {
+        await new Promise((done) => setTimeout(done, 600));
+        await route.abort().catch(() => undefined);
+      },
+    );
+    // The other site answers after much longer than the page waits after a leave starts.
+    await page.route(
+      (url) => url.hostname === "slow-site.test",
+      async (route) => {
+        await new Promise((done) => setTimeout(done, 6_000));
+        await route
+          .fulfill({
+            contentType: "text/html",
+            body: "<!DOCTYPE html><title>Slow site</title><h1>Slow site</h1>",
+          })
+          .catch(() => undefined);
+      },
+    );
+    const documents: string[] = [];
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+        documents.push(request.url());
+      }
+    });
+    await page.goto("/docs/quickstart");
+    await page.locator(`a[href="${target}"]:visible`).first().dispatchEvent("click");
+    await page.evaluate((url) => {
+      window.location.href = url;
+    }, away);
+    await page.waitForURL(away, { timeout: 15_000 });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Slow site");
+    expect(documents.map((url) => new URL(url).pathname)).not.toContain(target);
+  });
+});
+
 // The router reloads the page once when a route's script fails to import, which after a deploy
 // brings the new scripts. WebKit fails a page's imports as soon as the browser starts to leave
 // it, so that reload would pull the reader back to the page they are leaving.

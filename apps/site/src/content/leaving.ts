@@ -4,7 +4,9 @@
  * that fails now may have failed because the page is going away, not because the network did.
  *
  * `beforeunload` comes before the cancelled loads fail; `pagehide` only once the next page is in.
- * The page listens for `beforeunload` only while it loads something (`watchingLeave`) or the router
+ * WebKit sends `beforeunload` only once the next page answers, long after it cancelled the loads,
+ * so the Navigation API's `navigate` to another document counts as the start of a leave as well.
+ * The page listens for `beforeunload` and `navigate` only while it loads something (`watchingLeave`) or the router
  * moves (`watchingLeaveDuringMoves`), since a page that always listens may be kept out of the
  * browser's back-forward cache. A `beforeunload` is no proof of a leave: a link that downloads a
  * file, a `mailto:` link, or another handler that keeps the page all leave it where it is, and none
@@ -17,6 +19,21 @@ let leave = 0;
 let leaves = 0;
 let hidden = false;
 let loading = 0;
+/**
+ * Whether a leave started that the page has not shown it stayed after: the reader has not pressed
+ * a pointer or a key on it since, and it has not come back from the back-forward cache.
+ */
+let unsure = false;
+let markStayed = (): void => undefined;
+let stayed = Promise.resolve();
+
+/** The page has shown it stayed. */
+const stay = () => {
+  unsure = false;
+  window.removeEventListener("pointerdown", stay, true);
+  window.removeEventListener("keydown", stay, true);
+  markStayed();
+};
 let navigating = false;
 
 /**
@@ -51,11 +68,21 @@ const ownNote = (write: boolean) => {
 
 /** The start of a leave, while the page loads something or moves. */
 const startLeave = () => {
+  if (!unsure) {
+    unsure = true;
+    stayed = new Promise((resolve) => {
+      markStayed = resolve;
+    });
+    window.addEventListener("pointerdown", stay, true);
+    window.addEventListener("keydown", stay, true);
+  }
   const started = ++leaves;
   leave = started;
   ownNote(true);
   setTimeout(() => {
-    if (leave === started && !hidden) leave = 0;
+    // A newer leave found the note written and keeps it until its own moment has passed.
+    if (leave !== started) return;
+    if (!hidden) leave = 0;
     ownNote(false);
   }, STAY_CHECK_MS);
 };
@@ -69,6 +96,7 @@ if (typeof window !== "undefined") {
     leave = 0;
     hidden = false;
     ownNote(false);
+    stay();
   });
 }
 
@@ -86,10 +114,41 @@ export const staysAfterLeave = async (): Promise<boolean> => {
   return !hidden;
 };
 
+/**
+ * Whether a load that failed may fall back to loading the whole page, which would replace whatever
+ * page the browser is on its way to. At once when no leave started since the reader last acted on
+ * the page. Otherwise time proves nothing: WebKit cancels the page's loads as the leave starts but
+ * hides the page only once the next one answers, which a slow server can make take longer than any
+ * wait. So once a leave would be over, the load runs again (`retry`): when it comes, the page needs
+ * no fallback; when it fails again, the fallback waits until the page shows it stayed (the reader
+ * presses a pointer or a key on it). A page the browser left never hears the answer.
+ */
+export const fallsBackAfterLeave = async (retry: () => Promise<unknown>): Promise<boolean> => {
+  if (!unsure && !hidden) return true;
+  if (!(await staysAfterLeave())) return new Promise<never>(() => undefined);
+  try {
+    await retry();
+    return false;
+  } catch {
+    await stayed;
+    return true;
+  }
+};
+
+/** A move to another document, which starts a leave, unlike a move within this page. */
+const leavesDocument = (event: Event) => {
+  const destination: unknown = Reflect.get(event, "destination");
+  if (destination instanceof Object && Reflect.get(destination, "sameDocument") === false) {
+    startLeave();
+  }
+};
+
 /** Listens for the start of a leave while the page loads anything or moves, and only then. */
 const listen = () => {
-  if (loading > 0 || navigating) window.addEventListener("beforeunload", startLeave);
-  else window.removeEventListener("beforeunload", startLeave);
+  const change = loading > 0 || navigating ? "addEventListener" : "removeEventListener";
+  window[change]("beforeunload", startLeave);
+  // Browsers without the Navigation API have only `beforeunload`.
+  (window as { navigation?: EventTarget }).navigation?.[change]("navigate", leavesDocument);
 };
 
 /** Runs a load, noting meanwhile when the browser starts to leave the page. */

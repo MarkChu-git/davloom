@@ -22,6 +22,13 @@ afterEach(() => {
 const page = DOC_PAGES[1];
 if (page === undefined) throw new Error("The documentation has fewer than two pages");
 
+/** A text whose first load fails as the browser starts to leave, as a download link does. */
+const failsAsTheBrowserStartsToLeave = () =>
+  vi.mocked(loadSource).mockImplementationOnce(() => {
+    window.dispatchEvent(new Event("beforeunload"));
+    return Promise.reject(new Error("cancelled"));
+  });
+
 describe("a move to a page whose text does not load", () => {
   it("goes to the whole page from the server, with its fragment", async () => {
     const assign = vi.fn();
@@ -49,20 +56,67 @@ describe("a move to a page whose text does not load", () => {
     window.dispatchEvent(new Event("pageshow"));
   });
 
-  it("goes to the whole page after a moment when the browser started to leave but stayed", async () => {
+  it("loads again after a moment when the browser started to leave but stayed", async () => {
     vi.useFakeTimers();
     const assign = vi.fn();
     vi.spyOn(window.location, "assign").mockImplementation(assign);
-    vi.mocked(loadSource).mockImplementationOnce(() => {
-      // A link that downloads a file: the browser starts to leave, and the page stays.
+    failsAsTheBrowserStartsToLeave().mockImplementationOnce(() => Promise.resolve("# Text"));
+    const move = loadDocRoute(page, "en", { preload: false, href: "/docs/x" });
+    await vi.advanceTimersByTimeAsync(STAY_CHECK_MS - 1);
+    expect(loadSource).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(move).resolves.toBeUndefined();
+    expect(loadSource).toHaveBeenCalledTimes(2);
+    expect(assign).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("goes to the whole page only once the reader acts, when the load fails again", async () => {
+    vi.useFakeTimers();
+    const assign = vi.fn();
+    vi.spyOn(window.location, "assign").mockImplementation(assign);
+    failsAsTheBrowserStartsToLeave();
+    void loadDocRoute(page, "en", { preload: false, href: "/docs/x" });
+    // A next page that answers slowly: no moment that passes sends the reader anywhere.
+    await vi.advanceTimersByTimeAsync(STAY_CHECK_MS * 10);
+    expect(loadSource).toHaveBeenCalledTimes(2);
+    expect(assign).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event("keydown"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(assign).toHaveBeenCalledWith("/docs/x");
+    vi.useRealTimers();
+  });
+
+  it("does not take over when the load fails only after the leave's moment passed", async () => {
+    vi.useFakeTimers();
+    const assign = vi.fn();
+    vi.spyOn(window.location, "assign").mockImplementation(assign);
+    // The text's own way back (its `.md` file) waits out the moment first, and fails too.
+    vi.mocked(loadSource).mockImplementationOnce(async () => {
       window.dispatchEvent(new Event("beforeunload"));
-      return Promise.reject(new Error("offline"));
+      await new Promise((done) => setTimeout(done, STAY_CHECK_MS * 2));
+      throw new Error("cancelled");
     });
     void loadDocRoute(page, "en", { preload: false, href: "/docs/x" });
-    await vi.advanceTimersByTimeAsync(STAY_CHECK_MS - 1);
+    await vi.advanceTimersByTimeAsync(STAY_CHECK_MS * 10);
     expect(assign).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
+    window.dispatchEvent(new Event("pointerdown"));
+    await vi.advanceTimersByTimeAsync(0);
     expect(assign).toHaveBeenCalledWith("/docs/x");
+    vi.useRealTimers();
+  });
+
+  it("never takes over a page the browser goes on to leave, however late", async () => {
+    vi.useFakeTimers();
+    const assign = vi.fn();
+    vi.spyOn(window.location, "assign").mockImplementation(assign);
+    failsAsTheBrowserStartsToLeave();
+    void loadDocRoute(page, "en", { preload: false, href: "/docs/x" });
+    await vi.advanceTimersByTimeAsync(STAY_CHECK_MS * 5);
+    window.dispatchEvent(new Event("pagehide"));
+    await vi.advanceTimersByTimeAsync(STAY_CHECK_MS * 5);
+    expect(assign).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event("pageshow"));
     vi.useRealTimers();
   });
 

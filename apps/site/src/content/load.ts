@@ -2,7 +2,7 @@ import { loadMathFor } from "@davloom/docs-engine/math";
 import { loadMermaidFor } from "@davloom/docs-engine/mermaid";
 import { localeOfPath, withoutLocale, type Locale } from "../i18n/locale";
 import { loadSource } from "./docs";
-import { staysAfterLeave, watchingLeave } from "./leaving";
+import { fallsBackAfterLeave, watchingLeave } from "./leaving";
 import { mermaidHost } from "./mermaid";
 import { contentFile, nav, type DocPage } from "./nav";
 
@@ -42,15 +42,21 @@ export const loadDocRoute = async (
     signal,
   }: { readonly preload: boolean; readonly href: string; readonly signal?: AbortSignal },
 ): Promise<void> => {
+  const load = () => watchingLeave(() => loadDocPage(page, locale));
+  // Read anew each time: the reader may replace the move while it waits.
+  const replaced = () => signal?.aborted === true;
   try {
-    await watchingLeave(() => loadDocPage(page, locale));
+    await load();
   } catch (error) {
     // A move the reader replaced with another one fails as it is: the router drops it, and the
     // page they moved to stays.
-    if (typeof window === "undefined" || preload || signal?.aborted === true) throw error;
-    // The browser leaves for the page itself, or for another one the reader asked for, which
-    // cancelled this load: the move in this page waits for nothing else.
-    if (await staysAfterLeave()) window.location.assign(href);
+    if (typeof window === "undefined" || preload || replaced()) throw error;
+    // While the browser may be leaving for another page the reader asked for, which cancelled this
+    // load, the page loads again, or waits for the reader, before it takes over (leaving.ts).
+    if (!(await fallsBackAfterLeave(load))) return;
+    if (replaced()) throw error;
+    // The browser leaves for the page itself: the move in this page waits for nothing else.
+    window.location.assign(href);
     await new Promise<never>(() => undefined);
   }
 };

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  fallsBackAfterLeave,
   isLeaving,
   ROUTER_RELOAD_NOTE,
   staysAfterLeave,
@@ -46,6 +47,27 @@ describe("a page the browser leaves", () => {
     window.dispatchEvent(new Event("beforeunload"));
     expect(isLeaving()).toBe(false);
   });
+
+  it.each([
+    ["another document", false, true],
+    ["a place in this page, as the router's own moves are", true, false],
+  ])(
+    "counts the Navigation API's move to %s as a leave: %s",
+    async (_where, sameDocument, leaving) => {
+      // WebKit sends `beforeunload` only once the next page answers; `navigate` comes at once.
+      const navigation = new EventTarget();
+      Object.assign(window, { navigation });
+      const { load, release } = held();
+      const watched = watchingLeave(load);
+      navigation.dispatchEvent(
+        Object.assign(new Event("navigate"), { destination: { sameDocument } }),
+      );
+      expect(isLeaving()).toBe(leaving);
+      release();
+      await watched;
+      Reflect.deleteProperty(window, "navigation");
+    },
+  );
 
   it("is leaving once the page is hidden for the next one", () => {
     window.dispatchEvent(new Event("pagehide"));
@@ -157,6 +179,24 @@ describe("the router's reload for a route's script that did not import", () => {
     expect(sessionStorage.getItem(ROUTER_RELOAD_NOTE)).toBeNull();
   });
 
+  it("is held off for a real leave that starts soon after one that did not happen", async () => {
+    vi.useFakeTimers();
+    const { load, release } = held();
+    const watched = watchingLeave(load);
+    // A link that downloads a file, then, a moment later, a link to another site.
+    window.dispatchEvent(new Event("beforeunload"));
+    vi.advanceTimersByTime(STAY_CHECK_MS * 0.75);
+    window.dispatchEvent(new Event("beforeunload"));
+    vi.advanceTimersByTime(STAY_CHECK_MS * 0.25);
+    expect(sessionStorage.getItem(ROUTER_RELOAD_NOTE)).not.toBeNull();
+    expect(isLeaving()).toBe(true);
+    vi.advanceTimersByTime(STAY_CHECK_MS * 0.75);
+    expect(sessionStorage.getItem(ROUTER_RELOAD_NOTE)).toBeNull();
+    expect(isLeaving()).toBe(false);
+    release();
+    await watched;
+  });
+
   it("keeps the router's own note, which says it has already reloaded once", async () => {
     vi.useFakeTimers();
     sessionStorage.setItem(ROUTER_RELOAD_NOTE, "1");
@@ -175,5 +215,28 @@ describe("the router's reload for a route's script that did not import", () => {
     window.dispatchEvent(new Event("pageshow"));
     expect(sessionStorage.getItem(ROUTER_RELOAD_NOTE)).toBeNull();
     moves.settle();
+  });
+});
+
+describe("a load that failed and would load the whole page instead", () => {
+  it("does so at once when no leave started", async () => {
+    const retry = vi.fn(() => Promise.resolve());
+    await expect(fallsBackAfterLeave(retry)).resolves.toBe(true);
+    expect(retry).not.toHaveBeenCalled();
+  });
+
+  it("never does so in a page the browser hides meanwhile, and does not load again", async () => {
+    vi.useFakeTimers();
+    const retry = vi.fn(() => Promise.reject(new Error("cancelled")));
+    window.dispatchEvent(new Event("pagehide"));
+    let answer: boolean | undefined;
+    void fallsBackAfterLeave(retry).then((value) => {
+      answer = value;
+    });
+    await vi.advanceTimersByTimeAsync(STAY_CHECK_MS * 10);
+    window.dispatchEvent(new Event("keydown"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answer).toBeUndefined();
+    expect(retry).not.toHaveBeenCalled();
   });
 });
