@@ -11,6 +11,7 @@ import { headingsOf } from "./headings";
 import { DocMarkdown } from "./DocMarkdown";
 import { loadMath } from "./math";
 import { PageHeadings, PageLinks } from "./pageContext";
+import { stepHeadings } from "./stepHeadings";
 
 afterEach(cleanup);
 
@@ -42,6 +43,23 @@ describe("a page with Markdown only", () => {
   it("keeps a fence the preparation could not take, such as one in a quote", () => {
     show("> ```bash\n> echo quoted\n> ```");
     expect(document.querySelector("pre")?.textContent).toContain("echo quoted");
+  });
+});
+
+describe("a bare address or email in the text", () => {
+  it("becomes a link, as GitHub-Flavored Markdown has it", () => {
+    show("Read https://example.com/docs, or write to help@example.com.");
+    expect(
+      screen.getByRole("link", { name: "https://example.com/docs" }).getAttribute("href"),
+    ).toBe("https://example.com/docs");
+    expect(screen.getByRole("link", { name: "help@example.com" }).getAttribute("href")).toBe(
+      "mailto:help@example.com",
+    );
+  });
+
+  it("stays text in code", () => {
+    show("Run `curl https://example.com` here.\n\n```bash\ncurl https://example.com\n```");
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });
 
@@ -217,6 +235,23 @@ describe("steps", () => {
     ).toBeTruthy();
     expect(items[0]?.querySelector("pre")?.textContent).toContain("bun i");
     expect(within(items[1] ?? document.body).getByText("Open it.")).toBeTruthy();
+  });
+
+  it.each([
+    ["ends with [step]", "### Install [step]\n\nRun it.\n\n### Sign in [step]\n\nOpen it."],
+    ["starts with a number", "### 1. Install\n\nRun it.\n\n### 2. Sign in\n\nOpen it."],
+  ])("makes steps of headings whose text %s, as Fumadocs does", (_how, source) => {
+    // `pageSourceFromDisk` turns a page's step headings into steps when the site is built.
+    show(stepHeadings(`Before the steps.\n\n${source}\n\n## After`));
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(within(items[0] ?? document.body).getByRole("heading").textContent).toMatch(
+      /^.?Install$/,
+    );
+    expect(within(items[1] ?? document.body).getByText("Open it.")).toBeTruthy();
+    // The heading after the steps is not in them, and no tag or number shows.
+    expect(screen.getByRole("heading", { name: /After/ }).closest("li")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\[step\]|1\. Install/);
   });
 
   it("gives each heading the anchor the page's table of contents holds, in a step too", () => {

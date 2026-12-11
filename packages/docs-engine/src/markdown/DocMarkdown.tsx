@@ -195,6 +195,8 @@ export const DocMarkdown = ({
     <BlocksContext value={page.blocks}>
       <Markdown
         contentWidth="100%"
+        // A bare address or email becomes a link, as GitHub-Flavored Markdown has it (Fumadocs too).
+        autolink="gfm"
         codeLanguages={CODE_LANGUAGES}
         components={COMPONENTS}
         inlinePlugins={inlinePlugins}

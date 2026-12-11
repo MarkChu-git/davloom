@@ -205,6 +205,26 @@ tree, the one a `:::files` container draws; Fumadocs' `<auto-files>` is not port
 package, component or style is bundled; the ported logic is used under Fumadocs' MIT license,
 quoted in full in the section on the search above.
 
+## Fumadocs: steps written as headings
+
+`@davloom/docs-engine` makes steps of headings (`src/markdown/stepHeadings.ts`) as Fumadocs' Remark
+Steps does (`remark-steps.ts` in `fumadocs-core` and `groupSteps` and `stepHook` in its
+`shared/steps.ts`): a heading that ends with `[step]` or starts with a number and a dot is a step,
+the steps one after another at one level make one list, a heading above their level or one of their
+level that is no step ends it, and deeper steps make a list inside their step. The engine writes
+each list as its own `:::steps` container, on the page's text, instead of wrapping syntax tree
+nodes. Fumadocs is MIT-licensed, Copyright (c) 2023 Fuma.
+
+## Fumadocs and Shiki: the notations of a code block
+
+The notation comments of a code block (`readMarkers` in `src/markdown/prepare.ts`) follow the ones
+Fumadocs' code blocks take from Shiki's notation transformers (`@shikijs/transformers`, with the
+`v3` way of counting lines that Fumadocs sets): `[!code highlight:3]` marks three lines, from the
+line it ends or, when its comment is a line of its own, from the next line; a comment with nothing
+else in it goes, and one with words keeps them; and `[\!code ...]` shows the notation as written.
+The code is the engine's own. Fumadocs is MIT-licensed, Copyright (c) 2023 Fuma; Shiki is
+MIT-licensed, Copyright (c) 2021 Pine Wu and Copyright (c) 2023 Anthony Fu.
+
 ## React Bits: LightRays and BranchedMenu
 
 `src/effects/LightRays.tsx` is the `LightRays` background of

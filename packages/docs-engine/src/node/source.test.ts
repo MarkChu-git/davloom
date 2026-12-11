@@ -38,6 +38,15 @@ describe("pageSourceFromDisk", () => {
     expect(watch).toHaveBeenCalledWith(join(root, "content", "_includes", "note.md"));
   });
 
+  it("makes the steps a Markdown page writes as headings, and leaves an MDX page's alone", () => {
+    const { root } = site();
+    const page = "## 1. Install\n\nRun it.\n\n## 2. Sign in";
+    expect(pageSourceFromDisk(page, "content/page.md", root)).toBe(
+      "\n:::steps\n\n## Install\n\nRun it.\n\n## Sign in\n\n:::\n",
+    );
+    expect(pageSourceFromDisk(page, "content/page.mdx", root)).toBe(page);
+  });
+
   it("resolves a cwd include from the root it is given, not from the working directory", () => {
     const { root } = site();
     expect(process.cwd()).not.toBe(root);

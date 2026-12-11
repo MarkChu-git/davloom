@@ -100,6 +100,29 @@ describe("marker comments in code", () => {
       "same\nold // [!code --]\nnew // [!code ++]",
       { code: " same\n-old\n+new", lines: [], diff: true },
     ],
+    // A number marks that many lines, from the line the notation ends.
+    ["a // [!code highlight:3]\nb\nc\nd", { code: "a\nb\nc\nd", lines: [1, 2, 3], diff: false }],
+    // A comment alone on its line goes, and marks the lines after it.
+    ["  // [!code highlight]\n  a\nb", { code: "  a\nb", lines: [1], diff: false }],
+    ["// [!code highlight:2]\na\nb\nc", { code: "a\nb\nc", lines: [1, 2], diff: false }],
+    // A comment with words of its own stays, and marks the lines after it (Fumadocs' docs).
+    [
+      "// statically cached [!code highlight:2]\na\nb\nc",
+      { code: "// statically cached\na\nb\nc", lines: [2, 3], diff: false },
+    ],
+    [
+      "<!-- a note [!code focus] -->\n<p>",
+      { code: "<!-- a note -->\n<p>", lines: [2], diff: false },
+    ],
+    // Code before the comment is code, whatever it starts with.
+    ["#include <a> // [!code highlight]\nb", { code: "#include <a>\nb", lines: [1], diff: false }],
+    // A range of added or removed lines.
+    ["// [!code ++:2]\nx\ny\nz", { code: "+x\n+y\n z", lines: [], diff: true }],
+    // An escaped notation shows as written, and marks nothing.
+    [
+      "a // [\\!code highlight]\n// [\\!code word:Fumadocs]",
+      { code: "a // [!code highlight]\n// [!code word:Fumadocs]", lines: [], diff: false },
+    ],
   ])("reads %j", (text, expected) => {
     expect(readMarkers(text)).toEqual(expected);
   });

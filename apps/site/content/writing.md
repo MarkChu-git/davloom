@@ -79,6 +79,18 @@ Open the Dashboard.
 :::
 ```
 
+Headings can be steps without a container, as in Fumadocs: end a heading with `[step]`, or start
+it with a number and a dot. Step headings that follow each other at one level make one list, which
+ends at a higher heading or at a heading of the same level that is not a step. The tag and the
+number do not show, and the steps are numbered in order. The site reads step headings when it is
+built, so the preview of a Markdown example shows them as plain headings.
+
+```md
+### `bun install` [step]
+
+### 2. `bun run build`
+```
+
 ## Accordions
 
 An `accordions` container holds `accordion` containers, which open and close. Add `open` to start

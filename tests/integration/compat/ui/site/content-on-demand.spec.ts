@@ -337,3 +337,194 @@ test.describe("a page the reader leaves while it loads another page's text", () 
     });
   }
 });
+
+// A `beforeunload` that leads nowhere (a link that downloads a file, a leave another handler
+// cancelled) looks like a leave until the browser stays. A page's text that fails meanwhile must
+// still come, from its .md file, once the page is plainly still here: a move never hangs on it.
+test.describe("a page the browser started to leave but kept", () => {
+  test.use({
+    expected: {
+      ignore: [
+        /net::ERR_FAILED|NS_ERROR_FAILURE|Blocked by Web Inspector|Load failed|aborted/i,
+        /Failed to fetch|error loading dynamically imported module|Importing a module script failed/i,
+        // The file the download link gives is not a page: the browser saves it.
+        /zz-download/,
+      ],
+    },
+  });
+  const target = "/docs/connect";
+
+  /** Fails the text of the page the link goes to, a while after the move asked for it. */
+  const failText = async (page: Page) => {
+    const chunk = chunkOf(target);
+    await page.route(
+      (url) => url.pathname === chunk,
+      async (route) => {
+        await new Promise((done) => setTimeout(done, 600));
+        await route.abort().catch(() => undefined);
+      },
+    );
+  };
+
+  const movesThere = async (page: Page) => {
+    await expect(page).toHaveURL(target, { timeout: 10_000 });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(titleOf(target), {
+      timeout: 10_000,
+    });
+    // In this page, not by loading the page from the server.
+    expect(await page.evaluate(() => "stayed" in window)).toBe(true);
+  };
+
+  test("finishes a move after a link that downloads a file", async ({ page }) => {
+    await page.route("**/zz-download", (route) =>
+      route.fulfill({
+        body: "a file",
+        headers: {
+          "content-type": "application/octet-stream",
+          "content-disposition": "attachment; filename=a.bin",
+        },
+      }),
+    );
+    await failText(page);
+    await page.goto("/docs/quickstart");
+    await page.evaluate(() => Object.assign(window, { stayed: true }));
+    await page.locator(`a[href="${target}"]:visible`).first().dispatchEvent("click");
+    const fulfilled = page.waitForResponse("**/zz-download");
+    await page.evaluate(() => {
+      window.location.href = "/zz-download";
+    });
+    await fulfilled;
+    await movesThere(page);
+  });
+
+  test("finishes a move after a leave another handler cancelled", async ({ page }) => {
+    await failText(page);
+    await page.goto("/docs/quickstart");
+    await page.evaluate(() => {
+      Object.assign(window, { stayed: true });
+      window.addEventListener("beforeunload", (event) => event.preventDefault());
+    });
+    let asked = false;
+    page.on("dialog", async (dialog) => {
+      asked = dialog.type() === "beforeunload";
+      await dialog.dismiss();
+    });
+    // A click the reader made, which lets the page ask before it is left.
+    await page.locator(`a[href="${target}"]:visible`).first().click();
+    await page.evaluate(() => {
+      window.location.href = "/docs/security";
+    });
+    await expect.poll(() => asked).toBe(true);
+    await movesThere(page);
+  });
+});
+
+// WebKit cancels a page's loads as soon as the browser starts to leave it, but hides the page only
+// once the next one answers. A slow site must not see its page replaced by the one the move in this
+// page was loading, even when that move fails for good and would load the page whole.
+test.describe("a page the reader leaves for a site that answers slowly", () => {
+  test.use({
+    expected: {
+      ignore: [
+        /net::ERR_FAILED|NS_ERROR_FAILURE|Blocked by Web Inspector|Load failed|aborted/i,
+        /Failed to fetch|error loading dynamically imported module|Importing a module script failed/i,
+      ],
+    },
+  });
+
+  test("goes to that site, not to the page the move was loading", async ({ page }) => {
+    const target = "/docs/connect";
+    const chunk = chunkOf(target);
+    const away = "https://slow-site.test/";
+    // The move's text and its `.md` copy both fail, a while after they are asked for.
+    await page.route(
+      (url) => url.pathname === chunk || url.pathname === `${target}.md`,
+      async (route) => {
+        await new Promise((done) => setTimeout(done, 600));
+        await route.abort().catch(() => undefined);
+      },
+    );
+    // The other site answers after much longer than the page waits after a leave starts.
+    await page.route(
+      (url) => url.hostname === "slow-site.test",
+      async (route) => {
+        await new Promise((done) => setTimeout(done, 6_000));
+        await route
+          .fulfill({
+            contentType: "text/html",
+            body: "<!DOCTYPE html><title>Slow site</title><h1>Slow site</h1>",
+          })
+          .catch(() => undefined);
+      },
+    );
+    const documents: string[] = [];
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+        documents.push(request.url());
+      }
+    });
+    await page.goto("/docs/quickstart");
+    await page.locator(`a[href="${target}"]:visible`).first().dispatchEvent("click");
+    await page.evaluate((url) => {
+      window.location.href = url;
+    }, away);
+    await page.waitForURL(away, { timeout: 15_000 });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Slow site");
+    expect(documents.map((url) => new URL(url).pathname)).not.toContain(target);
+  });
+});
+
+// The router reloads the page once when a route's script fails to import, which after a deploy
+// brings the new scripts. WebKit fails a page's imports as soon as the browser starts to leave
+// it, so that reload would pull the reader back to the page they are leaving.
+test.describe("a move whose route's script fails as the reader leaves the page", () => {
+  test.use({
+    expected: {
+      ignore: [
+        /net::ERR_FAILED|NS_ERROR_FAILURE|Blocked by Web Inspector|Load failed|aborted/i,
+        /Failed to fetch|error loading dynamically imported module|Importing a module script failed/i,
+      ],
+    },
+  });
+
+  test("leaves the reader on the page they went to", async ({ page, browserName }) => {
+    // Only WebKit fails a page's imports before the next page is in; the others keep them.
+    test.skip(browserName !== "webkit", "WebKit alone cancels a page's imports as it leaves");
+    const away = "/zh/reference/get-keys";
+    const documents: string[] = [];
+    page.on("request", (request) => {
+      if (request.isNavigationRequest()) documents.push(new URL(request.url()).pathname);
+    });
+    await page.goto("/");
+    // The page already has the text of the page the link goes to (the reader pointed at it), so
+    // nothing holds the move but the route's own scripts, which are still on their way.
+    const text = page.waitForResponse((response) => response.url().endsWith(chunkOf("/docs")));
+    await page.locator('a[href="/docs"]:visible').first().dispatchEvent("pointerover");
+    await text;
+    let left = false;
+    await page.route(
+      (url) => url.pathname.startsWith("/assets/") && !CONTENT_CHUNKS.has(url.pathname),
+      async (route) => {
+        if (!left) await new Promise((done) => setTimeout(done, 300));
+        await route.continue().catch(() => undefined);
+      },
+    );
+    // The next page is slow to come, so the page the reader leaves still runs meanwhile.
+    await page.route(
+      (url) => url.pathname === away,
+      async (route) => {
+        const response = await route.fetch();
+        await new Promise((done) => setTimeout(done, 1500));
+        await route.fulfill({ response }).catch(() => undefined);
+      },
+    );
+    await page.locator('a[href="/docs"]:visible').first().dispatchEvent("click");
+    await page.evaluate((path) => {
+      window.location.href = path;
+    }, away);
+    left = true;
+    await expect(page).toHaveURL(away, { timeout: 10_000 });
+    await page.waitForTimeout(500);
+    expect(documents).toEqual(["/", away]);
+  });
+});

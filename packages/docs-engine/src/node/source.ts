@@ -1,6 +1,7 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { withFrontmatter } from "../markdown/frontmatter";
+import { stepHeadings } from "../markdown/stepHeadings";
 import { expandIncludes } from "../markdown/include";
 import { checkPlainInMdx } from "./plainInMdxCheck";
 
@@ -53,11 +54,16 @@ export const pageSourceFromDisk = (
   path: string,
   root: string,
   watch?: (file: string) => void,
-): string =>
-  withFrontmatter(
+): string => {
+  const text = withFrontmatter(
     expandIncludes(source, resolve(root, path), {
       read: readerInside(resolve(root), watch),
       root: resolve(root),
       checkPlainInMdx,
     }),
   );
+  // A Markdown page's steps written as headings are its `:::steps` from here on, so its outline,
+  // anchors, search and Markdown file read the titles without their tags. An MDX page writes
+  // `<Steps>`.
+  return path.endsWith(".md") ? stepHeadings(text) : text;
+};
