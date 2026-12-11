@@ -5,6 +5,7 @@ import { OPERATIONS, referencePath } from "../api/spec";
 import {
   buildIndex,
   operationEntries,
+  operationFieldText,
   searchIndex,
   sectionTexts,
   type SearchEntry,
@@ -156,5 +157,51 @@ describe("searching the text of the pages", () => {
     expect(page?.detail).toContain("quick brown fox");
     expect(heading?.detail).toBe("Alpha: short fox text");
     expect(searchIndex(entries, "fence")[0]?.detail).toMatch(/^…?.*fence.*…?$/);
+  });
+});
+
+describe("the fields of an operation", () => {
+  const withApi = [...index, ...operationEntries(OPERATIONS)];
+  const named = OPERATIONS.flatMap((operation) =>
+    [...operation.pathParameters, ...operation.queryParameters, ...(operation.body?.fields ?? [])]
+      .filter((field) => field.name.length >= 3)
+      .map((field) => [operation, field.name] as const),
+  );
+
+  it("are in the text of the operation's entry", () => {
+    expect(named.length).toBeGreaterThan(0);
+    for (const [operation, name] of named) {
+      expect(operationFieldText(operation).split(" ")).toContain(name);
+    }
+  });
+
+  it("find the operation", () => {
+    for (const [operation, name] of named) {
+      const ids = searchIndex(withApi, name).map((entry) => entry.id);
+      expect(ids, `${name} finds ${operation.id}`).toContain(referencePath(operation));
+    }
+  });
+
+  it("leave out the fields of a refusal, which every operation shares", () => {
+    for (const operation of OPERATIONS) {
+      const refusals = operation.responses.filter((response) => !response.status.startsWith("2"));
+      const successes = new Set(
+        operation.responses
+          .filter((response) => response.status.startsWith("2"))
+          .flatMap((response) => response.fields.map((field) => field.name)),
+      );
+      const inputs = new Set(
+        [
+          ...operation.pathParameters,
+          ...operation.queryParameters,
+          ...(operation.body?.fields ?? []),
+        ].map((field) => field.name),
+      );
+      const words = operationFieldText(operation).split(" ");
+      for (const field of refusals.flatMap((response) => response.fields)) {
+        if (successes.has(field.name) || inputs.has(field.name)) continue;
+        expect(words).not.toContain(field.name);
+      }
+    }
   });
 });
