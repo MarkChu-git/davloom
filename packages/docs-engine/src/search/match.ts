@@ -124,6 +124,9 @@ export const editDistance = (a: string, b: string, limit: number): number => {
 export const typosAllowed = (word: string): number =>
   !/^\p{L}+$/u.test(word) || UNSPACED.test(word) || word.length < 5 ? 0 : word.length >= 8 ? 2 : 1;
 
+/** The shortest stem a typo is counted in, when the word of the query has an ending. */
+const SHORTEST_TYPO_STEM = 6;
+
 /** The shortest word of a text that a typo may lead to. */
 const SHORTEST_TYPED = 4;
 
@@ -200,7 +203,8 @@ export const meet = (
   // `falls`; `wirting` one, for `writing`), two letters swapped aside (`flies` for `files`), and a typo is also counted between the stems, so
   // `recordigns` finds `recording`.
   const whole = stem === term.text ? typosAllowed(term.text) : typosAllowed(term.text.slice(0, -1));
-  const stemmed = stem === term.text ? 0 : typosAllowed(stem);
+  // A typo between stems needs a stem of six letters: `mount` is one typo from `count`.
+  const stemmed = stem === term.text || stem.length < SHORTEST_TYPO_STEM ? 0 : typosAllowed(stem);
   // Two letters swapped is the commonest typo, and is one from five letters, ending or not.
   const swaps = typosAllowed(term.text) > 0;
   if (whole === 0 && stemmed === 0 && !swaps) return undefined;
