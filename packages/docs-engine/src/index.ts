@@ -15,7 +15,13 @@ export * from "./search";
 export * from "./seo";
 export * from "./site";
 export { DocPage } from "./page/DocPage";
-export type { DocPageCrumb, DocPageLink, DocPageRail } from "./page/DocPage";
+export type {
+  DocPageCrumb,
+  DocPageLink,
+  DocPageRail,
+  DocPageToc,
+  DocPageTocPopover,
+} from "./page/DocPage";
 export { DocMarkdown } from "./markdown/DocMarkdown";
 export { headingSlug, headingsOf } from "./markdown/headings";
 export type { DocHeading } from "./markdown/headings";

@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import { titlesOf } from "@davloom/docs-engine/site";
 import { afterEach, describe, expect, it } from "vitest";
 import { OPERATIONS, OPERATION_GROUPS } from "../api/spec";
 import { DOC_GROUPS, DOC_PAGES, groupTitle, pageText } from "../content/nav";
@@ -153,10 +154,8 @@ describe("what the navigation says in Chinese", () => {
     expect(Object.keys(ZH_PAGES).toSorted()).toEqual(DOC_PAGES.map((page) => page.file).toSorted());
   });
 
-  it("has every group, and no other", () => {
-    expect(Object.keys(ZH_GROUPS).toSorted()).toEqual(
-      DOC_GROUPS.map((group) => group.title).toSorted(),
-    );
+  it("has every group, folder, separator and link of the sidebar, and no other", () => {
+    expect(Object.keys(ZH_GROUPS).toSorted()).toEqual(titlesOf(DOC_GROUPS).toSorted());
     expect(Object.keys(ZH_OPERATION_GROUPS).toSorted()).toEqual(
       OPERATION_GROUPS.map((group) => group.title).toSorted(),
     );
@@ -293,7 +292,7 @@ describe("the copy a first-time visitor reads", () => {
   it("has no page, group or operation labelled with a vague word, in either language", () => {
     const labels = [
       ...DOC_PAGES.flatMap((page) => [page.label, pageText(page, "zh-CN").label]),
-      ...DOC_GROUPS.flatMap((group) => [group.title, groupTitle(group.title, "zh-CN")]),
+      ...titlesOf(DOC_GROUPS).flatMap((title) => [title, groupTitle(title, "zh-CN")]),
       ...OPERATIONS.flatMap((operation) => [
         operation.title,
         operationText(operation, "zh-CN").title,

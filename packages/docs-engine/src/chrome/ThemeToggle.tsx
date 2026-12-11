@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { useEngineT } from "../i18n/context";
 import { prerenderedMode } from "./appearance";
 import { useDocsChrome } from "./host";
+import { changeMode } from "./changeMode";
 
 const DARK = "@media (prefers-color-scheme: dark)";
 // <html data-theme> is what the page shows: the script in <head> sets it before the first paint
@@ -123,7 +124,7 @@ const ThemeGlyph = ({ look }: { look: Look }) => (
  * One button on every screen width: it flips the page between light and dark, from whichever one
  * the page shows now. With no mode chosen that is the browser's.
  */
-export const ThemeToggle = () => {
+export const ThemeToggle = ({ transition = false }: { transition?: boolean }) => {
   const t = useEngineT();
   const { appearance } = useDocsChrome();
   const mode = useSyncExternalStore(appearance.subscribe, appearance.getMode, prerenderedMode);
@@ -132,7 +133,7 @@ export const ThemeToggle = () => {
       mode === "system"
         ? window.matchMedia("(prefers-color-scheme: dark)").matches
         : mode === "dark";
-    appearance.setMode(showsDark ? "light" : "dark");
+    changeMode(appearance, showsDark ? "light" : "dark", transition);
   };
   return (
     <Button

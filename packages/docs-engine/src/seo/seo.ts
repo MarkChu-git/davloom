@@ -1,5 +1,6 @@
 import type { SitePage } from "../site/config";
 import type { SiteNav } from "../site/nav";
+import { flattenPages } from "../site/tree";
 
 /** One link of `llms.txt`: a title, an address on the site and a line on what it says. */
 export interface LlmsEntry {
@@ -84,7 +85,7 @@ export const createSeo = <L extends string>(nav: SiteNav<L>, config: DocsSeoConf
     const sections = [
       ...nav.groups.map(
         (group) =>
-          `## ${group.title}\n\n${group.pages
+          `## ${group.title}\n\n${flattenPages([group])
             .map((page) =>
               link({
                 title: page.label,

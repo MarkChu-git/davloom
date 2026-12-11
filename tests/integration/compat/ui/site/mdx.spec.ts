@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
+import { nav } from "../../../../../apps/site/src/content/nav";
 import { axeViolations } from "../axe";
 import { expect, test } from "./fixtures";
 import { COPY, DIST, LOCALES, bar, pageAt, prefix, type Locale } from "./site";
@@ -28,8 +29,6 @@ const TEXT = {
     question: "Is MDX safe to accept from anyone?",
     answer: "An MDX file is code",
     search: "curly brace",
-    previous: "Diagrams and math",
-    next: "Management API guide",
     included: "This paragraph lives in its own file",
   },
   "zh-CN": {
@@ -46,13 +45,20 @@ const TEXT = {
     question: "可以接收任何人提交的 MDX 吗？",
     answer: "MDX 文件就是代码",
     search: "花括号",
-    previous: "图表和数学公式",
-    next: "管理 API 指南",
     included: "这段文字单独存放在",
   },
 } as const satisfies Record<Locale, unknown>;
 
 const path = (locale: Locale) => pageAt(locale, MDX).path;
+
+/** The labels of the pages before and after the MDX page in the sidebar, in a language. */
+const neighbours = (locale: Locale) => {
+  const mdx = nav.pages.find((candidate) => `/docs/${candidate.slug}` === MDX);
+  if (mdx === undefined) throw new Error(`the site has no page ${MDX}`);
+  const { previous, next } = nav.neighbours(mdx);
+  if (previous === undefined || next === undefined) throw new Error(`${MDX} has no neighbours`);
+  return { previous: nav.pageText(previous, locale).label, next: nav.pageText(next, locale).label };
+};
 const main = (page: Page) => page.getByRole("main");
 /** The page's sections: the headings of level 2 of its text, not that of the block of links. */
 const sectionsOf = (page: Page, locale: Locale) =>
@@ -178,12 +184,16 @@ for (const locale of LOCALES) {
       request,
     }) => {
       await page.goto(path(locale));
+      const { previous, next } = neighbours(locale);
       for (const [direction, label] of [
-        [COPY[locale]["pager.previous"], words.previous],
-        [COPY[locale]["pager.next"], words.next],
+        [COPY[locale]["pager.previous"], previous],
+        [COPY[locale]["pager.next"], next],
       ] as const) {
         const link = page.getByRole("link", { name: new RegExp(`^${direction}`) });
-        await expect(link).toHaveAttribute("aria-label", new RegExp(`${label}$`));
+        await expect(link).toHaveAttribute(
+          "aria-label",
+          new RegExp(`${label.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
+        );
       }
       const actions = page.getByRole("group", { name: COPY[locale]["doc.actions"] });
       await expect(

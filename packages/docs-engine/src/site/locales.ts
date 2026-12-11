@@ -15,6 +15,8 @@ export interface DocsLanguage<L extends string = string> {
   readonly name: string;
   /** The language as Open Graph names it, `zh_CN`, for the card a shared link shows. */
   readonly ogLocale: string;
+  /** The direction the language is written in: `<html dir>`. Default `ltr`. */
+  readonly dir?: "ltr" | "rtl";
 }
 
 /** The languages of a site. */
@@ -24,6 +26,12 @@ export interface DocsLanguages<L extends string = string> {
   readonly list: readonly DocsLanguage<L>[];
   /** Where the choice of language is kept in the browser (`localStorage`). */
   readonly storageKey: string;
+  /**
+   * The language a page is shown in when its file has no translation in the language being read
+   * (Fumadocs' `fallbackLanguage`). Default the default language; `null` makes a missing
+   * translation an error.
+   */
+  readonly fallback?: L | null;
 }
 
 /** What `applyLanguage` needs to know of each language. */
@@ -102,6 +110,10 @@ export interface DocsLocales<L extends string = string> {
   readonly withLocale: (path: string, locale: L) => string;
   /** The language as Open Graph names it. */
   readonly ogLocaleOf: (locale: L) => string;
+  /** The direction a language is written in, for `<html dir>`. */
+  readonly dirOf: (locale: L) => "ltr" | "rtl";
+  /** The language a page without a translation is shown in, or `null` for none. */
+  readonly FALLBACK_LOCALE: L | null;
   /** Keeps the language a reader chose in this browser, where the first-paint script reads it. */
   readonly rememberLanguage: (locale: string) => void;
   /** The inline script of every page. */
@@ -132,6 +144,10 @@ export const createLocales = <L extends string>(config: DocsLanguages<L>): DocsL
   }
   if (list.filter((language) => language.segment === "").length !== 1) {
     throw new Error("Exactly one language has no segment: the default one");
+  }
+  const fallbackLocale = config.fallback === undefined ? config.default : config.fallback;
+  if (fallbackLocale !== null && !tags.has(fallbackLocale)) {
+    throw new Error(`The fallback language ${fallbackLocale} is not listed`);
   }
 
   const LOCALES = list.map((language) => language.tag);
@@ -176,6 +192,8 @@ export const createLocales = <L extends string>(config: DocsLanguages<L>): DocsL
     withoutLocale,
     withLocale,
     ogLocaleOf: (locale) => languageOf(locale).ogLocale,
+    dirOf: (locale) => languageOf(locale).dir ?? "ltr",
+    FALLBACK_LOCALE: fallbackLocale,
     rememberLanguage: (locale) => {
       if (!isLocale(locale)) return;
       try {

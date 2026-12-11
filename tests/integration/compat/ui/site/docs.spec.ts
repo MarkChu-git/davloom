@@ -26,8 +26,11 @@ const DOCS = PAGES.filter((page) => page.kind === "docs");
 const outline = (page: Page, locale: Locale) =>
   page.getByRole("navigation", { name: COPY[locale]["doc.onThisPage"] });
 
-/** Whether a sidebar link is not a page but the map of the links between pages, listed last. */
-const isPage = (href: string) => withoutZh(href) !== GRAPH_BASE;
+/**
+ * Whether a sidebar link is a page: not the map of the links between pages, listed last, and not a
+ * link to another site, such as the source code.
+ */
+const isPage = (href: string) => href.startsWith("/") && withoutZh(href) !== GRAPH_BASE;
 
 /** The pages in the order of the sidebar: what the pager must walk through. */
 const order = async (page: Page, locale: Locale) => {

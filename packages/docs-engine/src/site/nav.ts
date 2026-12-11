@@ -1,6 +1,15 @@
-import type { SiteGroup, SitePage, DocsSite, PageTranslation } from "./config";
+import type { SiteGroup, SitePage, DocsSite, PageTranslation, SiteEntry } from "./config";
 import { fenceAfter } from "../markdown/headings";
 import { createLocales, type DocsLocales } from "./locales";
+import {
+  flattenPages,
+  pathTo,
+  siblingsOf,
+  trailTo,
+  type TrailOptions,
+  type TrailStep,
+  type TreeStep,
+} from "./tree";
 
 // What a site's documentation holds and in which order, as pure functions of its description
 // (`defineDocsSite`). They read no file and use no bundler feature, so a build script and a bundler
@@ -36,14 +45,26 @@ export interface SiteNav<L extends string = string> {
     readonly previous: SitePage | undefined;
     readonly next: SitePage | undefined;
   };
-  /** The group a page is listed under. */
+  /** The group a page is listed under, at the top of the sidebar's tree. */
   readonly groupOf: (page: SitePage) => SiteGroup | undefined;
+  /**
+   * The folders a page is in, the group first, each after the separator above it: `undefined`
+   * for a page the sidebar does not list.
+   */
+  readonly pathOf: (page: SitePage) => readonly TreeStep[] | undefined;
+  /** The steps of the trail above a page, from its group down (Fumadocs' breadcrumb options). */
+  readonly trailOf: (page: SitePage, options?: TrailOptions) => readonly TrailStep[];
+  /** What shares a page's folder with it, the page left out. */
+  readonly siblingsOf: (page: SitePage) => readonly SiteEntry[];
   /** The label and the description a language has for a page, or the page's own. */
   readonly pageText: (
     page: Pick<SitePage, "file" | "label" | "description">,
     locale: L,
   ) => PageTranslation;
-  /** The title a language has for a group, or the group's own. */
+  /**
+   * The title a language has for a group, or the group's own. A folder's title, a separator and
+   * the label of a link of the sidebar are translated the same way.
+   */
   readonly groupTitle: (title: string, locale: L) => string;
   /** Where a link of a Markdown file goes on the site. */
   readonly resolveLink: (fromFile: string, href: string, locale?: L, anchorOf?: AnchorOf) => string;
@@ -176,7 +197,7 @@ export const createSiteNav = <L extends string>(
 ): SiteNav<L> => {
   const { DEFAULT_LOCALE, LOCALES, withLocale } = locales;
   const groups = site.groups;
-  const pages = groups.flatMap((group) => group.pages);
+  const pages = flattenPages(groups);
   const { origin, docsBase, translationsRoot, repository } = site;
   const repositoryBranch = repository.branch ?? "main";
 
@@ -209,8 +230,9 @@ export const createSiteNav = <L extends string>(
     const index = pages.findIndex((candidate) => candidate.file === page.file);
     return { previous: pages[index - 1], next: pages[index + 1] };
   };
+  const pathOf = (page: SitePage): readonly TreeStep[] | undefined => pathTo(groups, page.file);
   const groupOf = (page: SitePage): SiteGroup | undefined =>
-    groups.find((group) => group.pages.some((candidate) => candidate.file === page.file));
+    groups.find((group) => flattenPages([group]).some((candidate) => candidate.file === page.file));
 
   const pageText = (
     page: Pick<SitePage, "file" | "label" | "description">,
@@ -299,6 +321,9 @@ export const createSiteNav = <L extends string>(
     prerenderedPaths,
     neighbours,
     groupOf,
+    pathOf,
+    trailOf: (page, options) => trailTo(groups, page, options),
+    siblingsOf: (page) => siblingsOf(groups, page.file),
     pageText,
     groupTitle,
     resolveLink,

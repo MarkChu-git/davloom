@@ -62,6 +62,9 @@ export const neighbours = nav.neighbours;
 /** The group a page is listed under. */
 export const groupOf = nav.groupOf;
 
+/** The steps of the trail above a page: its group, the folders it is in and, if asked, itself. */
+export const trailOf = nav.trailOf;
+
 /**
  * Where a link of a Markdown file goes on the site. A link to another page of the documentation
  * becomes that page's address, keeping its anchor. Any other link to a file of the repository,

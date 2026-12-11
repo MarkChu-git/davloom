@@ -289,8 +289,17 @@ test.describe("the list of sections beside a wide page", () => {
 
 test.describe("the sidebar's sections", () => {
   const SECTIONS: Record<Locale, string[]> = {
-    en: ["Get started", "Install and run", "How it works", "For contributors", "Reference"],
-    "zh-CN": ["开始使用", "安装与运行", "工作原理", "参与贡献", "参考"],
+    // A label above some pages of a group ("For maintainers") makes a group of those pages. A
+    // closed folder's pages are hidden from everyone, so its group is not among them.
+    en: [
+      "Get started",
+      "Install and run",
+      "For maintainers",
+      "How it works",
+      "For contributors",
+      "Reference",
+    ],
+    "zh-CN": ["开始使用", "安装与运行", "写给维护者", "工作原理", "参与贡献", "参考"],
   };
 
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -311,9 +320,10 @@ test.describe("the sidebar's sections", () => {
           .first()
           .getByRole("group")
           .evaluateAll((groups) =>
-            groups.map((group) =>
-              group instanceof HTMLElement ? group.innerText.split("\n")[0] : "",
-            ),
+            groups
+              // The color mode's buttons in the sidebar's footer are a group too, of no pages.
+              .filter((group) => group.querySelector("a[href]") !== null)
+              .map((group) => (group instanceof HTMLElement ? group.innerText.split("\n")[0] : "")),
           );
         expect(titles, entry.path).toEqual(SECTIONS[locale]);
       });

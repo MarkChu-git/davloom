@@ -70,6 +70,7 @@ export const site = defineDocsSite<Locale>({
           description:
             "Export your Davloom data from Cloudflare or Docker and import it into the other.",
         },
+        { separator: "For maintainers" },
         {
           slug: "deployment/release",
           file: "docs/deployment/release.md",
@@ -100,31 +101,46 @@ export const site = defineDocsSite<Locale>({
       title: "For contributors",
       pages: [
         {
-          slug: "writing",
-          file: "apps/site/content/writing.md",
-          label: "Writing the docs",
-          description: "The blocks a page can hold: callouts, cards, tabs, steps and accordions.",
-        },
-        {
-          slug: "writing/code",
-          file: "apps/site/content/writing-code.md",
-          label: "Files and code blocks",
-          description:
-            "File trees, and code blocks with a title, line numbers, marked lines and diffs.",
-        },
-        {
-          slug: "writing/diagrams",
-          file: "apps/site/content/writing-diagrams.md",
-          label: "Diagrams and math",
-          description:
-            "Diagrams drawn from text (DOT and Mermaid), formulas (KaTeX) and a table of contents inside a page.",
-        },
-        {
-          slug: "writing/mdx",
-          file: "apps/site/content/writing-mdx.mdx",
-          label: "Writing in MDX",
-          description:
-            "Pages written in MDX, Markdown with React components: what to write and what it costs.",
+          // A folder of the sidebar: its title opens the first guide, and it folds away on the
+          // pages outside it.
+          title: "Writing the docs",
+          icon: "pen",
+          index: {
+            slug: "writing",
+            file: "apps/site/content/writing.md",
+            label: "Writing the docs",
+            description: "The blocks a page can hold: callouts, cards, tabs, steps and accordions.",
+          },
+          pages: [
+            {
+              slug: "writing/code",
+              file: "apps/site/content/writing-code.md",
+              label: "Files and code blocks",
+              description:
+                "File trees, and code blocks with a title, line numbers, marked lines and diffs.",
+            },
+            {
+              slug: "writing/diagrams",
+              file: "apps/site/content/writing-diagrams.md",
+              label: "Diagrams and math",
+              description:
+                "Diagrams drawn from text (DOT and Mermaid), formulas (KaTeX) and a table of contents inside a page.",
+            },
+            {
+              slug: "writing/mdx",
+              file: "apps/site/content/writing-mdx.mdx",
+              label: "Writing in MDX",
+              description:
+                "Pages written in MDX, Markdown with React components: what to write and what it costs.",
+            },
+            {
+              slug: "writing/layout",
+              file: "apps/site/content/writing-layout.md",
+              label: "Sidebar, pages and languages",
+              description:
+                "How the documentation's sidebar, top bar, page frame, color mode and languages are set up.",
+            },
+          ],
         },
       ],
     },
@@ -145,6 +161,7 @@ export const site = defineDocsSite<Locale>({
           description:
             "What Davloom does to keep your files and keys safe, and the tests that check it.",
         },
+        { label: "Source code on GitHub", href: REPOSITORY_URL, icon: "github" },
       ],
     },
   ],

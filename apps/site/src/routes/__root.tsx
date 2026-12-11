@@ -16,7 +16,7 @@ import geistFace from "@fontsource-variable/geist/files/geist-latin-wght-normal.
 import geistMonoFace from "@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?url";
 import globals from "../styles/globals.css?url";
 import chineseFace from "../styles/zh.css?url";
-import { LANGUAGE_SCRIPT, localeOfPath } from "../i18n/locale";
+import { LANGUAGE_SCRIPT, dirOf, localeOfPath } from "../i18n/locale";
 import { davloomSiteTheme } from "../theme/davloom-site";
 
 // `lang` names the language the page is in, from its address, so screen readers and the browser's
@@ -24,7 +24,12 @@ import { davloomSiteTheme } from "../theme/davloom-site";
 const Document = ({ children }: { children: ReactNode }) => {
   const lang = localeOfPath(useRouterState({ select: (state) => state.location.pathname }));
   return (
-    <html lang={lang} data-astryx-theme={davloomSiteTheme.name} suppressHydrationWarning>
+    <html
+      lang={lang}
+      dir={dirOf(lang)}
+      data-astryx-theme={davloomSiteTheme.name}
+      suppressHydrationWarning
+    >
       <head>
         <HeadContent />
         {/* Geist has no Chinese glyphs, so the pages in Chinese also link a Chinese face. It is

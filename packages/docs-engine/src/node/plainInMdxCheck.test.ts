@@ -37,17 +37,40 @@ const piece = fc.constantFrom(
   "\n:::tip[Read <this>]\nTip.\n:::\n",
 );
 
+/** Every file made plain reads in MDX as on its own page, with no JSX. */
+const readsTheSame = fc.property(fc.array(piece, { maxLength: 10 }), (pieces) => {
+  const markdown = pieces.join("");
+  const plain = plainInMdx(markdown);
+  if (typeof plain !== "string") return;
+  expect(checkPlainInMdx(markdown, plain)).toBeUndefined();
+});
+
 describe("checkPlainInMdx", () => {
   it("finds that every file made plain reads in MDX as on its own page, with no JSX", () => {
-    fc.assert(
-      fc.property(fc.array(piece, { maxLength: 10 }), (pieces) => {
-        const markdown = pieces.join("");
-        const plain = plainInMdx(markdown);
-        if (typeof plain !== "string") return;
-        expect(checkPlainInMdx(markdown, plain)).toBeUndefined();
-      }),
-      { numRuns: 300 },
-    );
+    fc.assert(readsTheSame, { numRuns: 300 });
+  });
+
+  it("finds so for the files a run once found otherwise", () => {
+    // A backtick left bare before a container, which MDX closed on a line after it (CI, seed
+    // 1201519406), and a code span MDX ended at a comment that starts a line.
+    fc.assert(readsTheSame, { seed: 1201519406, path: "246:2:11:13", endOnFailure: true });
+    fc.assert(readsTheSame, { seed: 1201519406, numRuns: 300 });
+    for (const pieces of [
+      [
+        "`` a ` <b> ``",
+        "`{code}`",
+        '\n:::warning{title="Before <you> delete"}\nInside {x}.\n:::\n',
+        "`` a ` <b> ``",
+      ],
+      ["`` a ` <b> ``", "`{code}`", "\n", "<!-- note -->", "`` a ` <b> ``"],
+      ["`{code}`", "`` a ` <b> ``", "\n:::tip[Read <this>]\nTip.\n:::\n", "`` a ` <b> ``"],
+      ["`` a ` <b> ``", '\n:::tabs\n:::tab{title="macOS"}\nOpen.\n:::\n:::\n', "`{code}`"],
+    ]) {
+      const markdown = pieces.join("");
+      const plain = plainInMdx(markdown);
+      if (typeof plain === "string")
+        expect(checkPlainInMdx(markdown, plain), markdown).toBeUndefined();
+    }
   });
 
   it.each([
@@ -62,6 +85,20 @@ describe("checkPlainInMdx", () => {
       "`unclosed {\n<https://example.com>\\`x\\`",
       2,
       "",
+    ],
+    [
+      "a code span that MDX reads across a container's close",
+      ":::tip\n`a\n:::\n<b>`",
+      ":::tip\n`a\n:::\n<b>`",
+      1,
+      "differently",
+    ],
+    [
+      "a container line not given back as written",
+      ":::tip{x}\nA\n:::",
+      ":::tip\\{y\\}\nA\n:::",
+      1,
+      "differently",
     ],
   ])("finds %s, at its line", (_, original, plain, line, reason) => {
     const found = checkPlainInMdx(original, plain);

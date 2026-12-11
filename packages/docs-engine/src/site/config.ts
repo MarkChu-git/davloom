@@ -1,3 +1,4 @@
+import { linkHrefProblem } from "./href";
 import type { DocsLanguages } from "./locales";
 
 // What a host describes its site with, once, as plain data: its name and address, its languages,
@@ -14,12 +15,69 @@ export interface SitePage {
   readonly label: string;
   /** What the page says in a sentence, for search engines and the search dialog. */
   readonly description: string;
+  /** The name of the icon before the label in the sidebar, which the host's `icons` resolve. */
+  readonly icon?: string;
 }
 
-/** A titled group of pages in the sidebar. */
-export interface SiteGroup {
+/**
+ * A link in the sidebar to an address that is no page of the documentation, such as the source
+ * code (Fumadocs' `[Text](url)` item of `meta.json`).
+ */
+export interface SiteLink {
+  readonly label: string;
+  /** An address of the site (`/reference`) or of another one (`https://…`). */
+  readonly href: string;
+  readonly icon?: string;
+  /**
+   * Opens in a new tab, with an icon that says so. By default an address with a scheme
+   * (`https:`) or that starts with `//` is external, as Fumadocs' `Link` decides.
+   */
+  readonly external?: boolean;
+}
+
+/** A label between the entries of a group or a folder (Fumadocs' `---Label---` item). */
+export interface SiteSeparator {
+  readonly separator: string;
+}
+
+/**
+ * A folder of the sidebar: a titled list of entries, which may be folders too. With `index` the
+ * folder's own title is a link to that page, as Fumadocs' folder with an `index.mdx`.
+ */
+export interface SiteFolder {
   readonly title: string;
-  readonly pages: readonly SitePage[];
+  readonly pages: readonly SiteEntry[];
+  readonly icon?: string;
+  /** The page the folder's title opens; it is listed before the entries, in the pager too. */
+  readonly index?: SitePage;
+  /**
+   * Whether a reader can fold the folder. A folder inside a group folds by default (Fumadocs'
+   * `collapsible`, default `true`); a group, the top level, is an always-open section by default.
+   */
+  readonly collapsible?: boolean;
+  /**
+   * Whether the folder starts open. By default it starts open when it holds the page being read,
+   * or when it is no deeper than the sidebar's `defaultOpenLevel`.
+   */
+  readonly defaultOpen?: boolean;
+}
+
+/** An entry of a group or a folder of the sidebar. */
+export type SiteEntry = SitePage | SiteLink | SiteSeparator | SiteFolder;
+
+/**
+ * A titled group of pages in the sidebar: the top level of its tree. Its entries are pages and, as
+ * in Fumadocs' `meta.json`, folders, separators and links.
+ */
+export type SiteGroup = SiteFolder;
+
+/** How the sidebar draws its tree. */
+export interface DocsSidebarOptions {
+  /**
+   * The depth to which folders start open, counting a group as 1 (Fumadocs' `defaultOpenLevel`).
+   * Default 0: a folder starts open only when it holds the page being read or says `defaultOpen`.
+   */
+  readonly defaultOpenLevel?: number;
 }
 
 /** What a translation says of a page. */
@@ -30,7 +88,10 @@ export interface PageTranslation {
 
 /** What a language says of the navigation, where the default language's own words are the data. */
 export interface DocsTranslations {
-  /** A group's title in the language, by the title the group has in the default language. */
+  /**
+   * A group's title in the language, by the title the group has in the default language. A
+   * folder's title, a separator and a link's label are looked up here the same way.
+   */
   readonly groups?: Readonly<Record<string, string>>;
   /** A page's label and description in the language, by the page's file. */
   readonly pages?: Readonly<Record<string, PageTranslation>>;
@@ -81,12 +142,22 @@ export interface DocsSiteConfig<L extends string = string> {
   readonly assistantPrompt?: (markdownUrl: string) => string;
   /** The card of a shared link. Without one, a page's head has no image tags. */
   readonly shareImage?: DocsShareImage;
+  /** How the sidebar draws its tree of groups and folders. */
+  readonly sidebar?: DocsSidebarOptions;
 }
 
 /** A site, as `defineDocsSite` checked it, with each default filled in. */
 export interface DocsSite<L extends string = string> extends DocsSiteConfig<L> {
   readonly docsBase: string;
 }
+
+/** Whether an entry of the sidebar is a page. */
+export const isSitePage = (entry: SiteEntry): entry is SitePage => "slug" in entry;
+/** Whether an entry of the sidebar is a folder. */
+export const isSiteFolder = (entry: SiteEntry): entry is SiteFolder => "title" in entry;
+/** Whether an entry of the sidebar is a link to an address that is no page. */
+export const isSiteLink = (entry: SiteEntry): entry is SiteLink =>
+  "href" in entry && !("slug" in entry);
 
 const fail = (message: string): never => {
   throw new Error(`defineDocsSite: ${message}`);
@@ -105,13 +176,28 @@ export const defineDocsSite = <const L extends string>(config: DocsSiteConfig<L>
   if (config.translationsRoot.endsWith("/")) fail("translationsRoot must have no trailing slash");
   const slugs = new Set<string>();
   const files = new Set<string>();
-  for (const group of config.groups) {
-    for (const page of group.pages) {
-      if (slugs.has(page.slug)) fail(`two pages have the slug "${page.slug}"`);
-      if (files.has(page.file)) fail(`two pages have the file ${page.file}`);
-      slugs.add(page.slug);
-      files.add(page.file);
+  const addPage = (page: SitePage) => {
+    if (slugs.has(page.slug)) fail(`two pages have the slug "${page.slug}"`);
+    if (files.has(page.file)) fail(`two pages have the file ${page.file}`);
+    slugs.add(page.slug);
+    files.add(page.file);
+  };
+  const addFolder = (folder: SiteFolder) => {
+    if (folder.title.trim() === "") fail("a group or a folder has no title");
+    if (folder.index !== undefined) addPage(folder.index);
+    for (const entry of folder.pages) {
+      if (isSitePage(entry)) addPage(entry);
+      else if (isSiteFolder(entry)) addFolder(entry);
+      else if (isSiteLink(entry)) {
+        const problem = linkHrefProblem(entry.href);
+        if (problem !== undefined) fail(`the link "${entry.label}" ${problem}`);
+      } else if (entry.separator.trim() === "") fail("a separator has no label");
     }
+  };
+  config.groups.forEach(addFolder);
+  const level = config.sidebar?.defaultOpenLevel;
+  if (level !== undefined && !(Number.isInteger(level) && level >= 0)) {
+    fail(`sidebar.defaultOpenLevel ${level} is not a whole number of levels`);
   }
   return { ...config, docsBase };
 };

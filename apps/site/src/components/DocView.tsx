@@ -15,12 +15,12 @@ import {
   editUrl,
   feedbackUrl,
   GRAPH_PATH,
-  groupOf,
   groupTitle,
   markdownPath,
   neighbours,
   pageText,
   rewriteLinks,
+  trailOf,
   type DocPage,
 } from "../content/nav";
 import { useT } from "../i18n/context";
@@ -46,10 +46,20 @@ export const DocView = ({ page }: { page: DocPage }) => {
   // A page written in MDX shows its own content; `markdown` still gives its headings.
   const file = contentFile(page.file, locale);
   const { previous, next } = neighbours(page);
-  const group = groupOf(page);
+  // The trail: the documentation, the group and folders the page is in, then the page. A folder
+  // links to its first page; a group is only a name.
+  const trail = trailOf(page, { includePage: true }).map((step) =>
+    step.kind === "folder"
+      ? {
+          label: groupTitle(step.folder.title, locale),
+          href: step.folder.index === undefined ? undefined : docPath(step.folder.index, locale),
+        }
+      : { label: pageText(page, locale).label },
+  );
   const target = (other: DocPage) => ({
     label: pageText(other, locale).label,
     href: docPath(other, locale),
+    description: pageText(other, locale).description,
   });
   return (
     <SiteShell navigation={docsNavigation(page, locale)} section="docs">
@@ -63,11 +73,7 @@ export const DocView = ({ page }: { page: DocPage }) => {
           }
           resolveLinks={resolveLinks}
           trailLabel={t("doc.breadcrumb")}
-          crumbs={[
-            { label: t("nav.docs"), href: withLocale("/docs", locale) },
-            ...(group === undefined ? [] : [{ label: groupTitle(group.title, locale) }]),
-            { label: pageText(page, locale).label },
-          ]}
+          crumbs={[{ label: t("nav.docs"), href: withLocale("/docs", locale) }, ...trail]}
           actions={
             <PageActions
               markdown={sourceOf(page, locale)}

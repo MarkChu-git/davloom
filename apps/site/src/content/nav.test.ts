@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { headingsOf } from "@davloom/docs-engine/headings";
+import { flattenPages } from "@davloom/docs-engine/site";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { allSources, sourceOf, titleOf } from "./docs";
@@ -76,7 +77,7 @@ describe("the navigation", () => {
   it("finds a page by its file, not by the object, since the router hands the browser a copy", () => {
     for (const page of DOC_PAGES) {
       const copy = structuredClone(page);
-      expect(groupOf(copy)).toBe(DOC_GROUPS.find((group) => group.pages.includes(page)));
+      expect(groupOf(copy)).toBe(DOC_GROUPS.find((group) => flattenPages([group]).includes(page)));
       expect(neighbours(copy)).toEqual(neighbours(page));
     }
   });

@@ -18,6 +18,13 @@ export interface NotPlainInMdx {
 /** The characters MDX reads as code and Markdown as text. */
 const MDX_ONLY = "{}<";
 
+/**
+ * The characters escaped outside code: those MDX reads as code, and a backtick that opens no code
+ * span here. MDX reads a container's opening line (`:::warning\{…\}`) as text, so the paragraph it
+ * sees runs on past that line, where a backtick left bare could close a span on a line after it.
+ */
+const ESCAPED = `${MDX_ONLY}\``;
+
 /** Whether the character at `at` follows an odd number of backslashes, so it is escaped. */
 const isEscaped = (text: string, at: number): boolean => {
   let slashes = 0;
@@ -74,6 +81,9 @@ const codeSpans = (line: string): [number, number][] => {
   }
   return spans;
 };
+
+/** A plain tag at the start of a line, such as `<z>` or `</z>`, which MDX reads on past. */
+const PLAIN_TAG = /^<\/?[A-Za-z][A-Za-z0-9-]*>/;
 
 /** The start of a list item or a quote, after up to three spaces. */
 const BLOCK_START = /^ {0,3}(?:[-*+][ \t]|\d{1,9}[.)][ \t]|>)/;
@@ -138,21 +148,43 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
   let fence: string | undefined;
   // The lines of the paragraph being read: a code span may run over several of them.
   let block: number[] = [];
+  // The lines on which MDX would end a code span that runs onto them (see `flush`).
+  const spanBreaks = new Set<number>();
   const flush = (): void => {
     if (block.length === 0) return;
     const joined = block.map((index) => lines[index] ?? "").join("\n");
     let out = "";
     let text = "";
     let at = 0;
-    for (const [start, end] of [
-      ...codeSpans(joined),
-      [joined.length, joined.length] as [number, number],
-    ]) {
+    const spans = codeSpans(joined);
+    // A line after the first that starts with `<` inside a code span: MDX reads the start of the
+    // line as a tag, and unless it is a plain one (`<z>`) with text after it, the tag ends the
+    // paragraph, and the span with it, or MDX stops at it (`<!--`, `<https://…>`). No backslash
+    // can go inside code to stop it.
+    let lineStart = 0;
+    for (const [k, index] of block.entries()) {
+      const line = lines[index] ?? "";
+      if (k > 0) {
+        const lead = line.length - line.replace(QUOTE, "").replace(/^ {0,3}/, "").length;
+        const first = lineStart + lead;
+        const rest = joined.slice(first, lineStart + line.length);
+        const tagLine = !PLAIN_TAG.test(rest) || rest.trimEnd().endsWith(">");
+        if (
+          joined[first] === "<" &&
+          tagLine &&
+          spans.some(([start, end]) => start < first && first < end)
+        ) {
+          spanBreaks.add(index);
+        }
+      }
+      lineStart += line.length + 1;
+    }
+    for (const [start, end] of [...spans, [joined.length, joined.length] as [number, number]]) {
       const piece = joined.slice(at, start);
       text += piece;
       for (let offset = 0; offset < piece.length; offset++) {
         const ch = piece[offset] ?? "";
-        out += MDX_ONLY.includes(ch) && !isEscaped(piece, offset) ? `\\${ch}` : ch;
+        out += ESCAPED.includes(ch) && !isEscaped(piece, offset) ? `\\${ch}` : ch;
       }
       out += joined.slice(start, end);
       // Code holds no text to check, only its line breaks, so the lines stay in step.
@@ -174,6 +206,8 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
   // shows with its backslash and `directivesInMdx` cannot tell from the ones added here.
   const rawEscapes = new Set<number>();
   let raw = 0;
+  // How many containers are open: a line of colons closes the innermost one.
+  let open = 0;
   // The fence open inside a quote, if any.
   let quoteFence: string | undefined;
   for (const [index, line] of lines.entries()) {
@@ -208,7 +242,14 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
     if (/\\[{}<]/.test(line) && matchDirective(line.replaceAll(/\\([{}<])/g, "$1")) !== undefined) {
       lookalikes.add(index);
     }
+    if (opening === undefined && open > 0 && CONTAINER_CLOSE.test(line)) {
+      // The engine ends the container's body here, and a paragraph, and a code span, with it.
+      flush();
+      open--;
+      continue;
+    }
     if (opening !== undefined) {
+      open++;
       // Every brace and angle bracket of the line escaped, so MDX reads it as text, and
       // `directivesInMdx` gives the engine the line as written. One already escaped could not be
       // told apart from those, so such a line stops the build.
@@ -251,6 +292,13 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
           "a line reads as a container with escaped braces, which an MDX page would draw as a container; write the braces without backslashes, or put the line in code",
       };
     }
+    if (spanBreaks.has(index)) {
+      return {
+        line: index + 1,
+        reason:
+          "a code span runs onto a line that starts with <, which an MDX page reads as a tag that ends the span; keep the code span on one line, or start the line with other text",
+      };
+    }
     if (rawEscapes.has(index)) {
       return {
         line: index + 1,
@@ -272,8 +320,9 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
       return {
         line: index + 1,
         reason:
-          "a formula or a dollar sign is on a line with {, } or <, which an MDX page reads as code; " +
-          "write \\$ for a dollar sign, or move the formula into the .mdx page and escape its braces there",
+          "a formula or a dollar sign is on a line with {, } or <, which an MDX page reads as code, " +
+          "or with a backtick that starts no code, which it could read as the start of some; " +
+          "write \\$ for a dollar sign, \\` for the backtick, or move the formula into the .mdx page and escape its braces there",
       };
     }
     if (touched && text.includes("](<")) {

@@ -1,11 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Popover } from "@astryxdesign/core/Popover";
-import { SideNavItem } from "@astryxdesign/core/SideNav";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { useEngineT } from "../i18n/context";
-import type { DocsTopLink } from "./nav";
+import type { ResolvedTopLink } from "./links";
+import { NavLinkRow } from "./nav";
 
 const NARROW = "@media (max-width: 760px)";
 
@@ -64,7 +64,7 @@ export const NavMenu = ({
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
-  links: readonly DocsTopLink[];
+  links: readonly ResolvedTopLink[];
   children?: ReactNode;
 }) => {
   const t = useEngineT();
@@ -92,11 +92,13 @@ export const NavMenu = ({
           }}
         >
           {links.map((link) => (
-            <SideNavItem
+            <NavLinkRow
               key={link.href}
               label={link.label}
               href={link.href}
               isSelected={link.isSelected}
+              icon={link.icon}
+              external={link.external}
             />
           ))}
           {children === undefined ? null : (

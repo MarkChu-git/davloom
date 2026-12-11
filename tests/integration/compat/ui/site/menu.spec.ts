@@ -38,7 +38,8 @@ test.describe("on a phone", () => {
           .locator("a[href]")
           .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
         expect(pages.filter((href) => href.includes("/docs/")).length).toBeGreaterThanOrEqual(10);
-        for (const href of pages) {
+        // A link to another site, such as the source code, has no language of the site.
+        for (const href of pages.filter((candidate) => candidate.startsWith("/"))) {
           if (locale === "zh-CN") expect(href).toMatch(/^\/zh(\/|$)/);
           else expect(href).not.toMatch(/^\/zh(\/|$)/);
         }

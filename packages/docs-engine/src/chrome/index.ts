@@ -4,8 +4,23 @@
 export { createAppearance } from "./appearance";
 export type { Appearance } from "./appearance";
 export { DocsLink } from "./DocsLink";
-export { DocsShell } from "./DocsShell";
-export type { DocsBrand } from "./DocsShell";
+export { DocsShell, matchesCombination } from "./DocsShell";
+export type {
+  DocsBrand,
+  DocsSearchHotKey,
+  DocsSearchOptions,
+  DocsShellThemeSwitch,
+} from "./DocsShell";
+export { changeMode } from "./changeMode";
+export { isField, isTypingTarget, matchesHotKey, useHotKey } from "./hotkey";
+export type { DocsHotKey } from "./hotkey";
+export { isActivePath, normalizePath, placeLinks } from "./links";
+export type { ResolvedTopLink } from "./links";
+export { docsSidebarEntries } from "./sidebar";
+export type { DocsSidebarInput } from "./sidebar";
+export { ThemeHotKey } from "./ThemeHotKey";
+export { ThemeSwitch } from "./ThemeSwitch";
+export type { DocsThemeSwitchOptions, ThemeSwitchMode } from "./ThemeSwitch";
 export { DocsChromeProvider, DocsNavigationProvider, useDocsChrome, useDocsNavigate } from "./host";
 export type {
   AppearanceMode,
@@ -18,4 +33,14 @@ export type {
   FragmentRequest,
 } from "./host";
 export { lazyOptional } from "./lazyOptional";
-export type { DocsNavEntry, DocsNavItem, DocsNavSection, DocsNavigation, DocsTopLink } from "./nav";
+export type {
+  DocsNavEntry,
+  DocsNavFolder,
+  DocsNavItem,
+  DocsNavSection,
+  DocsNavSeparator,
+  DocsNavigation,
+  DocsTopLink,
+  DocsTopLinkActive,
+  DocsTopLinkPlacement,
+} from "./nav";
