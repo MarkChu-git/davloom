@@ -118,24 +118,37 @@ const settled = (page: Page): Promise<unknown> =>
 // One test for each page of the documentation, so a failure names the page.
 test.describe("the links under a page", () => {
   for (const entry of DOCS) {
-    test(`of ${entry.path} in ${entry.locale} are the links its text has, and those to it`, async ({
+    test(`of ${entry.path} in ${entry.locale} are the links its text has, and those to it, as the map lists them`, async ({
       page,
+      request,
     }) => {
       await page.goto(entry.path);
       const { outgoing, incoming, text } = await linksOn(page, entry.locale);
+      // The map of the links lists the page with the same links as the block under it.
+      const index = await readPage(request, graphPath(entry.locale), (document) =>
+        indexOf(document, entry.locale),
+      );
+      const listed = index.find((candidate) => candidate.href === entry.path);
+      expect(listed, `${entry.path} on the map`).toBeDefined();
+      expect({ outgoing: listed?.outgoing, incoming: listed?.incoming }, entry.path).toEqual({
+        outgoing,
+        incoming,
+      });
       const pages = new Set(
         DOCS.filter((candidate) => candidate.locale === entry.locale).map((doc) => doc.path),
       );
       // What the text links to, among the pages of the documentation, is what the block lists.
       const linked = text.filter((href) => pages.has(href) && href !== entry.path);
       expect(outgoing.toSorted(), entry.path).toEqual(linked.toSorted());
-      // And each page the block says links here does.
-      for (const source of incoming) {
-        await page.goto(source);
-        expect((await linksOn(page, entry.locale)).text, `${source} -> ${entry.path}`).toContain(
-          entry.path,
-        );
-      }
+      // And the pages the block says link here are those whose links, on the map, include this
+      // one: each of their own tests checks that the map lists what its text links to, so this
+      // needs no visit to each of them, and the test does not grow with the pages linking here.
+      const linkingHere = index
+        .filter((candidate) => candidate.outgoing.includes(entry.path))
+        .map((candidate) => candidate.href);
+      expect(incoming.toSorted(), `the pages linking to ${entry.path}`).toEqual(
+        linkingHere.toSorted(),
+      );
     });
   }
 });
@@ -145,8 +158,9 @@ test.describe("the map of the links", () => {
     const path = graphPath(locale);
     const copy = COPY[locale];
 
-    test(`in ${locale} lists every page with the same links as the page itself`, async ({
-      page,
+    // That each page is listed with the links the page itself shows is checked page by page, in
+    // "the links under a page" above, so no one test visits every page.
+    test(`in ${locale} lists every page of the documentation, and no other`, async ({
       request,
     }) => {
       const index = await readPage(request, path, (document) => indexOf(document, locale));
@@ -155,14 +169,6 @@ test.describe("the map of the links", () => {
           .map((entry) => entry.path)
           .toSorted(),
       );
-      for (const entry of index) {
-        await page.goto(entry.href);
-        const own = await linksOn(page, locale);
-        expect({ outgoing: entry.outgoing, incoming: entry.incoming }, entry.href).toEqual({
-          outgoing: own.outgoing,
-          incoming: own.incoming,
-        });
-      }
     });
 
     test(`in ${locale} draws a dot for each page and a line for each link`, async ({
