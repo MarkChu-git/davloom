@@ -14,9 +14,20 @@ import { MethodToken } from "./MethodToken";
  * shell hydrates the sidebar's footer after the rest of the page (`Later` in `DocsShell`), so its
  * code loads then, not with the code every page needs first.
  */
-const SidebarColorMode = lazyOptional(() =>
-  import("./SidebarColorMode").then((module) => module.SidebarColorMode),
-);
+const loadColorMode = () => import("./SidebarColorMode").then((module) => module.SidebarColorMode);
+
+// In the browser the chunk is asked for as this module runs, beside the page's own code and not
+// before it, so it has usually come by the time the footer hydrates.
+const colorModeCode = typeof document === "undefined" ? undefined : loadColorMode();
+colorModeCode?.catch(() => undefined);
+
+const SidebarColorMode = lazyOptional(() => colorModeCode ?? loadColorMode());
+
+/**
+ * One footer element for every page: the shell then hands the footer's boundary the same element
+ * on a move to another page, so the move neither waits for the chunk nor draws the footer again.
+ */
+const COLOR_MODE_FOOTER = <SidebarColorMode />;
 
 /** The icons site.ts names in the sidebar. */
 const SIDEBAR_ICONS = { pen: PenLine, github: GithubGlyph };
@@ -43,7 +54,7 @@ export const docsNavigation = (
       isCurrent: current === "graph",
     },
   ],
-  footer: <SidebarColorMode />,
+  footer: COLOR_MODE_FOOTER,
 });
 
 /** The sidebar of the API reference: the overview, then every operation under its group. */
