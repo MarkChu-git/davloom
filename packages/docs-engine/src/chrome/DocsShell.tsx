@@ -87,7 +87,7 @@ const useSearchShortcut = (
   { enabled = true, hotKey }: DocsSearchOptions,
 ) => {
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (hotKey !== undefined) {
         if (matchesCombination(hotKey, event)) {

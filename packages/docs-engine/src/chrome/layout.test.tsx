@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/consistent-function-scoping -- the helpers of a test sit beside the cases that use them */
 import { LinkProvider } from "@astryxdesign/core/Link";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -94,16 +95,15 @@ describe("the links of the top bar", () => {
     const bar = barLinks();
     expect(bar.map((link) => link.textContent)).toEqual(["Guide", "Blog", "Source"]);
     const [guide, blog, source] = bar;
+    if (guide === undefined || source === undefined) throw new Error("the bar lost a link");
     expect(guide?.getAttribute("aria-current")).toBe("page");
     expect(blog?.hasAttribute("aria-current")).toBe(false);
     expect(blog?.querySelector("svg")).not.toBeNull();
     expect(source?.getAttribute("target")).toBe("_blank");
     expect(source?.getAttribute("rel")).toBe("noopener noreferrer");
-    expect(
-      within(source as HTMLElement).getByRole("img", { name: "opens in a new tab" }),
-    ).toBeTruthy();
+    expect(within(source).getByRole("img", { name: "opens in a new tab" })).toBeTruthy();
     expect(guide?.hasAttribute("target")).toBe(false);
-    expect(within(guide as HTMLElement).queryByRole("img")).toBeNull();
+    expect(within(guide).queryByRole("img")).toBeNull();
   });
 
   it("show in a phone's menu unless they are for the bar alone", async () => {
@@ -190,15 +190,16 @@ describe("the color mode control of the top bar", () => {
   });
 
   it("flips from the device's mode while none is chosen", () => {
-    vi.spyOn(window, "matchMedia").mockImplementation(
-      (query) =>
-        ({
-          matches: query === "(prefers-color-scheme: dark)",
-          media: query,
-          addEventListener: () => undefined,
-          removeEventListener: () => undefined,
-        }) as unknown as MediaQueryList,
-    );
+    vi.spyOn(window, "matchMedia").mockImplementation((query): MediaQueryList => ({
+      matches: query === "(prefers-color-scheme: dark)",
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }));
     const setMode = vi.fn();
     const appearance = {
       subscribe: () => () => undefined,
@@ -347,14 +348,13 @@ describe("the sidebar's folders, separators and links", () => {
   it("open and close a folder from its button, which a folder that cannot fold has not", async () => {
     const user = userEvent.setup();
     render(inHost(shell({ navigation: navigation() })));
-    const toggles = within(side()).getAllByRole("button", { expanded: false });
-    expect(toggles).toHaveLength(1);
-    await user.click(toggles[0] as HTMLElement);
+    // One folder is closed; the one that cannot fold has no button.
+    await user.click(within(side()).getByRole("button", { expanded: false }));
     expect(shown()).toContain("Code");
     // The folder inside has no page of its own: its title is only a button, and it stays closed.
     expect(within(side()).getByRole("button", { name: "Deeper", expanded: false })).toBeTruthy();
     expect(shown()).not.toContain("Deep page");
-    await user.click(within(side()).getAllByRole("button", { expanded: true })[0] as HTMLElement);
+    await user.click(within(side()).getByRole("button", { expanded: true }));
     expect(shown()).not.toContain("Code");
   });
 

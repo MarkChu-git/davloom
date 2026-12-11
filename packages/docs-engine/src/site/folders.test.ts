@@ -1,9 +1,9 @@
 /* oxlint-disable unicorn/consistent-function-scoping -- the helpers of a test sit beside the cases that use them */
-import { Book, Github } from "lucide-react";
+import { Book, Link2 } from "lucide-react";
 import { describe, expect, it } from "vitest";
 import { createDocsContent } from "../content/content";
 import { docsSidebarEntries } from "../chrome/sidebar";
-import type { DocsNavEntry, DocsNavFolder, DocsNavItem, DocsNavSection } from "../chrome/nav";
+import type { DocsNavEntry, DocsNavFolder, DocsNavSection } from "../chrome/nav";
 import {
   defineDocsSite,
   isSiteFolder,
@@ -111,8 +111,8 @@ describe("a description with folders, separators and links", () => {
       'the link "Nowhere" has no address',
     ],
     ["a separator with no label", [{ separator: "  " }], "a separator has no label"],
-  ] as const)("is refused for %s", (_, pages, message) => {
-    expect(withPages(...(pages as unknown as SiteEntry[]))).toThrow(message);
+  ] satisfies [string, SiteEntry[], string][])("is refused for %s", (_, pages, message) => {
+    expect(withPages(...pages)).toThrow(message);
   });
 
   it("is refused for a group with no title", () => {
@@ -213,7 +213,14 @@ describe("the languages' writing direction and fallback", () => {
   });
 
   it("refuses a fallback language that is not listed", () => {
-    expect(() => make("fr" as "en")).toThrow("The fallback language fr is not listed");
+    expect(() =>
+      createLocales<"en" | "ar" | "de" | "fr">({
+        default: "en",
+        list: [EN, AR, DE],
+        storageKey: "k",
+        fallback: "fr",
+      }),
+    ).toThrow("The fallback language fr is not listed");
   });
 });
 
@@ -262,7 +269,7 @@ describe("the Markdown of a page with no translation", () => {
 });
 
 describe("the sidebar's entries", () => {
-  const ICONS = { book: Book, github: Github };
+  const ICONS = { book: Book, github: Link2 };
   const entries = (
     current: SitePage | undefined,
     locale: TinyLocale = "en",
@@ -304,7 +311,7 @@ describe("the sidebar's entries", () => {
       label: "Fonte",
       href: "https://git.example/tiny",
       external: true,
-      icon: Github,
+      icon: Link2,
     });
     expect(items[5]).toMatchObject({ label: "Status", href: "/pt/status", external: false });
   });
@@ -316,9 +323,7 @@ describe("the sidebar's entries", () => {
     const onIndex = folderIn(sectionIn(entries(GUIDE), "Start")?.items ?? [], "Guide");
     expect(onIndex).toMatchObject({ isCurrent: true, defaultOpen: true });
     expect(folderIn(onIndex?.items ?? [], "Deep")?.defaultOpen).toBe(false);
-    expect(
-      (sectionIn(entries(undefined), "Start")?.items[0] as DocsNavItem | undefined)?.isCurrent,
-    ).toBe(false);
+    expect(sectionIn(entries(undefined), "Start")?.items[0]).toMatchObject({ isCurrent: false });
   });
 
   it("open folders down to the level the site says", () => {

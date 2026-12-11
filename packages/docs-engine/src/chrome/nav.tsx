@@ -1,6 +1,6 @@
 import { Icon, type IconType } from "@astryxdesign/core/Icon";
 import { SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
-import { useEffect, useState, type AnchorHTMLAttributes, type ReactNode } from "react";
+import { useState, type AnchorHTMLAttributes, type ReactNode } from "react";
 import { useEngineT } from "../i18n/context";
 
 /** Where a link of the top bar shows (Fumadocs' `on`): the bar, a phone's menu, or both. */
@@ -143,14 +143,16 @@ const Item = ({ item }: { item: DocsNavItem }) => (
 
 /**
  * A folder that opens and closes. It starts as `defaultOpen` says, and opens again when a move to
- * another page makes it hold the page that is open, as Fumadocs' `SidebarFolder` does.
+ * another page makes it hold the page that is open, as Fumadocs' `SidebarFolder` does. The change
+ * is made while rendering, as React advises for state that follows a prop.
  */
 const Folder = ({ folder }: { folder: DocsNavFolder }) => {
   const [open, setOpen] = useState(folder.defaultOpen);
-  const { defaultOpen } = folder;
-  useEffect(() => {
-    if (defaultOpen) setOpen(true);
-  }, [defaultOpen]);
+  const [startedOpen, setStartedOpen] = useState(folder.defaultOpen);
+  if (folder.defaultOpen !== startedOpen) {
+    setStartedOpen(folder.defaultOpen);
+    if (folder.defaultOpen) setOpen(true);
+  }
   const collapsible = folder.collapsible !== false;
   return (
     <SideNavItem
@@ -180,11 +182,16 @@ const keyOf = (entry: DocsNavEntry): string =>
         ? `separator:${entry.separator}`
         : entry.href;
 
-const Entry = ({ entry }: { entry: DocsNavEntry }) => {
-  if (isFolder(entry)) return <Folder folder={entry} />;
-  // A section's or a separator's own entries are drawn by `Entries` with it.
-  return <Item item={entry as DocsNavItem} />;
-};
+/** A row of its own: a page or a link, or a folder. */
+const Entry = ({ entry }: { entry: DocsNavItem | DocsNavFolder }) =>
+  isFolder(entry) ? <Folder folder={entry} /> : <Item item={entry} />;
+
+/** A titled group: a section with its entries, or a separator with the entries after it. */
+const titled = (key: string, title: string, entries: readonly DocsNavEntry[]) => (
+  <SideNavSection key={key} title={title}>
+    <Entries entries={entries} />
+  </SideNavSection>
+);
 
 /**
  * Entries in a list: a separator becomes a titled group of the entries after it, up to the next
@@ -192,29 +199,40 @@ const Entry = ({ entry }: { entry: DocsNavEntry }) => {
  */
 const Entries = ({ entries }: { entries: readonly DocsNavEntry[] }) => {
   const out: ReactNode[] = [];
-  let at = 0;
-  while (at < entries.length) {
-    const entry = entries[at] as DocsNavEntry;
-    at++;
-    if (isSection(entry)) {
-      out.push(
-        <SideNavSection key={keyOf(entry)} title={entry.title}>
-          <Entries entries={entry.items} />
-        </SideNavSection>,
-      );
-    } else if (isSeparator(entry)) {
-      const start = at;
-      while (at < entries.length && !isSeparator(entries[at] as DocsNavEntry)) at++;
-      out.push(
-        <SideNavSection key={keyOf(entry)} title={entry.separator}>
-          <Entries entries={entries.slice(start, at)} />
-        </SideNavSection>,
-      );
+  let under: { readonly separator: DocsNavSeparator; readonly entries: DocsNavEntry[] } | undefined;
+  const closeSeparator = () => {
+    if (under === undefined) return;
+    out.push(titled(keyOf(under.separator), under.separator.separator, under.entries));
+    under = undefined;
+  };
+  for (const entry of entries) {
+    if (isSeparator(entry)) {
+      closeSeparator();
+      under = { separator: entry, entries: [] };
+    } else if (under !== undefined) {
+      under.entries.push(entry);
+    } else if (isSection(entry)) {
+      out.push(titled(keyOf(entry), entry.title, entry.items));
     } else {
       out.push(<Entry key={keyOf(entry)} entry={entry} />);
     }
   }
+  closeSeparator();
   return <>{out}</>;
+};
+
+/** A run of entries, never empty. */
+type Run = [DocsNavEntry, ...DocsNavEntry[]];
+
+/** The entries in runs: titled groups together, and the other entries together. */
+const runsOf = (entries: readonly DocsNavEntry[]): Run[] => {
+  const runs: Run[] = [];
+  for (const entry of entries) {
+    const last = runs.at(-1);
+    if (last !== undefined && isSection(last[0]) === isSection(entry)) last.push(entry);
+    else runs.push([entry]);
+  }
+  return runs;
 };
 
 /**
@@ -222,30 +240,18 @@ const Entries = ({ entries }: { entries: readonly DocsNavEntry[] }) => {
  * React hands out inside the sidebar (`useId`) stay what they were when the pages and groups were
  * written out by hand, and the prerendered pages do not change.
  */
-const blocksOf = (entries: readonly DocsNavEntry[]): ReactNode[] => {
-  const blocks: ReactNode[] = [];
-  let at = 0;
-  while (at < entries.length) {
-    const start = at;
-    if (isSection(entries[at] as DocsNavEntry)) {
-      while (at < entries.length && isSection(entries[at] as DocsNavEntry)) at++;
-      blocks.push(
-        entries.slice(start, at).map((entry) => <Entries key={keyOf(entry)} entries={[entry]} />),
-      );
-    } else {
-      while (at < entries.length && !isSection(entries[at] as DocsNavEntry)) at++;
-      const run = entries.slice(start, at);
-      blocks.push(
-        run.length === 1 && !isSeparator(run[0] as DocsNavEntry) ? (
-          <Entry key={keyOf(run[0] as DocsNavEntry)} entry={run[0] as DocsNavEntry} />
-        ) : (
-          <Entries key={keyOf(run[0] as DocsNavEntry)} entries={run} />
-        ),
-      );
+const blocksOf = (entries: readonly DocsNavEntry[]): ReactNode[] =>
+  runsOf(entries).map((run) => {
+    const [first] = run;
+    if (isSection(first)) {
+      return run.map((entry) => <Entries key={keyOf(entry)} entries={[entry]} />);
     }
-  }
-  return blocks;
-};
+    return run.length === 1 && !isSeparator(first) ? (
+      <Entry key={keyOf(first)} entry={first} />
+    ) : (
+      <Entries key={keyOf(first)} entries={run} />
+    );
+  });
 
 /** The rows of a sidebar. They sit in the sidebar of a wide window and in the menu of a phone. */
 export const NavEntries = ({ entries }: { entries: readonly DocsNavEntry[] }) => {

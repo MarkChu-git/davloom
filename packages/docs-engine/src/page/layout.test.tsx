@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/consistent-function-scoping -- the helpers of a test sit beside the cases that use them */
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocsEngineProvider } from "../i18n/context";
@@ -79,12 +80,12 @@ describe("the frame of a page", () => {
 
   it("grows only as wide as the host says", () => {
     const { container } = render(page());
-    const plain = (container.firstElementChild as HTMLElement).className;
+    const plain = container.firstElementChild?.className;
     cleanup();
     const wide = render(page({ layoutWidth: "90rem" }));
-    const element = wide.container.firstElementChild as HTMLElement;
-    expect(element.className).not.toBe(plain);
-    expect(element.getAttribute("style") ?? "").toContain("90rem");
+    const element = wide.container.firstElementChild;
+    expect(element?.className).not.toBe(plain);
+    expect(element?.getAttribute("style") ?? "").toContain("90rem");
   });
 
   it("puts the host's note above the text", () => {

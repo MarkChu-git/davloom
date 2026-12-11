@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/consistent-function-scoping -- the helpers of a test sit beside the cases that use them */
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { SiteEntry, SiteFolder, SiteLink, SitePage, SiteSeparator } from "./config";
@@ -221,8 +222,8 @@ describe("whether an address is on another site", () => {
   it("is so for every scheme followed by a colon, and never for a path from the root", () => {
     const scheme = fc
       .tuple(
-        fc.constantFrom(..."abcxyzABCXYZ"),
-        fc.array(fc.constantFrom(..."az09+-.AZ"), { maxLength: 10 }),
+        fc.constantFrom(..."abcxyzABCXYZ".split("")),
+        fc.array(fc.constantFrom(..."az09+-.AZ".split("")), { maxLength: 10 }),
       )
       .map(([first, rest]) => first + rest.join(""));
     fc.assert(

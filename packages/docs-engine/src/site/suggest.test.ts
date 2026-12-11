@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/consistent-function-scoping -- the helpers of a test sit beside the cases that use them */
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { SitePage } from "./config";
@@ -21,23 +22,24 @@ const PAGES: readonly SitePage[] = [
   page("writing/code", "Files and code blocks"),
 ];
 
-/** The plain edit distance, for the property below. */
+/** The edit distance by its definition, for the property below. */
 const levenshtein = (a: string, b: string): number => {
-  const rows = Array.from({ length: a.length + 1 }, (_, i) =>
-    Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)),
-  );
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      const row = rows[i] as number[];
-      const above = rows[i - 1] as number[];
-      row[j] = Math.min(
-        (above[j] as number) + 1,
-        (row[j - 1] as number) + 1,
-        (above[j - 1] as number) + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-    }
-  }
-  return (rows[a.length] as number[])[b.length] as number;
+  const known = new Map<string, number>();
+  const distance = (i: number, j: number): number => {
+    if (i === 0) return j;
+    if (j === 0) return i;
+    const key = `${i},${j}`;
+    const found = known.get(key);
+    if (found !== undefined) return found;
+    const value = Math.min(
+      distance(i - 1, j) + 1,
+      distance(i, j - 1) + 1,
+      distance(i - 1, j - 1) + (a[i - 1] === b[j - 1] ? 0 : 1),
+    );
+    known.set(key, value);
+    return value;
+  };
+  return distance(a.length, b.length);
 };
 
 describe("the words of an address or a label", () => {
@@ -58,7 +60,7 @@ describe("the words of an address or a label", () => {
       fc.property(fc.string({ maxLength: 120 }), (text) => {
         for (const word of wordsOf(text)) {
           expect(word.length).toBeGreaterThan(0);
-          expect([...word].length).toBeLessThanOrEqual(40);
+          expect(Array.from(word).length).toBeLessThanOrEqual(40);
           expect(word).toBe(word.toLowerCase());
           expect(/^[\p{L}\p{N}]+$/u.test(word)).toBe(true);
         }
@@ -81,7 +83,7 @@ describe("the edit distance", () => {
   });
 
   it("is the edit distance when it is within the limit, and one past the limit otherwise", () => {
-    const word = fc.string({ unit: fc.constantFrom(..."abcd"), maxLength: 9 });
+    const word = fc.string({ unit: fc.constantFrom("a", "b", "c", "d"), maxLength: 9 });
     fc.assert(
       fc.property(word, word, fc.integer({ min: 0, max: 4 }), (a, b, limit) => {
         const exact = levenshtein(a, b);

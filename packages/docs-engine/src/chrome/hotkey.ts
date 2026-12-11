@@ -31,7 +31,7 @@ export const useHotKey = (onKey: (event: KeyboardEvent) => void, enabled: boolea
     onKey(event);
   });
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) return undefined;
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
   }, [enabled]);

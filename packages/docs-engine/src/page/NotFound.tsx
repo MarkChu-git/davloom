@@ -66,7 +66,7 @@ export const DocsNotFound = ({
   const t = useEngineT();
   const [suggestions, setSuggestions] = useState<readonly DocsNotFoundSuggestion[]>([]);
   useEffect(() => {
-    if (suggest === undefined) return;
+    if (suggest === undefined) return undefined;
     let current = true;
     // A list that cannot be loaded, as when a deploy replaced it, leaves the page as it is.
     Promise.resolve(suggest(window.location.pathname)).then(

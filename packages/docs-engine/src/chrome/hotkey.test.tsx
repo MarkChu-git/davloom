@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/consistent-function-scoping -- the helpers of a test sit beside the cases that use them */
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAppearance } from "./appearance";
@@ -116,20 +117,20 @@ describe("a key listened for on the whole page", () => {
 
 describe("a change of color mode", () => {
   const motion = (reduced: boolean) =>
-    vi.spyOn(window, "matchMedia").mockImplementation(
-      (query: string) =>
-        ({
-          matches: reduced && query.includes("reduce"),
-          media: query,
-          addEventListener: () => undefined,
-          removeEventListener: () => undefined,
-        }) as unknown as MediaQueryList,
-    );
+    vi.spyOn(window, "matchMedia").mockImplementation((query: string): MediaQueryList => ({
+      matches: reduced && query.includes("reduce"),
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }));
 
   const withTransitions = () => {
     const start = vi.fn((update: () => void) => {
       update();
-      return {} as ViewTransition;
     });
     Object.defineProperty(document, "startViewTransition", { value: start, configurable: true });
     return start;

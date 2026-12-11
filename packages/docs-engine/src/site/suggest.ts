@@ -31,18 +31,18 @@ export const editDistance = (a: string, b: string, limit: number): number => {
     let least = i;
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      const value = Math.min(
-        (previous[j] as number) + 1,
-        (row[j - 1] as number) + 1,
-        (previous[j - 1] as number) + cost,
-      );
+      // Every cell read here was written in this row or the one before.
+      const above = previous[j] ?? i;
+      const left = row[j - 1] ?? i;
+      const diagonal = previous[j - 1] ?? i;
+      const value = Math.min(above + 1, left + 1, diagonal + cost);
       row.push(value);
       least = Math.min(least, value);
     }
     if (least > limit) return limit + 1;
     previous = row;
   }
-  return Math.min(previous[b.length] as number, limit + 1);
+  return Math.min(previous[b.length] ?? limit + 1, limit + 1);
 };
 
 /** How near a word of the address is to a word of a page: 1 the same, ½ a slip of the keyboard. */
