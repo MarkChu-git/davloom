@@ -5,6 +5,7 @@ import { OPERATIONS, referencePath } from "../api/spec";
 import {
   buildIndex,
   operationEntries,
+  operationFieldText,
   searchIndex,
   sectionTexts,
   type SearchEntry,
@@ -157,4 +158,176 @@ describe("searching the text of the pages", () => {
     expect(heading?.detail).toBe("Alpha: short fox text");
     expect(searchIndex(entries, "fence")[0]?.detail).toMatch(/^…?.*fence.*…?$/);
   });
+});
+
+describe("the fields of an operation", () => {
+  const withApi = [...index, ...operationEntries(OPERATIONS)];
+  const named = OPERATIONS.flatMap((operation) =>
+    [...operation.pathParameters, ...operation.queryParameters, ...(operation.body?.fields ?? [])]
+      .filter((field) => field.name.length >= 3)
+      .map((field) => [operation, field.name] as const),
+  );
+
+  it("are in the text of the operation's entry", () => {
+    expect(named.length).toBeGreaterThan(0);
+    for (const [operation, name] of named) {
+      expect(operationFieldText(operation).split(" ")).toContain(name);
+    }
+  });
+
+  it("find the operation", () => {
+    for (const [operation, name] of named) {
+      const ids = searchIndex(withApi, name).map((entry) => entry.id);
+      expect(ids, `${name} finds ${operation.id}`).toContain(referencePath(operation));
+    }
+  });
+
+  it("leave out the fields of a refusal, which every operation shares", () => {
+    for (const operation of OPERATIONS) {
+      const refusals = operation.responses.filter((response) => !response.status.startsWith("2"));
+      const successes = new Set(
+        operation.responses
+          .filter((response) => response.status.startsWith("2"))
+          .flatMap((response) => response.fields.map((field) => field.name)),
+      );
+      const inputs = new Set(
+        [
+          ...operation.pathParameters,
+          ...operation.queryParameters,
+          ...(operation.body?.fields ?? []),
+        ].map((field) => field.name),
+      );
+      const words = operationFieldText(operation).split(" ");
+      for (const field of refusals.flatMap((response) => response.fields)) {
+        if (successes.has(field.name) || inputs.has(field.name)) continue;
+        expect(words).not.toContain(field.name);
+      }
+    }
+  });
+});
+
+/**
+ * The search before typos and other forms were added, kept as the oracle of the words as typed:
+ * every word of the query a substring of the name or the text, ranked by kind, by the label's start
+ * and by the name, 30 at most.
+ */
+const asTyped = (entries: readonly SearchEntry[], query: string): string[] => {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const phrase = words.join(" ");
+  return entries
+    .flatMap((entry) => {
+      const label = entry.label.toLowerCase();
+      const named = entry.kind === "heading" ? label : `${label} ${entry.detail.toLowerCase()}`;
+      const body = entry.text?.toLowerCase() ?? "";
+      if (!words.every((word) => named.includes(word) || body.includes(word))) return [];
+      const isNamed = words.every((word) => named.includes(word));
+      const score =
+        (entry.kind === "page" ? 0 : entry.kind === "extra" ? 1 : 2) +
+        (label.startsWith(phrase) ? 0 : 1) +
+        (label.includes(phrase) ? 0 : 1) +
+        (isNamed ? 0 : 4);
+      return [{ id: entry.id, score }];
+    })
+    .toSorted((a, b) => a.score - b.score)
+    .slice(0, 30)
+    .map(({ id }) => id);
+};
+
+describe("the words as typed come first, on the site's own index", () => {
+  const cases = [
+    ["en", "they", 9],
+    ["en", "node", 2],
+  ] as const;
+
+  it.each(cases)("%s %j finds what it found as typed, and nothing else", (locale, query, count) => {
+    const all = [
+      ...buildIndex(allSources(locale), locale),
+      ...operationEntries(OPERATIONS, locale),
+    ];
+    expect(asTyped(all, query)).toHaveLength(count);
+    expect(searchIndex(all, query).map((entry) => entry.id)).toEqual(asTyped(all, query));
+  });
+
+  it.each([
+    ["en", "sync"],
+    ["zh-CN", "页面"],
+    ["zh-CN", "上传"],
+    ["zh-CN", "服务器"],
+  ] as const)("%s %j finds only what holds it as typed", (locale, query) => {
+    const all = [
+      ...buildIndex(allSources(locale), locale),
+      ...operationEntries(OPERATIONS, locale),
+    ];
+    expect(asTyped(all, query).length).toBeGreaterThan(0);
+    expect(searchIndex(all, query).map((entry) => entry.id)).toEqual(asTyped(all, query));
+  });
+
+  for (const locale of ["en", "zh-CN"] as const) {
+    const all = [
+      ...buildIndex(allSources(locale), locale),
+      ...operationEntries(OPERATIONS, locale),
+    ];
+    const text = all.map((entry) => `${entry.label} ${entry.detail} ${entry.text ?? ""}`).join(" ");
+    // English: every word of four to ten letters. Chinese: every two and three characters in a row
+    // of the labels, and a spread of them from the text.
+    const queries =
+      locale === "en"
+        ? [...new Set(text.toLowerCase().match(/\b[a-z]{4,10}\b/g) ?? [])]
+        : [
+            ...new Set(
+              [...text.matchAll(/\p{Script=Han}+/gu)].flatMap(([run]) =>
+                [2, 3].flatMap((size) =>
+                  Array.from({ length: Math.max(0, run.length - size + 1) }, (_, at) =>
+                    run.slice(at, at + size),
+                  ),
+                ),
+              ),
+            ),
+          ].filter((_, at) => at % 3 === 0);
+
+    it(`keeps every result as typed, first and in order, for ${locale} (${queries.length} queries)`, () => {
+      expect(queries.length).toBeGreaterThan(300);
+      for (const query of queries) {
+        const typed = asTyped(all, query);
+        const found = searchIndex(all, query).map((entry) => entry.id);
+        expect(found.slice(0, typed.length), query).toEqual(typed);
+        // What follows the words as typed is only what they do not find.
+        if (typed.length === 30) expect(found).toHaveLength(30);
+      }
+    });
+  }
+
+  it("never lists more than 30, and adds a typo's results only after the words as typed", () => {
+    const all = [...buildIndex(allSources()), ...operationEntries(OPERATIONS)];
+    expect(asTyped(all, "dcoker")).toEqual([]);
+    const found = searchIndex(all, "dcoker");
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.length).toBeLessThanOrEqual(30);
+    expect(found[0]?.label).toBe("Docker");
+  });
+});
+
+describe("a typo in a page's title, on the site's own index", () => {
+  it.each(["en", "zh-CN"] as const)(
+    "finds each page by a word of its title with two letters swapped, in %s",
+    (locale) => {
+      const all = [
+        ...buildIndex(allSources(locale), locale),
+        ...operationEntries(OPERATIONS, locale),
+      ];
+      const pages = all.filter((entry) => entry.kind === "page");
+      let checked = 0;
+      for (const target of pages) {
+        const word = target.label.split(/\s+/).find((candidate) => /^[a-z]{5,}$/i.test(candidate));
+        if (word === undefined) continue;
+        const typo = `${word[0]}${word[2]}${word[1]}${word.slice(3)}`;
+        expect(
+          searchIndex(all, typo).map((hit) => hit.id),
+          `${typo} finds ${target.id}`,
+        ).toContain(target.id);
+        checked++;
+      }
+      if (locale === "en") expect(checked).toBeGreaterThan(2);
+    },
+  );
 });

@@ -16,6 +16,7 @@ const EVERYWHERE = [
   "theme.spec.ts",
   "language.spec.ts",
   "search.spec.ts",
+  "search-matching.spec.ts",
   "docs.spec.ts",
   "reference.spec.ts",
   "menu.spec.ts",

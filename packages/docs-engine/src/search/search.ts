@@ -2,6 +2,7 @@ import type { DocsFind, DocsSearchResult } from "../chrome/host";
 import { atxHeading, fenceAfter, headingsOf } from "../markdown/headings";
 import type { SitePage } from "../site/config";
 import type { SiteNav } from "../site/nav";
+import { Closeness, holds, meet, queryTerms, wordsOf, type Meeting } from "./match";
 
 /** One result of the search: a page, a heading inside one, or an entry the host adds (an API operation). */
 export interface SearchEntry {
@@ -18,6 +19,11 @@ export interface SearchEntry {
   readonly kind: "page" | "heading" | "extra";
   /** What the section says, as plain text: a page's own text before its first heading, or a heading's. */
   readonly text?: string;
+  /**
+   * The words of the label, detail and text that the query met, in lower case, for the results to
+   * mark: set by `searchIndex` on what it finds, never on an entry of the index.
+   */
+  readonly marks?: readonly string[];
 }
 
 const LINE_BREAK = /[\n\r\u2028\u2029]/;
@@ -211,7 +217,8 @@ const SNIPPET_RADIUS = 48;
 const withSnippet = (entry: SearchEntry, words: readonly string[]): SearchEntry => {
   const text = entry.text ?? "";
   const lower = text.toLowerCase();
-  const at = Math.min(...words.map((word) => lower.indexOf(word)).filter((found) => found !== -1));
+  const found = words.map((word) => lower.indexOf(word)).filter((at) => at !== -1);
+  const at = found.length > 0 ? Math.min(...found) : 0;
   const from = Math.max(0, at - SNIPPET_RADIUS);
   const to = Math.min(text.length, at + SNIPPET_RADIUS);
   const snippet = `${from > 0 ? "…" : ""}${text.slice(from, to).trim()}${to < text.length ? "…" : ""}`;
@@ -219,40 +226,168 @@ const withSnippet = (entry: SearchEntry, words: readonly string[]): SearchEntry 
   return { ...entry, detail: entry.kind === "heading" ? `${entry.detail}: ${snippet}` : snippet };
 };
 
-/**
- * The entries whose label, or whose detail for a page, holds every word of the query, pages before
- * headings and a label that starts with the query before the others. The query "" lists the pages.
- */
-export const searchIndex = (index: readonly SearchEntry[], query: string): SearchEntry[] => {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return index.filter((entry) => entry.kind === "page");
-  const phrase = words.join(" ");
-  const scored = index.flatMap((entry) => {
-    const label = entry.label.toLowerCase();
-    const named = entry.kind === "heading" ? label : `${label} ${entry.detail.toLowerCase()}`;
-    const body = entry.text?.toLowerCase() ?? "";
-    // A word may be in the name or in the text, and a result that needs the text ranks last.
-    if (!words.every((word) => named.includes(word) || body.includes(word))) return [];
-    const isNamed = words.every((word) => named.includes(word));
-    const score =
-      (entry.kind === "page" ? 0 : entry.kind === "extra" ? 1 : 2) +
-      (label.startsWith(phrase) ? 0 : 1) +
-      (label.includes(phrase) ? 0 : 1) +
-      (isNamed ? 0 : 4);
-    return [{ entry: isNamed ? entry : withSnippet(entry, words), score }];
-  });
-  return scored
-    .toSorted((a, b) => a.score - b.score)
-    .slice(0, MAX_RESULTS)
-    .map(({ entry }) => entry);
+/** What the search reads of an entry, in lower case, with its words split once, when first needed. */
+interface Readable {
+  readonly name: string;
+  readonly body: string;
+  readonly nameWords: () => readonly string[];
+  readonly labelWords: () => readonly string[];
+  readonly bodyWords: () => readonly string[];
+}
+
+const once = (make: () => readonly string[]) => {
+  let made: readonly string[] | undefined;
+  return () => (made ??= make());
 };
 
-const toResult = (entry: SearchEntry): DocsSearchResult => ({
+/** The readable form of each entry, kept while the entry lives, so a keystroke splits no text again. */
+const readables = new WeakMap<SearchEntry, Readable>();
+const readableOf = (entry: SearchEntry): Readable => {
+  const known = readables.get(entry);
+  if (known !== undefined) return known;
+  const label = entry.label.toLowerCase();
+  // A heading's detail is its page's name, which the heading does not say.
+  const name = entry.kind === "heading" ? label : `${label} ${entry.detail.toLowerCase()}`;
+  const body = entry.text?.toLowerCase() ?? "";
+  const made = {
+    name,
+    body,
+    nameWords: once(() => wordsOf(name)),
+    labelWords: once(() => wordsOf(label)),
+    bodyWords: once(() => wordsOf(body)),
+  };
+  readables.set(entry, made);
+  return made;
+};
+
+/** The closer of two meetings, the one in the name when they are as close. */
+const closer = (name: Meeting | undefined, body: Meeting | undefined) =>
+  body === undefined || (name !== undefined && name.closeness >= body.closeness) ? name : body;
+
+/**
+ * A word of the query that fewer entries than this hold as typed may also be met by another form
+ * or a typo: the fallback, as a search engine's tolerance is, never in place of the words as typed.
+ */
+const FEW_EXACT = 3;
+
+const KIND_RANK = { page: 0, extra: 1, heading: 2 } as const;
+
+/** The rank of a result in its tier, the lower the earlier: the ranking of the search as typed. */
+const rankOf = (
+  entry: SearchEntry,
+  isNamed: boolean,
+  label: { startsWith: boolean; includes: boolean },
+) =>
+  KIND_RANK[entry.kind] + (label.startsWith ? 0 : 1) + (label.includes ? 0 : 1) + (isNamed ? 0 : 4);
+
+const ranked = (found: readonly { entry: SearchEntry; rank: number }[]) =>
+  found.toSorted((a, b) => a.rank - b.rank).map(({ entry }) => entry);
+
+/**
+ * The entries that hold every word of the query in their label, their detail for a page, or their
+ * text: pages before headings, a label that starts with the query before the others, and a result
+ * that needs the text after one named by the query. The query "" lists the pages.
+ *
+ * Two tiers, the first always whole before the second: the entries that hold every word as typed
+ * (a run of Chinese as one string), then, for a word that fewer than three entries hold as typed,
+ * those that meet it by another form (`recordings` finds `recording`), by the words of a Chinese
+ * run in any order, or with a typo (one from five letters, two from eight). Each result carries the
+ * words it met, in `marks`.
+ */
+export const searchIndex = (index: readonly SearchEntry[], query: string): SearchEntry[] => {
+  const terms = queryTerms(query);
+  if (terms.length === 0) return index.filter((entry) => entry.kind === "page");
+  const phrase = terms.map((term) => term.text).join(" ");
+  const asTyped = terms.map((term) => term.text);
+  const exact: { entry: SearchEntry; rank: number }[] = [];
+  const others: SearchEntry[] = [];
+  const hits = terms.map(() => 0);
+  for (const entry of index) {
+    const readable = readableOf(entry);
+    let holdsAll = true;
+    let isNamed = true;
+    terms.forEach((term, at) => {
+      const inName = holds(term, readable.name);
+      if (inName || holds(term, readable.body)) hits[at] = (hits[at] ?? 0) + 1;
+      else holdsAll = false;
+      if (!inName) isNamed = false;
+    });
+    if (!holdsAll) {
+      others.push(entry);
+      continue;
+    }
+    const label = entry.label.toLowerCase();
+    const rank = rankOf(entry, isNamed, {
+      startsWith: label.startsWith(phrase),
+      includes: label.includes(phrase),
+    });
+    const shown = isNamed ? entry : withSnippet(entry, asTyped);
+    exact.push({ entry: { ...shown, marks: asTyped }, rank });
+  }
+  const fallback = terms.map((_, at) => (hits[at] ?? 0) < FEW_EXACT);
+  if (!fallback.includes(true) || exact.length >= MAX_RESULTS) {
+    return ranked(exact).slice(0, MAX_RESULTS);
+  }
+  const near = others.flatMap((entry) => {
+    const readable = readableOf(entry);
+    const marks: string[] = [];
+    let isNamed = true;
+    let hasTypo = false;
+    for (const [at, term] of terms.entries()) {
+      const may = fallback[at] ?? false;
+      const inName = meet(term, readable.name, readable.nameWords, may);
+      // A word met as typed in the name needs no look at the text.
+      const inBody =
+        inName?.closeness === Closeness.Exact
+          ? undefined
+          : meet(term, readable.body, readable.bodyWords, may);
+      const best = closer(inName, inBody);
+      if (best === undefined) return [];
+      if (inName === undefined) isNamed = false;
+      if (best.closeness === Closeness.Typo) hasTypo = true;
+      marks.push(...(inName?.marks ?? []), ...(inBody?.marks ?? []));
+    }
+    const label = entry.label.toLowerCase();
+    // The label counts as starting with the query, or holding it, when it starts with a word the
+    // query met, or meets every word of the query on its own.
+    const inLabel = terms.map((term, at) =>
+      meet(term, label, readable.labelWords, fallback[at] ?? false),
+    );
+    const labelMeetsAll = inLabel.every((meeting) => meeting !== undefined);
+    const rank = rankOf(entry, isNamed, {
+      startsWith:
+        label.startsWith(phrase) ||
+        (labelMeetsAll && (inLabel[0]?.marks ?? []).some((mark) => label.startsWith(mark))),
+      includes: label.includes(phrase) || labelMeetsAll,
+    });
+    const unique = [...new Set(marks)];
+    const shown = isNamed ? entry : withSnippet(entry, unique);
+    // Another form of a word ranks before a typo, at the same rank otherwise.
+    return [{ entry: { ...shown, marks: unique }, rank: 2 * rank + (hasTypo ? 1 : 0) }];
+  });
+  return [...ranked(exact), ...ranked(near)].slice(0, MAX_RESULTS);
+};
+
+/**
+ * What the palette shows of an entry. For a query, a result also names its page, so the palette
+ * lists a page's headings under it, and the words to mark; the list before a query has neither.
+ */
+const toResult = (entry: SearchEntry, page: string | undefined): DocsSearchResult => ({
   href: entry.id,
   label: entry.label,
   detail: entry.detail,
   group: entry.group,
+  ...(page === undefined ? {} : { page }),
+  ...(entry.marks === undefined ? {} : { marks: entry.marks }),
 });
+
+/** The name of the page an entry is on: a page's own label, a heading's page; none for the host's. */
+const pageOf = (entry: SearchEntry, indexed: ReadonlyMap<string, SearchEntry>) => {
+  if (entry.kind === "page") return entry.label;
+  if (entry.kind !== "heading") return undefined;
+  const id = entry.id.slice(0, Math.max(0, entry.id.indexOf("#")));
+  return indexed.get(id)?.label;
+};
 
 /**
  * The search the chrome's palette calls, over the entries of each language: `entries` gives a
@@ -264,16 +399,27 @@ export const createDocsFinder = <L extends string>(
   nav: SiteNav<L>,
   entries: (locale: L) => readonly SearchEntry[],
 ): DocsFind => {
-  const indexes = new Map<L, readonly SearchEntry[]>();
-  const indexOf = (locale: L): readonly SearchEntry[] => {
+  const indexes = new Map<
+    L,
+    { entries: readonly SearchEntry[]; pages: ReadonlyMap<string, SearchEntry> }
+  >();
+  const indexOf = (locale: L) => {
     const known = indexes.get(locale);
     if (known !== undefined) return known;
     const built = entries(locale);
-    indexes.set(locale, built);
-    return built;
+    const pages = new Map(
+      built.filter((entry) => entry.kind === "page").map((entry) => [entry.id, entry]),
+    );
+    const made = { entries: built, pages };
+    indexes.set(locale, made);
+    return made;
   };
   return (query, locale) => {
     const language = nav.locales.LOCALES.find((candidate) => candidate === locale);
-    return searchIndex(indexOf(language ?? nav.locales.DEFAULT_LOCALE), query).map(toResult);
+    const { entries: all, pages } = indexOf(language ?? nav.locales.DEFAULT_LOCALE);
+    const isQuery = query.trim() !== "";
+    return searchIndex(all, query).map((entry) =>
+      toResult(entry, isQuery ? pageOf(entry, pages) : undefined),
+    );
   };
 };

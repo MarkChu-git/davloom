@@ -421,3 +421,151 @@ describe("withoutComponentTags", () => {
     expect(sections[1]?.text).toContain("Response");
   });
 });
+
+describe("searchIndex, past the words as typed", () => {
+  const page = (id: string, label: string, text = ""): SearchEntry => ({
+    id,
+    label,
+    detail: "",
+    group: "g",
+    kind: "page",
+    text,
+  });
+
+  it.each([
+    ["isntall", "Install"],
+    ["instlal", "Install"],
+    ["requirementz", "Requirements"],
+    ["configuring", "Configuration"],
+    ["optoins", "Options"],
+  ])("finds %j, with %j first", (query, label) => {
+    expect(searchIndex(index, query)[0]?.label).toBe(label);
+  });
+
+  it("ranks a result with the words as typed before one that needs a typo or another form", () => {
+    const entries = [page("/a", "Dcoker notes"), page("/b", "Docker notes"), page("/c", "Dockers")];
+    expect(searchIndex(entries, "docker").map((entry) => entry.id)).toEqual(["/b", "/c", "/a"]);
+    // "dockers" is "docker" with an ending, one typo from "dcoker": after both as typed and as a form.
+    expect(searchIndex(entries, "dockers").map((entry) => entry.id)).toEqual(["/c", "/b", "/a"]);
+  });
+
+  it("finds the words of a Chinese query in another order, and each as typed", () => {
+    const entries = [
+      page("/zh/a", "部署", "放在反向代理之后，再打开端口。"),
+      page("/zh/b", "简介"),
+    ];
+    expect(searchIndex(entries, "代理反向").map((entry) => entry.id)).toEqual(["/zh/a"]);
+    expect(searchIndex(entries, "反向代理")[0]?.marks).toEqual(["反向代理"]);
+    expect(searchIndex(entries, "代理反向")[0]?.marks?.toSorted()).toEqual(["代理", "反向"]);
+    expect(searchIndex(entries, "代理 端口").map((entry) => entry.id)).toEqual(["/zh/a"]);
+  });
+
+  it("marks the words it met, as the label, the detail or the text has them", () => {
+    expect(searchIndex(index, "bun add")[0]?.marks).toEqual(["bun", "add"]);
+    expect(searchIndex(index, "isntall")[0]?.marks).toContain("install");
+    expect(searchIndex(index, "")[0]?.marks).toBeUndefined();
+  });
+
+  it("marks only words that its result holds, for any query made of the index's words", () => {
+    const words = [
+      ...new Set(
+        index.flatMap((entry) =>
+          `${entry.label} ${entry.detail} ${entry.text ?? ""}`.toLowerCase().split(/\W+/),
+        ),
+      ),
+    ].filter((word) => word.length > 1);
+    fc.assert(
+      fc.property(
+        fc.array(fc.constantFrom(...words), { minLength: 1, maxLength: 3 }),
+        fc.nat(),
+        (picked, at) => {
+          // One word with two letters swapped, as a hurried reader types it.
+          const [first = "", ...rest] = picked;
+          const i = first.length > 1 ? at % (first.length - 1) : 0;
+          const typo =
+            first.length > 1
+              ? first.slice(0, i) + first[i + 1] + first[i] + first.slice(i + 2)
+              : first;
+          for (const query of [picked.join(" "), [typo, ...rest].join(" ")]) {
+            for (const hit of searchIndex(index, query)) {
+              const original = index.find((entry) => entry.id === hit.id);
+              const holds =
+                `${original?.label} ${original?.detail} ${original?.text ?? ""}`.toLowerCase();
+              for (const mark of hit.marks ?? []) expect(holds).toContain(mark);
+            }
+          }
+        },
+      ),
+    );
+  });
+
+  it("finds every page by its label with one typo in a word of five letters or more", () => {
+    for (const entry of index.filter((candidate) => candidate.kind === "page")) {
+      const word = entry.label.split(" ").find((candidate) => /^[a-z]{5,}$/i.test(candidate));
+      if (word === undefined) continue;
+      const typo = `${word.slice(0, 2)}${word[3]}${word[2]}${word.slice(4)}`;
+      expect(searchIndex(index, typo).map((hit) => hit.id)).toContain(entry.id);
+    }
+  });
+});
+
+describe("createDocsFinder, for a query", () => {
+  it("names the page of each result, so the palette lists a page's headings under it", () => {
+    const find = createDocsFinder(tinyNav, () => index);
+    const results = now(find("options", "en"));
+    expect(results.map((result) => result.page)).toEqual(["Usage", "Configuration"]);
+    expect(now(find("install", "en"))[0]).toMatchObject({ page: "Install", marks: ["install"] });
+    const extra: SearchEntry = {
+      id: "/x",
+      label: "Options log",
+      detail: "",
+      group: "G",
+      kind: "extra",
+    };
+    const withExtra = createDocsFinder(tinyNav, () => [...index, extra]);
+    expect(now(withExtra("options log", "en"))[0]).not.toHaveProperty("page");
+  });
+});
+
+describe("searchIndex, ranking a typo", () => {
+  it("puts the page whose label the typo is closest to before one that only mentions it", () => {
+    const entries: SearchEntry[] = [
+      { id: "/setup", label: "Setup guide", detail: "Run it in Docker.", group: "g", kind: "page" },
+      { id: "/docker", label: "Docker", detail: "Run the image.", group: "g", kind: "page" },
+    ];
+    expect(searchIndex(entries, "docekr").map((entry) => entry.id)).toEqual(["/docker", "/setup"]);
+    expect(searchIndex(entries, "docker").map((entry) => entry.id)).toEqual(["/docker", "/setup"]);
+  });
+});
+
+describe("searchIndex, ranking within the typos", () => {
+  const page = (id: string, label: string, text = ""): SearchEntry => ({
+    id,
+    label,
+    detail: "",
+    group: "g",
+    kind: "page",
+    text,
+  });
+
+  it("puts a label that starts with the word met by a typo before one that holds it later", () => {
+    const entries = [
+      page("/later", "Run the server"),
+      page("/start", "Server setup"),
+      page("/text", "Elsewhere", "a server runs here"),
+    ];
+    expect(searchIndex(entries, "sevrer").map((entry) => entry.id)).toEqual([
+      "/start",
+      "/later",
+      "/text",
+    ]);
+  });
+
+  it("needs every word, some as typed and some by a typo, and marks both", () => {
+    const entries = [page("/a", "Docker setup"), page("/b", "Docker")];
+    const [hit, ...rest] = searchIndex(entries, "docker setpu");
+    expect(hit?.id).toBe("/a");
+    expect(rest).toEqual([]);
+    expect(hit?.marks).toEqual(["docker", "setup"]);
+  });
+});

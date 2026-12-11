@@ -25,6 +25,13 @@ export interface DocsSearchResult {
   readonly detail: string;
   /** What kind of thing the result is, such as the section of the site it is in. */
   readonly group: string;
+  /**
+   * The name of the page the result is on, for a result of a query: the palette lists the results
+   * of one page together under its name. Without it, a result is listed under its `group`.
+   */
+  readonly page?: string;
+  /** The words of the label and detail that the query met, to mark; none marks nothing. */
+  readonly marks?: readonly string[];
 }
 
 /** Answers a query in a language; an empty query lists what the search shows first. */
