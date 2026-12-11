@@ -32,10 +32,10 @@ import { TocRail } from "./TocRail";
 
 /** One page of the documentation: the engine's page with this site's content and links in it. */
 // Experiment only, never merged: a fixed amount of main-thread work in a task of its own on the
-// quickstart page, the kind Lighthouse's benchmark index counts: about 75 ms on a machine of index
-// 2850, so about 300 ms on the emulated phone (4x).
+// quickstart page, the kind Lighthouse's benchmark index counts: about 37 ms on a machine of index
+// 2850, so about 150 ms on the emulated phone (4x).
 const burn = (): void => {
-  for (let iteration = 0; iteration < 2140; iteration++) {
+  for (let iteration = 0; iteration < 1070; iteration++) {
     let text = "";
     for (let j = 0; j < 10_000; j++) text += "a";
     if (text.length === 1) throw new Error("unreachable");
