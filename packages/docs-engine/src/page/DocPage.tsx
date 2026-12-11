@@ -15,7 +15,11 @@ import { headingTextEnd } from "../markdown/prepare";
 import { Pager, type PagerTarget } from "./Pager";
 import type { TocItem } from "./TocRail";
 
-const OUTLINE_BREAKPOINT = "@media (max-width: 1180px)";
+// On a screen only: a printed page is narrow too, but it has no list of sections above its text.
+const OUTLINE_BREAKPOINT = "@media screen and (max-width: 1180px)";
+// On paper the page keeps its text: the lists of sections, the links under it and the cards to the
+// pages before and after it are for a reader with a window, and are left out.
+const PRINT = "@media print";
 
 /** A day, written in the reader's language; in UTC, so the prerendered text and the browser's agree. */
 const formatDate = (iso: string, locale: string): string =>
@@ -26,14 +30,18 @@ const styles = stylex.create({
     width: "100%",
     maxWidth: "76rem",
     marginInline: "auto",
-    paddingInline: spacingVars["--spacing-6"],
-    paddingBlock: spacingVars["--spacing-8"],
+    paddingInline: { default: spacingVars["--spacing-6"], [PRINT]: 0 },
+    paddingBlock: { default: spacingVars["--spacing-8"], [PRINT]: 0 },
     boxSizing: "border-box",
     alignItems: "flex-start",
   },
   // A ghost button has 12px of space before its icon: the button is pulled out by that, so the icon
   // starts at the edge of the text above it, not 12px in.
-  flush: { marginInlineStart: `calc(${spacingVars["--spacing-3"]} * -1)` },
+  flush: {
+    marginInlineStart: `calc(${spacingVars["--spacing-3"]} * -1)`,
+    // A style given here replaces the stack's own `flex`, so it is said again.
+    display: { default: "flex", [PRINT]: "none" },
+  },
   article: { flex: 1, minWidth: 0, maxWidth: "46rem" },
   // Under 1180px the rail has no room beside the page, so its list moves above the text.
   folded: {
@@ -61,14 +69,14 @@ const styles = stylex.create({
   // A page that fills its room (`full`) has no rail beside it: its list of sections folds above it.
   articleFull: { maxWidth: "none" },
   layoutWidth: (width: string) => ({ maxWidth: width }),
-  foldedAlways: { display: "block" },
+  foldedAlways: { display: { default: "block", [PRINT]: "none" } },
   rail: {
     position: "sticky",
     // Clear of the bar at the top of the window, as a heading lands (see the list below).
     top: "5rem",
     width: "14rem",
     flexShrink: 0,
-    display: { default: "block", [OUTLINE_BREAKPOINT]: "none" },
+    display: { default: "block", [OUTLINE_BREAKPOINT]: "none", [PRINT]: "none" },
   },
 });
 

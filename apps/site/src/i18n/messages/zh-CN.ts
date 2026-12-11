@@ -50,6 +50,8 @@ export const zhCN: Messages = {
   "ref.session": "需要先登录：请带上登录时得到的 Cookie，详见<link>身份验证</link>。",
   "ref.required": "必填",
   "ref.oneOf": "可取值：",
+  "ref.fieldLink": "链接到字段 {name}",
+  "ref.refusalBody": "请求被拒绝时返回的内容",
 
   "landing.badge": "可在 Cloudflare 免费运行，无需绑定支付方式",
   "landing.title": "你自己的 WebDAV 网盘，免费运行在 <phrase>Cloudflare Workers 上</phrase>",

@@ -110,6 +110,27 @@ test.describe("an operation", () => {
     );
   });
 
+  for (const locale of LOCALES) {
+    test(`links to each of its fields, and marks the one a link goes to, in ${locale}`, async ({
+      page,
+    }) => {
+      const operation = OPERATIONS.find((candidate) => candidate.slug === "post-keys");
+      expect(operation).toBeDefined();
+      await page.goto(referencePath(operation!, locale));
+      const [before] = COPY[locale]["ref.fieldLink"].split("{name}");
+      const links = page.getByRole("main").getByRole("link", { name: new RegExp(`^${before}`) });
+      expect(await links.count()).toBeGreaterThan(0);
+      const link = links.last();
+      const href = (await link.getAttribute("href")) ?? "";
+      expect(href).toMatch(/^#[A-Za-z0-9_.-]+$/);
+      await link.click();
+      await expect(page).toHaveURL(new RegExp(`${href}$`));
+      // The row the address names is the one the page marks, and it sits inside the window.
+      await expect(page.locator(":target")).toHaveAttribute("id", href.slice(1));
+      await expect(page.locator(":target")).toBeInViewport();
+    });
+  }
+
   test("walks through every operation by the pager, in the order of the index, and back", async ({
     page,
   }) => {

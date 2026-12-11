@@ -1,4 +1,5 @@
 import { createSeo } from "@davloom/docs-engine/seo";
+import { operationMarkdown } from "../api/markdown";
 import { OPERATIONS, referencePath } from "../api/spec";
 import { DEFAULT_LOCALE } from "../i18n/locale";
 import { operationText } from "../i18n/messages/content";
@@ -13,8 +14,12 @@ export const seo = createSeo(nav, {
   summary: SUMMARY,
   full: {
     title: "The whole documentation as one text",
-    note: "every page above in full, in English.",
+    note: "every page above in full, and every operation of the API, in English.",
   },
+  fullExtras: OPERATIONS.map((operation) => ({
+    path: referencePath(operation, DEFAULT_LOCALE),
+    markdown: () => operationMarkdown(operation),
+  })),
   extraPages: [
     GRAPH_PATH,
     "/reference",
@@ -56,7 +61,10 @@ export const sitemapXml = seo.sitemapXml;
  */
 export const llmsTxt = seo.llmsTxt;
 
-/** llms-full.txt: the English pages of the documentation, in the order of the sidebar, in full. */
+/**
+ * llms-full.txt: the English pages of the documentation, in the order of the sidebar, in full, then
+ * every operation of the API as Markdown.
+ */
 export const llmsFullTxt = seo.llmsFullTxt;
 
 /** robots.txt: every crawler may read every page, and the sitemap is where it is. */

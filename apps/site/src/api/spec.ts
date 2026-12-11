@@ -393,6 +393,15 @@ export const curlOf = (operation: Operation): string => {
   return lines.join(" \\\n  ");
 };
 
+/**
+ * The answer of a refusal, the same body for every status an operation refuses with: the first
+ * answer outside 2xx that has fields.
+ */
+export const refusalOf = (operation: Operation): Response | undefined =>
+  operation.responses.find(
+    (response) => !response.status.startsWith("2") && response.fields.length > 0,
+  );
+
 /** The first successful answer of an operation, the one the example response shows. */
 export const successOf = (operation: Operation): Response | undefined =>
   operation.responses.find((response) => response.status.startsWith("2"));

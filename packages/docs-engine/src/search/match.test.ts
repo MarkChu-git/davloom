@@ -367,3 +367,19 @@ describe("isSwap", () => {
     expect(met("fills", "the water falls")).toBeUndefined();
   });
 });
+
+describe("a typo between stems", () => {
+  it.each([
+    ["mounting", "count the files"],
+    ["mounted", "the count"],
+  ])("needs a stem of six letters: %j does not meet %j", (query, text) => {
+    expect(met(query, text)).toBeUndefined();
+  });
+
+  it.each([
+    ["recordigns", "The recording starts", "recording"],
+    ["mountnig", "mounting a folder", "mounting"],
+  ])("%j still meets %j", (query, text, mark) => {
+    expect(met(query, text)?.marks).toContain(mark);
+  });
+});

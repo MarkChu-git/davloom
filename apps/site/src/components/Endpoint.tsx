@@ -12,6 +12,7 @@ import {
   curlOf,
   operationNeighbours,
   referencePath,
+  refusalOf,
   successOf,
   type Operation,
   type Response,
@@ -30,27 +31,29 @@ import { referenceNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";
 
 // The examples sit beside the operation on a wide window and under its path on a narrow one.
-const RAIL_BREAKPOINT = "@media (max-width: 1320px)";
+const RAIL_BREAKPOINT = "@media screen and (max-width: 1320px)";
+// On paper the examples print in the text, where the narrow page has room for them.
+const PRINT = "@media print";
 
 const styles = stylex.create({
   layout: {
     width: "100%",
     maxWidth: "84rem",
     marginInline: "auto",
-    paddingInline: spacingVars["--spacing-6"],
-    paddingBlock: spacingVars["--spacing-8"],
+    paddingInline: { default: spacingVars["--spacing-6"], [PRINT]: 0 },
+    paddingBlock: { default: spacingVars["--spacing-8"], [PRINT]: 0 },
     boxSizing: "border-box",
     alignItems: "flex-start",
   },
-  article: { flex: 1, minWidth: 0, maxWidth: "44rem" },
+  article: { flex: 1, minWidth: 0, maxWidth: { default: "44rem", [PRINT]: "none" } },
   rail: {
     position: "sticky",
     top: spacingVars["--spacing-8"],
     width: "28rem",
     flexShrink: 0,
-    display: { default: "flex", [RAIL_BREAKPOINT]: "none" },
+    display: { default: "flex", [RAIL_BREAKPOINT]: "none", [PRINT]: "none" },
   },
-  inline: { display: { default: "none", [RAIL_BREAKPOINT]: "flex" } },
+  inline: { display: { default: "none", [RAIL_BREAKPOINT]: "flex", [PRINT]: "flex" } },
 });
 
 const statusColor = (status: string): "green" | "orange" | "red" | "gray" => {
@@ -95,7 +98,7 @@ const ResponseRow = ({ response }: { response: Response }) => {
         )}
       </HStack>
       {response.fields.length === 0 || !response.status.startsWith("2") ? null : (
-        <FieldList fields={response.fields} />
+        <FieldList fields={response.fields} idPrefix={`response-${response.status}`} />
       )}
     </VStack>
   );
@@ -112,6 +115,7 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
   const { locale } = t;
   const text = operationText(operation, locale);
   const { previous, next } = operationNeighbours(operation);
+  const refusal = refusalOf(operation);
   return (
     <SiteShell navigation={referenceNavigation(operation, locale)} section="reference">
       <HStack gap={10} xstyle={styles.layout}>
@@ -145,13 +149,13 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
           {operation.pathParameters.length === 0 ? null : (
             <VStack gap={3}>
               <Heading level={2}>{t("ref.pathParameters")}</Heading>
-              <FieldList fields={operation.pathParameters} />
+              <FieldList fields={operation.pathParameters} idPrefix="path" />
             </VStack>
           )}
           {operation.queryParameters.length === 0 ? null : (
             <VStack gap={3}>
               <Heading level={2}>{t("ref.queryParameters")}</Heading>
-              <FieldList fields={operation.queryParameters} />
+              <FieldList fields={operation.queryParameters} idPrefix="query" />
             </VStack>
           )}
           {operation.body === undefined ? null : (
@@ -160,7 +164,7 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
               <Text type="supporting" color="secondary">
                 {t("ref.bodyAsJson", { type: operation.body.type })}
               </Text>
-              <FieldList fields={operation.body.fields} />
+              <FieldList fields={operation.body.fields} idPrefix="body" />
             </VStack>
           )}
           <VStack gap={4}>
@@ -175,6 +179,15 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
               />
             </Text>
           </VStack>
+          {refusal === undefined ? null : (
+            <VStack gap={3}>
+              <Heading level={2}>{t("ref.refusalBody")}</Heading>
+              <Text type="supporting" color="secondary">
+                {t("ref.bodyAsJson", { type: refusal.type ?? "" })}
+              </Text>
+              <FieldList fields={refusal.fields} idPrefix="refusal" />
+            </VStack>
+          )}
           <Pager previous={target(previous, locale)} next={target(next, locale)} />
         </VStack>
         <VStack gap={4} xstyle={styles.rail}>

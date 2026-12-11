@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OPERATIONS } from "../api/spec";
+import { OPERATIONS, referencePath } from "../api/spec";
 import { DOC_GROUPS, DOC_PAGES, SITE_URL } from "./nav";
 import { SITE_PAGES, llmsFullTxt, llmsTxt, sitemapXml } from "./seo";
 
@@ -75,5 +75,20 @@ describe("llms-full.txt", () => {
     }
     expect(text).toContain(`<!-- ${SITE_URL}/docs/quickstart -->`);
     expect(text.startsWith("# Davloom\n\n> ")).toBe(true);
+  });
+});
+
+describe("llms-full.txt, after the pages", () => {
+  const text = llmsFullTxt((page) => `# ${page.label}`);
+
+  it("holds every operation of the API under its address, with its request line", () => {
+    let from = text.indexOf(`<!-- ${SITE_URL}${referencePath(OPERATIONS[0]!)} -->`);
+    expect(from).toBeGreaterThan(0);
+    for (const operation of OPERATIONS) {
+      const at = text.indexOf(`<!-- ${SITE_URL}${referencePath(operation)} -->`, from);
+      expect(at, operation.id).toBeGreaterThanOrEqual(from);
+      expect(text.slice(at)).toContain(`\`${operation.method} ${operation.path}\``);
+      from = at;
+    }
   });
 });
