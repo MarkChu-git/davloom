@@ -1,5 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { headingsOf } from "./headings";
 import { parseCards, parseFileTree, parseFiles, splitSteps, type FileNode } from "./structure";
 
 describe("parseCards", () => {
@@ -77,6 +78,12 @@ describe("parseFileTree", () => {
       [folder("a", [folder("b", [file("c")]), folder("d", [file("e")])])],
     ],
     ["nothing but marks", "│\n├──\n", []],
+    ["a line that is only a slash", "a/\n└── /\n/", [folder("a")]],
+    [
+      "tabs, which go on to the next stop of four columns",
+      "a\n\tb\n\t\tc\n  \td",
+      [folder("a", [folder("b", [file("c")]), file("d")])],
+    ],
     ["nothing", "", []],
   ])("reads %s", (_case, code, expected) => {
     expect(parseFileTree(code)).toEqual(expected);
@@ -152,6 +159,61 @@ describe("splitSteps", () => {
     ["up to three spaces before the marks", "   ### Indented\n\nx", "Indented"],
   ])("reads the title with %s", (_case, markdown, title) => {
     expect(splitSteps(markdown).steps[0]?.title).toBe(title);
+  });
+
+  it.each([
+    ["a backtick fence", "```bash\n# install deps\nbun i\n```"],
+    ["a tilde fence", "~~~sh\n# install deps\n### not a step\n~~~"],
+    ["a longer fence that holds a shorter one", "````md\n```\n# inside\n```\n### inside too\n````"],
+    ["an indented fence", "  ```\n  # install deps\n  ```"],
+    ["indented code", "    # install deps"],
+  ])("reads no heading inside %s", (_case, code) => {
+    expect(splitSteps(`### Install\n\n${code}\n\n### Run\n\nb`)).toEqual({
+      intro: "",
+      steps: [
+        { title: "Install", level: 3, markdown: code },
+        { title: "Run", level: 3, markdown: "b" },
+      ],
+    });
+  });
+
+  it("reads everything after a fence that is never closed as code", () => {
+    expect(splitSteps("### Install\n\n```bash\n# deps\n### Run\n")).toEqual({
+      intro: "",
+      steps: [{ title: "Install", level: 3, markdown: "```bash\n# deps\n### Run" }],
+    });
+  });
+
+  const PIECES = [
+    "# One",
+    "## Two",
+    "### Three",
+    "#### Four",
+    "text",
+    "",
+    "```",
+    "~~~",
+    "````",
+    "```bash",
+    "# comment",
+    "    # indented",
+    "### Use C#",
+  ];
+  it("takes as steps the lines the table of contents takes as headings, at their highest level", () => {
+    fc.assert(
+      fc.property(fc.array(fc.constantFrom(...PIECES), { maxLength: 14 }), (pieces) => {
+        const body = pieces.join("\n");
+        const headings = headingsOf(body);
+        const level = Math.min(...headings.map((heading) => heading.level));
+        const steps = splitSteps(body).steps;
+        expect(steps.map((step) => step.level)).toEqual(
+          headings.filter((heading) => heading.level === level).map((heading) => heading.level),
+        );
+        expect(steps.map((step) => step.title)).toEqual(
+          headings.filter((heading) => heading.level === level).map((heading) => heading.text),
+        );
+      }),
+    );
   });
 
   it("does not take seven marks or marks without a space for a heading", () => {

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { atxHeading, fenceAfter } from "./headings";
 
 // The shapes inside a container, read from the Markdown the author wrote. Each is plain text that
 // reads well on GitHub as it is: a list of links, a list of names, headings.
@@ -88,11 +89,12 @@ export const parseFileTree = (code: string): FileNode[] => {
   const stack = new Map<number, Draft>();
   const roots: Draft[] = [];
   for (const line of code.split(/\r?\n/u)) {
-    const rest = line.replace(TREE_MARKS, "");
-    const name = rest.trimEnd();
-    if (name === "") continue;
-    // A child starts at a later column than its parent.
-    const column = line.length - rest.length;
+    const lead = TREE_MARKS.exec(line)?.[0] ?? "";
+    const name = line.slice(lead.length).trimEnd();
+    // A line of a lone `/` names nothing.
+    if (name === "" || name === "/") continue;
+    // A child starts at a later column than its parent; a tab goes on to the next stop of four.
+    const column = [...lead].reduce((at, mark) => (mark === "\t" ? at + 4 - (at % 4) : at + 1), 0);
     let parent: Draft | undefined;
     for (let at = column - 1; at >= 0 && parent === undefined; at--) parent = stack.get(at);
     const node: Draft = { name, children: [] };
@@ -116,35 +118,38 @@ export interface Step {
   readonly markdown: string;
 }
 
-/** An ATX heading: up to three spaces, one to six marks, then the text, closing marks dropped. */
-const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/u;
-
 /**
  * A step is a heading and what follows it; what comes before the first is text above the steps.
  * The steps are the headings of the highest level in the container, `###` as a rule but any of
  * `#` to `######`, as Fumadocs' steps take any heading; a smaller heading stays inside its step.
+ * A line inside a fenced code block is code, never a heading, as the page's table of contents
+ * (`headingsOf`) reads it.
  */
 export const splitSteps = (markdown: string): { intro: string; steps: Step[] } => {
   const lines = markdown.split("\n");
-  const levels = lines.flatMap((line) => {
-    const mark = HEADING.exec(line)?.[1];
-    return mark === undefined ? [] : [mark.length];
+  let fence: string | undefined;
+  const headings = lines.map((line) => {
+    const before = fence;
+    fence = fenceAfter(line, fence);
+    return before !== undefined || fence !== undefined ? undefined : atxHeading(line);
   });
-  const level = Math.min(...levels);
+  const level = Math.min(...headings.flatMap((heading) => (heading ? [heading.level] : [])));
   const steps: { title: string; lines: string[] }[] = [];
   const intro: string[] = [];
-  for (const line of lines) {
-    const heading = HEADING.exec(line);
-    if (heading !== null && heading[1]?.length === level) {
-      steps.push({ title: heading[2] ?? "", lines: [] });
+  for (const [index, line] of lines.entries()) {
+    const heading = headings[index];
+    if (heading !== undefined && heading.level === level) {
+      steps.push({ title: heading.text, lines: [] });
     } else (steps.at(-1)?.lines ?? intro).push(line);
   }
+  // Blank lines around a part go, but not the indent of its first line, which may make it code.
+  const trimmed = (part: readonly string[]): string =>
+    part
+      .join("\n")
+      .replace(/^(?:[ \t]*\n)+/u, "")
+      .trimEnd();
   return {
-    intro: intro.join("\n").trim(),
-    steps: steps.map((step) => ({
-      title: step.title,
-      level,
-      markdown: step.lines.join("\n").trim(),
-    })),
+    intro: trimmed(intro),
+    steps: steps.map((step) => ({ title: step.title, level, markdown: trimmed(step.lines) })),
   };
 };
