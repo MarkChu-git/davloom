@@ -15,6 +15,7 @@ import {
   type RequestLanguage,
 } from "./requests";
 import { OPERATIONS, type Operation } from "./spec";
+import { testWithTool } from "./tools";
 
 const operation = (id: string): Operation => {
   const found = OPERATIONS.find((candidate) => candidate.id === id);
@@ -31,6 +32,9 @@ const check = (command: string, args: readonly string[], code: string): string =
   if (result.error !== undefined) throw result.error;
   return result.status === 0 ? "" : `${result.stderr}${result.stdout}`;
 };
+
+const withPython = testWithTool("python3");
+const withGofmt = testWithTool("gofmt");
 
 const EVERY = OPERATIONS.map((candidate) => [candidate.id, candidate] as const);
 
@@ -143,14 +147,14 @@ describe("the example request", () => {
     }
   });
 
-  it("in Python is code Python parses, for every operation", () => {
+  withPython("in Python is code Python parses, for every operation", () => {
     const program = OPERATIONS.map(
       (op) => `ast.parse(${JSON.stringify(sample(op, "python"))}, ${JSON.stringify(op.id)})`,
     ).join("\n");
     expect(check("python3", ["-c", `import ast, sys\nexec(sys.stdin.read())`], program)).toBe("");
   });
 
-  it("in Go is code gofmt reads and leaves as it is, for every operation", () => {
+  withGofmt("in Go is code gofmt reads and leaves as it is, for every operation", () => {
     for (const op of OPERATIONS) {
       const code = `${sample(op, "go")}\n`;
       expect(check("gofmt", ["-e"], code), op.id).toBe("");
@@ -179,7 +183,7 @@ describe("pythonValue", () => {
     expect(() => pythonValue(value)).toThrow("Not JSON");
   });
 
-  it("writes any JSON value as a literal Python reads back as the same value", () => {
+  withPython("writes any JSON value as a literal Python reads back as the same value", () => {
     const values = fc.sample(json, 200);
     const program = values
       .map(

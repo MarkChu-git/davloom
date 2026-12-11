@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Script } from "node:vm";
 import * as fc from "fast-check";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   SECURE_PREFIX,
   SESSION_COOKIE,
@@ -19,6 +19,7 @@ import {
   type RequestLanguage,
 } from "./requests";
 import { OPERATIONS, type Operation } from "./spec";
+import { needTool, testWithTool } from "./tools";
 
 // The example requests run: each language's code is executed with an https:// and an http://
 // address, the network replaced by a stand-in that records the request, and what it would have
@@ -114,11 +115,16 @@ describe("the JavaScript example, run", () => {
   );
 });
 
+const withPython = testWithTool("python3");
+const withShell = testWithTool("sh");
+const GO = needTool("go");
+const withGo = testWithTool("go", GO);
+
 describe("the Python example, run", () => {
-  it("of every operation sends the cookie named for each address", () => {
+  withPython("of every operation sends the cookie named for each address", () => {
     // A stand-in for `requests` that prints what it was asked to send, one JSON line a call.
     const stub = join(work, "python");
-    run("mkdir", ["-p", stub]);
+    mkdirSync(stub, { recursive: true });
     writeFileSync(
       join(stub, "requests.py"),
       [
@@ -181,40 +187,6 @@ func (echo) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 `;
 
-describe("the Go example, run", () => {
-  it.each(["deleteKeysId", "postKeys", "getHealth", "getAudit"])(
-    "of %s sends the cookie named for each address",
-    (id) => {
-      const op = OPERATIONS.find((candidate) => candidate.id === id);
-      if (op === undefined) throw new Error(id);
-      const directory = join(work, `go-${id}`);
-      run("mkdir", ["-p", directory]);
-      const source = sample(op, "go")
-        .replace("http.DefaultClient.Do(req)", "(&http.Client{Transport: echo{}}).Do(req)")
-        .replace("import (\n", 'import (\n\t"encoding/json"\n')
-        .replace(/\t"strings"\n/, "")
-        .replace("import (\n", 'import (\n\t"strings"\n');
-      writeFileSync(join(directory, "main.go"), `${source}\n${GO_ECHO}`);
-      writeFileSync(join(directory, "go.mod"), "module example\n\ngo 1.21\n");
-      run("go", ["build", "-o", "example", "."], { cwd: directory });
-      for (const [base, name] of ADDRESSES) {
-        const result = spawnSync(join(directory, "example"), [], {
-          env: { ...process.env, DAVLOOM_URL: base, DAVLOOM_SESSION: SESSION },
-          encoding: "utf8",
-        });
-        expect(result.status, result.stderr).toBe(0);
-        const sent = parsed(result.stderr.trim());
-        // Go writes the address it sends percent-encoded; it is the same address.
-        if (typeof sent !== "object" || sent === null || !("url" in sent))
-          throw new Error(result.stderr);
-        expect({ ...sent, url: decodeURI(String(sent.url)) }, base).toEqual(
-          expected(op, base, name),
-        );
-      }
-    },
-  );
-});
-
 // Strings with what each language treats specially: quotes, `$`, backquotes, backslashes, `${`,
 // `!`, line ends, control characters, non-ASCII text and lone surrogates.
 const tricky = fc.string({
@@ -248,7 +220,7 @@ const samples = fc.sample(tricky, 300);
 const utf8Hex = (text: string): string => Buffer.from(text, "utf8").toString("hex");
 
 describe("the literals of the generators", () => {
-  it("in the shell, an address and a single-quoted word read back as written", () => {
+  withShell("in the shell, an address and a single-quoted word read back as written", () => {
     // A shell word cannot hold NUL; everything else, a lone surrogate included, goes as UTF-8.
     const words = samples.filter((text) => !text.includes("\u0000"));
     const script = words
@@ -275,28 +247,79 @@ describe("the literals of the generators", () => {
     );
   });
 
-  it("in Python, a string reads back as written", () => {
+  withPython("in Python, a string reads back as written", () => {
     const program = samples.map((text) => `print(json.dumps(${pythonString(text)}))`).join("\n");
     const lines = run("python3", ["-c", `import json\n${program}`])
       .trim()
       .split("\n");
     expect(lines.map((line) => parsed(line))).toEqual(samples);
   });
+});
 
-  it("in Go, a quoted string and a body read back as UTF-8 sends them", () => {
-    const directory = join(work, "go-literals");
-    run("mkdir", ["-p", directory]);
-    const lines = samples.flatMap((text) => [
-      `\tfmt.Println(hex.EncodeToString([]byte(${goQuoted(text)})))`,
-      `\tfmt.Println(hex.EncodeToString([]byte(${goString(text)})))`,
-    ]);
-    writeFileSync(
-      join(directory, "main.go"),
-      `package main\n\nimport (\n\t"encoding/hex"\n\t"fmt"\n)\n\nfunc main() {\n${lines.join("\n")}\n}\n`,
-    );
-    writeFileSync(join(directory, "go.mod"), "module literals\n\ngo 1.21\n");
+const GO_EXAMPLES = ["deleteKeysId", "postKeys", "getHealth", "getAudit"] as const;
+
+/** An operation's Go example, sending through `echo` in the place of the network. */
+const goExample = (op: Operation): string =>
+  `${sample(op, "go")
+    .replace("http.DefaultClient.Do(req)", "(&http.Client{Transport: echo{}}).Do(req)")
+    .replace("import (\n", 'import (\n\t"encoding/json"\n')
+    .replace(/\t"strings"\n/, "")
+    .replace("import (\n", 'import (\n\t"strings"\n')}\n${GO_ECHO}`;
+
+/** A program that prints, in hex, the bytes of each sample as both Go literals write it. */
+const goLiterals = (): string => {
+  const lines = samples.flatMap((text) => [
+    `\tfmt.Println(hex.EncodeToString([]byte(${goQuoted(text)})))`,
+    `\tfmt.Println(hex.EncodeToString([]byte(${goString(text)})))`,
+  ]);
+  return `package main\n\nimport (\n\t"encoding/hex"\n\t"fmt"\n)\n\nfunc main() {\n${lines.join("\n")}\n}\n`;
+};
+
+describe("in Go", () => {
+  const programs = join(work, "go");
+  const binaries = join(programs, "bin");
+
+  // Every Go program is one package of one module, built by one `go build`: the standard library
+  // compiles once, which on a cold cache takes longer than a test may.
+  beforeAll(() => {
+    if (GO.action !== "run") return;
+    for (const op of OPERATIONS.filter((candidate) =>
+      GO_EXAMPLES.some((id) => id === candidate.id),
+    )) {
+      mkdirSync(join(programs, op.id), { recursive: true });
+      writeFileSync(join(programs, op.id, "main.go"), goExample(op));
+    }
+    mkdirSync(join(programs, "literals"), { recursive: true });
+    writeFileSync(join(programs, "literals", "main.go"), goLiterals());
+    writeFileSync(join(programs, "go.mod"), "module examples\n\ngo 1.21\n");
+    mkdirSync(binaries, { recursive: true });
+    run("go", ["build", "-o", `${binaries}/`, "./..."], { cwd: programs });
+  }, 300_000);
+
+  for (const id of GO_EXAMPLES) {
+    withGo(`the example of ${id} sends the cookie named for each address`, () => {
+      const op = OPERATIONS.find((candidate) => candidate.id === id);
+      if (op === undefined) throw new Error(id);
+      for (const [base, name] of ADDRESSES) {
+        const result = spawnSync(join(binaries, id), [], {
+          env: { ...process.env, DAVLOOM_URL: base, DAVLOOM_SESSION: SESSION },
+          encoding: "utf8",
+        });
+        expect(result.status, result.stderr).toBe(0);
+        const sent = parsed(result.stderr.trim());
+        // Go writes the address it sends percent-encoded; it is the same address.
+        if (typeof sent !== "object" || sent === null || !("url" in sent))
+          throw new Error(result.stderr);
+        expect({ ...sent, url: decodeURI(String(sent.url)) }, base).toEqual(
+          expected(op, base, name),
+        );
+      }
+    });
+  }
+
+  withGo("a quoted string and a body read back as UTF-8 sends them", () => {
     // An empty text prints an empty line, so only the last line end goes.
-    const out = run("go", ["run", "."], { cwd: directory }).replace(/\n$/, "").split("\n");
+    const out = run(join(binaries, "literals"), []).replace(/\n$/, "").split("\n");
     samples.forEach((text, index) => {
       expect(out[index * 2], JSON.stringify(text)).toBe(utf8Hex(text));
       expect(out[index * 2 + 1], JSON.stringify(text)).toBe(utf8Hex(text));
