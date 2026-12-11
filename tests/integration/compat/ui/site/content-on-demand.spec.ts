@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { bar, DIST, openSidebar, prefix, type Locale } from "./site";
 
@@ -292,5 +292,48 @@ test.describe("a prerendered page whose own scripts do not load at all", () => {
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(titleOf(next));
       });
     }
+  }
+});
+
+// The browser cancels what a page still loads when it leaves the page. A page's text it was
+// loading then fails because the page is going away: nothing may come of it, neither an error,
+// nor the page's .md file asked for instead, nor a move back to the page the reader left.
+test.describe("a page the reader leaves while it loads another page's text", () => {
+  const target = "/docs/connect";
+  const away = "/zh/reference/get-keys";
+
+  /** Holds the text of the page the link goes to, so the page is still loading it when it leaves. */
+  const holdText = async (page: Page, asked: string[]) => {
+    const chunk = chunkOf(target);
+    await page.route(
+      (url) => url.pathname === chunk || url.pathname === `${target}.md`,
+      async (route) => {
+        asked.push(new URL(route.request().url()).pathname);
+        await new Promise((done) => setTimeout(done, 400));
+        await route.continue().catch(() => undefined);
+      },
+    );
+  };
+
+  for (const [name, start] of [
+    ["a move to it", (link: Locator) => link.dispatchEvent("click")],
+    ["pointing at a link to it", (link: Locator) => link.dispatchEvent("pointerover")],
+  ] as const) {
+    test(`ends in silence when the reader leaves during ${name}`, async ({ page }) => {
+      const asked: string[] = [];
+      await holdText(page, asked);
+      for (let round = 0; round < 4; round += 1) {
+        await page.goto("/docs/quickstart");
+        const before = asked.length;
+        await start(page.locator(`a[href="${target}"]:visible`).first());
+        await expect.poll(() => asked.slice(before)).toContain(chunkOf(target));
+        await page.goto(away);
+        // The page the reader went to stays: nothing sends them back.
+        await page.waitForTimeout(300);
+        await expect(page).toHaveURL(away);
+      }
+      // The .md file is the way back for a script the network lost, not for a page that left.
+      expect(asked.filter((path) => path.endsWith(".md"))).toEqual([]);
+    });
   }
 });

@@ -100,6 +100,23 @@ describe("a page's text whose script cannot be fetched", () => {
     fetched.mockRestore();
   });
 
+  it("is not asked for when the script failed because the page is going away", async () => {
+    const fetched = vi.spyOn(globalThis, "fetch");
+    const [load] = Object.values(
+      withMarkdownFiles({
+        "apps/site/content/quickstart.md": () => {
+          // The browser starts to leave, and cancels the script on its way out.
+          window.dispatchEvent(new Event("beforeunload"));
+          return Promise.reject(new Error("cancelled"));
+        },
+      }),
+    );
+    await expect(load?.()).rejects.toThrow("cancelled");
+    expect(fetched).not.toHaveBeenCalled();
+    fetched.mockRestore();
+    window.dispatchEvent(new Event("pageshow"));
+  });
+
   it("fails as the script did for a file that has no page", async () => {
     const [load] = Object.values(
       withMarkdownFiles({ "docs/none.md": () => Promise.reject(new Error("gone")) }),

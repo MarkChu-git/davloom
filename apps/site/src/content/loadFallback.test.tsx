@@ -32,6 +32,22 @@ describe("a move to a page whose text does not load", () => {
     expect(settled).toBe("waiting");
   });
 
+  it("does not send the reader back when the page is going away", async () => {
+    const assign = vi.fn();
+    vi.spyOn(window.location, "assign").mockImplementation(assign);
+    window.dispatchEvent(new Event("pagehide"));
+    const move = loadDocRoute(page, "en", { preload: false, href: "/docs/x" });
+    await vi.waitFor(() => expect(loadSource).toHaveBeenCalled());
+    const settled = await Promise.race([
+      move.then(() => "settled"),
+      new Promise((resolve) => setTimeout(() => resolve("waiting"), 50)),
+    ]);
+    // The move waits for the browser to leave, as on any failure, and sends no one anywhere.
+    expect(settled).toBe("waiting");
+    expect(assign).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event("pageshow"));
+  });
+
   it("leaves a preload that failed to the move itself", async () => {
     const assign = vi.fn();
     vi.spyOn(window.location, "assign").mockImplementation(assign);
@@ -91,7 +107,8 @@ describe("a move whose page's text fails after the reader moved on", () => {
       signal: controller.signal,
     });
     controller.abort();
-    await expect(move).resolves.toBeUndefined();
+    // It fails as it is, so the router never commits it.
+    await expect(move).rejects.toThrow("offline");
     expect(assign).not.toHaveBeenCalled();
   });
 });

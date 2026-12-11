@@ -2,6 +2,7 @@ import { loadMathFor } from "@davloom/docs-engine/math";
 import { loadMermaidFor } from "@davloom/docs-engine/mermaid";
 import { localeOfPath, withoutLocale, type Locale } from "../i18n/locale";
 import { loadSource } from "./docs";
+import { isLeaving, watchingLeave } from "./leaving";
 import { mermaidHost } from "./mermaid";
 import { contentFile, nav, type DocPage } from "./nav";
 
@@ -42,13 +43,14 @@ export const loadDocRoute = async (
   }: { readonly preload: boolean; readonly href: string; readonly signal?: AbortSignal },
 ): Promise<void> => {
   try {
-    await loadDocPage(page, locale);
+    await watchingLeave(() => loadDocPage(page, locale));
   } catch (error) {
-    if (typeof window === "undefined" || preload) throw error;
-    // The reader moved on to another page meanwhile: this move is over, and that one stays.
-    if (signal?.aborted === true) return;
-    window.location.assign(href);
-    // The browser leaves for the page; the move in this one waits for nothing else.
+    // A move the reader replaced with another one fails as it is: the router drops it, and the
+    // page they moved to stays.
+    if (typeof window === "undefined" || preload || signal?.aborted === true) throw error;
+    // The browser leaves for the page itself, or for another one the reader asked for, which
+    // cancelled this load: the move in this page waits for nothing else.
+    if (!isLeaving()) window.location.assign(href);
     await new Promise<never>(() => undefined);
   }
 };
