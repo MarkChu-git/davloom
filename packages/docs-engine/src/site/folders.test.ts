@@ -111,6 +111,26 @@ describe("a description with folders, separators and links", () => {
       'the link "Nowhere" has no address',
     ],
     ["a separator with no label", [{ separator: "  " }], "a separator has no label"],
+    [
+      "a link with a relative address",
+      [{ label: "Reference", href: "reference" }],
+      'the link "Reference" has the address reference, which is not a path from the site\'s root',
+    ],
+    [
+      "a link a browser reads as another site's",
+      [{ label: "Away", href: "/\\evil.com" }],
+      'the link "Away" has the address /\\evil.com, which a browser reads as another site\'s',
+    ],
+    [
+      "a link that runs script",
+      [{ label: "Run", href: "javascript:alert(1)" }],
+      'the link "Run" has the address javascript:alert(1), whose scheme javascript: is not',
+    ],
+    [
+      "a link in a folder with a scheme other than http, https or mailto",
+      [{ title: "More", pages: [{ label: "Files", href: "ftp://files.example" }] }],
+      'the link "Files" has the address ftp://files.example, whose scheme ftp:',
+    ],
   ] satisfies [string, SiteEntry[], string][])("is refused for %s", (_, pages, message) => {
     expect(withPages(...pages)).toThrow(message);
   });

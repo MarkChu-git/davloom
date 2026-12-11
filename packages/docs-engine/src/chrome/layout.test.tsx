@@ -1,6 +1,15 @@
 /* oxlint-disable unicorn/consistent-function-scoping -- the helpers of a test sit beside the cases that use them */
 import { LinkProvider } from "@astryxdesign/core/Link";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Book, Rss } from "lucide-react";
 import type { ReactNode } from "react";
@@ -141,6 +150,68 @@ describe("the search of the top bar", () => {
     fireEvent.keyDown(window, { key: "s" });
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.keyDown(window, { key: "S", altKey: true });
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
+
+  it("starts its list of pages before its field can be typed in, so words typed at once stay", async () => {
+    const find = vi.fn((_query: string) => []);
+    const host = makeHost({ search: { load: () => Promise.resolve(find) } });
+    // What the palette had asked for when its field first appeared: a field shown before then
+    // takes words that the list of every page, arriving later, would overwrite.
+    const askedWhenShown: string[][] = [];
+    const observer = new MutationObserver(() => {
+      if (askedWhenShown.length === 0 && document.querySelector('[role="combobox"]') !== null) {
+        askedWhenShown.push(find.mock.calls.map(([query]) => query));
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    render(inHost(shell({}), host));
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    await screen.findByRole("combobox");
+    observer.disconnect();
+    expect(askedWhenShown).toEqual([[""]]);
+  });
+
+  it.each([
+    ["an input", <input key="field" aria-label="field" />],
+    ["a text area", <textarea key="field" aria-label="field" />],
+    ["a select", <select key="field" aria-label="field" />],
+    [
+      "editable text",
+      <p key="field" aria-label="field" contentEditable suppressContentEditableWarning />,
+    ],
+  ])(
+    "leaves a key the host names with no Ctrl or ⌘ to the reader writing in %s",
+    async (_, field) => {
+      render(
+        inHost(
+          <>
+            {shell({ search: { hotKey: ["/"] } })}
+            {field}
+          </>,
+        ),
+      );
+      const typed = createEvent.keyDown(screen.getByLabelText("field"), { key: "/" });
+      fireEvent(screen.getByLabelText("field"), typed);
+      expect(typed.defaultPrevented).toBe(false);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      fireEvent.keyDown(document.body, { key: "/" });
+      expect(await screen.findByRole("dialog")).toBeTruthy();
+    },
+  );
+
+  it("still opens from a field on a key the host names with Ctrl or ⌘ held", async () => {
+    render(
+      inHost(
+        <>
+          {shell({ search: { hotKey: [(event) => event.ctrlKey || event.metaKey, "j"] } })}
+          <input aria-label="field" />
+        </>,
+      ),
+    );
+    fireEvent.keyDown(screen.getByLabelText("field"), { key: "j" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.keyDown(screen.getByLabelText("field"), { key: "j", metaKey: true });
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
@@ -356,6 +427,50 @@ describe("the sidebar's folders, separators and links", () => {
     expect(shown()).not.toContain("Deep page");
     await user.click(within(side()).getByRole("button", { expanded: true }));
     expect(shown()).not.toContain("Code");
+  });
+
+  it("draw entries that share a title or an address each once, and keep a folder open as entries come after it", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    const twins = (extra: readonly DocsNavEntry[]): DocsNavEntry[] => [
+      { label: "Code", href: "/code", isCurrent: false },
+      { label: "Code again", href: "/code", isCurrent: false },
+      ...extra,
+      {
+        folder: "Twin",
+        items: [{ label: "First twin", href: "/a", isCurrent: false }],
+        defaultOpen: false,
+      },
+      {
+        folder: "Twin",
+        items: [{ label: "Second twin", href: "/b", isCurrent: false }],
+        defaultOpen: false,
+      },
+      { separator: "Same" },
+      { label: "Under one", href: "/c", isCurrent: false },
+      { separator: "Same" },
+      { label: "Under two", href: "/d", isCurrent: false },
+      { title: "Twice", items: [{ label: "In one", href: "/e", isCurrent: false }] },
+      { title: "Twice", items: [{ label: "In two", href: "/f", isCurrent: false }] },
+    ];
+    const { rerender } = render(inHost(shell({ navigation: navigation(twins([])) })));
+    expect(shown()).toEqual(["Code", "Code again", "Under one", "Under two", "In one", "In two"]);
+    const [, second] = within(side()).getAllByRole("button", { name: "Twin" });
+    if (second === undefined) throw new Error("the second folder is missing");
+    await user.click(second);
+    expect(shown()).toContain("Second twin");
+    expect(shown()).not.toContain("First twin");
+    rerender(
+      inHost(
+        shell({
+          navigation: navigation(twins([{ label: "New", href: "/new", isCurrent: false }])),
+        }),
+      ),
+    );
+    expect(shown()).toContain("Second twin");
+    expect(shown()).not.toContain("First twin");
+    const keyWarnings = errors.mock.calls.filter((call) => String(call[0]).includes("same key"));
+    expect(keyWarnings).toEqual([]);
   });
 
   it("open a folder again when a move to another page puts the page inside it", () => {

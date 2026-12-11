@@ -8,6 +8,7 @@ import {
   type SitePage,
   type SiteSeparator,
 } from "./config";
+import { isExternalHref } from "./href";
 
 // The sidebar's tree of a site's description: its groups, folders, pages, separators and links, and
 // what is computed from it with no address and no language: the pages in order, the path from the
@@ -119,20 +120,6 @@ export const startsOpen = (
   { depth, active, defaultOpenLevel }: { depth: number; active: boolean; defaultOpenLevel: number },
 ): boolean =>
   folder.collapsible === false || active || (folder.defaultOpen ?? defaultOpenLevel >= depth);
-
-/** Whether a link goes to another site, as Fumadocs' `Link` decides when it is not told. */
-export const isExternalHref = (href: string): boolean => {
-  if (href.startsWith("//")) return true;
-  // A scheme: a letter, then letters, digits, `+`, `-` or `.`, then a colon.
-  const colon = href.indexOf(":");
-  if (colon < 1) return false;
-  for (let at = 0; at < colon; at++) {
-    const ch = href.charAt(at);
-    const letter = (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z");
-    if (!letter && (at === 0 || !((ch >= "0" && ch <= "9") || "+-.".includes(ch)))) return false;
-  }
-  return true;
-};
 
 /** Whether a link of the sidebar opens in a new tab: as it says, or when it goes to another site. */
 export const linkIsExternal = (link: SiteLink): boolean =>

@@ -4,15 +4,15 @@ import { HStack } from "@astryxdesign/core/Layout";
 import { SideNav } from "@astryxdesign/core/SideNav";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import * as stylex from "@stylexjs/stylex";
-import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useDocsChrome, type DocsSearchHost } from "./host";
 import { LanguageSwitch } from "./LanguageSwitch";
-import { lazyOptional } from "./lazyOptional";
 import { placeLinks, type ResolvedTopLink } from "./links";
 import { NavEntries, NewTabLink, NewTabMark, type DocsNavigation, type DocsTopLink } from "./nav";
 import { NavMenu } from "./NavMenu";
 import { SearchTrigger } from "./SearchTrigger";
-import type { DocsHotKey } from "./hotkey";
+import { isField, type DocsHotKey } from "./hotkey";
 import { ThemeHotKey } from "./ThemeHotKey";
 import { ThemeToggle } from "./ThemeToggle";
 import { useSettledFragment } from "./useSettledFragment";
@@ -43,20 +43,38 @@ interface PaletteProps {
  * documentation's text (the landing page) does not carry them. Both load together, so the palette
  * opens with its index at hand. Either one that cannot be fetched, because a deploy replaced it or
  * the network failed, leaves the search out: the page stands.
+ *
+ * The loaded palette is put on the page at once (`flushSync`), not by a `lazy` component, whose
+ * late mount may paint before its effects run: the palette starts its list of every page in an
+ * effect, so its field would show first, and words typed into it at once (or an Escape) would be
+ * overwritten (or lost) when the list arrived.
  */
-const useSearchPalette = (search: DocsSearchHost) =>
-  useMemo(() => {
-    const load = () => Promise.all([import("./SearchPalette"), search.load()]);
-    const started: { loading?: ReturnType<typeof load> } = {};
-    const loadOnce = () => (started.loading ??= load());
-    const Palette = lazyOptional<PaletteProps>(() =>
-      loadOnce().then(([{ SearchPalette }, find]) => {
-        const Loaded = (props: PaletteProps) => <SearchPalette {...props} find={find} />;
-        return Loaded;
-      }),
+const loading = new WeakMap<DocsSearchHost, Promise<ComponentType<PaletteProps>>>();
+
+/** The palette over a host's index, loaded once for each host. */
+const loadPalette = (search: DocsSearchHost): Promise<ComponentType<PaletteProps>> => {
+  const started = loading.get(search);
+  if (started !== undefined) return started;
+  const load = Promise.all([import("./SearchPalette"), search.load()]).then(
+    ([{ SearchPalette }, find]) => {
+      const Loaded = (props: PaletteProps) => <SearchPalette {...props} find={find} />;
+      return Loaded;
+    },
+  );
+  loading.set(search, load);
+  return load;
+};
+
+const useSearchPalette = (search: DocsSearchHost) => {
+  const [Palette, setPalette] = useState<ComponentType<PaletteProps> | undefined>(undefined);
+  const preload = useCallback(() => {
+    loadPalette(search).then(
+      (Loaded) => flushSync(() => setPalette(() => Loaded)),
+      () => undefined,
     );
-    return { Palette, preload: () => void loadOnce().catch(() => undefined) };
   }, [search]);
+  return { Palette, preload };
+};
 
 /**
  * What opens the search from the keyboard (Fumadocs' `search.hotKey`): every key of a combination
@@ -89,21 +107,20 @@ const useSearchShortcut = (
   useEffect(() => {
     if (!enabled) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target instanceof HTMLElement ? event.target : undefined;
+      // The search's own field stays focused while the dialog fades out (a second in WebKit), but
+      // by then the visitor is no longer typing in it.
+      const leaving = !isOpen && target?.closest('[class*="astryx-command-palette"]') != null;
+      const typing = !leaving && isField(target ?? null);
       if (hotKey !== undefined) {
+        // A key with no Ctrl or ⌘ held is the reader's own while they write in a field.
+        if (typing && !event.ctrlKey && !event.metaKey) return;
         if (matchesCombination(hotKey, event)) {
           event.preventDefault();
           open();
         }
         return;
       }
-      const target = event.target instanceof HTMLElement ? event.target : undefined;
-      // The search's own field stays focused while the dialog fades out (a second in WebKit), but
-      // by then the visitor is no longer typing in it.
-      const leaving = !isOpen && target?.closest('[class*="astryx-command-palette"]') != null;
-      const typing =
-        target !== undefined &&
-        !leaving &&
-        (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
       if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         open();
@@ -201,11 +218,9 @@ export const DocsShell = ({
   const host = useDocsChrome();
   const { Palette, preload } = useSearchPalette(host.search);
   const [isSearching, setIsSearching] = useState(false);
-  // Once the palette has been wanted it stays mounted, so closing it can animate.
-  const [hasSearched, setHasSearched] = useState(false);
+  // Once the palette has loaded it stays mounted, so closing it can animate.
   const openSearch = useCallback(() => {
     preload();
-    setHasSearched(true);
     setIsSearching(true);
   }, [preload]);
   // The menu stays open for the page it was opened on, so a link inside it closes it by moving on.
@@ -293,11 +308,9 @@ export const DocsShell = ({
       >
         {children}
       </AppShell>
-      {hasSearched ? (
-        <Suspense fallback={null}>
-          <Palette isOpen={isSearching} onOpenChange={setIsSearching} />
-        </Suspense>
-      ) : null}
+      {Palette === undefined ? null : (
+        <Palette isOpen={isSearching} onOpenChange={setIsSearching} />
+      )}
     </>
   );
 };

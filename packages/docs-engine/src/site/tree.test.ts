@@ -5,7 +5,6 @@ import type { SiteEntry, SiteFolder, SiteLink, SitePage, SiteSeparator } from ".
 import {
   flattenPages,
   foldersTo,
-  isExternalHref,
   linkIsExternal,
   pathTo,
   siblingsOf,
@@ -13,6 +12,7 @@ import {
   titlesOf,
   trailTo,
 } from "./tree";
+import { isExternalHref, linkHrefProblem } from "./href";
 
 // The walks over the sidebar's tree, on a tree that has every kind of entry: groups, a folder with
 // an index inside a group, a folder in a folder, separators and links.
@@ -198,6 +198,57 @@ describe("whether a folder starts open", () => {
   });
 });
 
+describe("whether a link of the sidebar may have an address", () => {
+  it.each([
+    ["/reference", undefined],
+    ["/zh/docs/a?b#c", undefined],
+    ["https://example.com/x", undefined],
+    ["HTTP://example.com", undefined],
+    ["mailto:team@example.com", undefined],
+    ["//cdn.example/x", undefined],
+    ["", "has no address"],
+    ["  ", "has no address"],
+    ["reference", "is not a path from the site's root"],
+    ["./reference", "is not a path from the site's root"],
+    ["#part", "is not a path from the site's root"],
+    ["/\\evil.com", "reads as another site's"],
+    ["\\evil.com", "reads as another site's"],
+    ["javascript:alert(1)", "scheme javascript: is not"],
+    ["JavaScript:alert(1)", "scheme javascript: is not"],
+    ["data:text/html,x", "scheme data: is not"],
+    ["ftp://example.com", "scheme ftp: is not"],
+    ["//", "is not a whole address"],
+    ["https://", "is not a whole address"],
+    ["/\t/evil.com", "control character"],
+    ["/a\nb", "control character"],
+  ])("%j: %s", (href, problem) => {
+    const found = linkHrefProblem(href);
+    if (problem === undefined) expect(found).toBeUndefined();
+    else expect(found).toContain(problem);
+  });
+
+  it("takes only addresses a browser keeps on the site, or sends over http, https or email", () => {
+    const BASE = new URL("https://docs.example/docs/page");
+    const href = fc.string({
+      unit: fc.constantFrom("/", "\\", "\t", " ", "a", "j", ":", ".", "%", "?", "#"),
+      maxLength: 12,
+    });
+    fc.assert(
+      fc.property(href, (address) => {
+        if (linkHrefProblem(address) !== undefined) return;
+        const url = new URL(address, BASE);
+        if (isExternalHref(address)) {
+          expect(["http:", "https:", "mailto:"]).toContain(url.protocol);
+        } else {
+          expect(url.origin).toBe(BASE.origin);
+          expect(address.startsWith("/")).toBe(true);
+        }
+      }),
+      { numRuns: 2000 },
+    );
+  });
+});
+
 describe("whether an address is on another site", () => {
   it.each([
     ["https://example.com", true],
@@ -206,6 +257,12 @@ describe("whether an address is on another site", () => {
     ["git+ssh://host/repo", true],
     ["a.b-c+d:rest", true],
     ["//example.com/path", true],
+    ["/\\evil.com", true],
+    ["\\evil.com", true],
+    ["\\\\evil.com", true],
+    ["/\t/evil.com", true],
+    [" //evil.com", true],
+    ["\n/\\evil.com", true],
     ["/docs/start", false],
     ["docs/start", false],
     ["#part", false],
@@ -231,6 +288,26 @@ describe("whether an address is on another site", () => {
         expect(isExternalHref(`${name}:${rest}`)).toBe(true);
         expect(isExternalHref(`/${name}:${rest}`)).toBe(false);
       }),
+    );
+  });
+
+  it("is so for every address a browser takes to another site", () => {
+    const BASE = "https://docs.example/docs/page";
+    const href = fc.string({
+      unit: fc.constantFrom("/", "\\", "\t", "\n", " ", "a", "h", ":", ".", "%", "?", "#"),
+      maxLength: 12,
+    });
+    fc.assert(
+      fc.property(href, (address) => {
+        let origin: string;
+        try {
+          origin = new URL(address, BASE).origin;
+        } catch {
+          return;
+        }
+        if (origin !== new URL(BASE).origin) expect(isExternalHref(address)).toBe(true);
+      }),
+      { numRuns: 2000 },
     );
   });
 

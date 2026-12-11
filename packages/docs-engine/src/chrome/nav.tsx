@@ -182,6 +182,21 @@ const keyOf = (entry: DocsNavEntry): string =>
         ? `separator:${entry.separator}`
         : entry.href;
 
+/**
+ * Keys for the entries of one list, in order: each entry's own key, and for a second entry with the
+ * same key (two folders with one title, a link to a page also listed) that key and its place among
+ * them. A folder keeps its key, and so whether it is open, while other entries come and go.
+ */
+const keysInOrder = () => {
+  const seen = new Map<string, number>();
+  return (entry: DocsNavEntry): string => {
+    const key = keyOf(entry);
+    const count = (seen.get(key) ?? 0) + 1;
+    seen.set(key, count);
+    return count === 1 ? key : `${key}#${count}`;
+  };
+};
+
 /** A row of its own: a page or a link, or a folder. */
 const Entry = ({ entry }: { entry: DocsNavItem | DocsNavFolder }) =>
   isFolder(entry) ? <Folder folder={entry} /> : <Item item={entry} />;
@@ -199,10 +214,11 @@ const titled = (key: string, title: string, entries: readonly DocsNavEntry[]) =>
  */
 const Entries = ({ entries }: { entries: readonly DocsNavEntry[] }) => {
   const out: ReactNode[] = [];
+  const keyFor = keysInOrder();
   let under: { readonly separator: DocsNavSeparator; readonly entries: DocsNavEntry[] } | undefined;
   const closeSeparator = () => {
     if (under === undefined) return;
-    out.push(titled(keyOf(under.separator), under.separator.separator, under.entries));
+    out.push(titled(keyFor(under.separator), under.separator.separator, under.entries));
     under = undefined;
   };
   for (const entry of entries) {
@@ -212,9 +228,9 @@ const Entries = ({ entries }: { entries: readonly DocsNavEntry[] }) => {
     } else if (under !== undefined) {
       under.entries.push(entry);
     } else if (isSection(entry)) {
-      out.push(titled(keyOf(entry), entry.title, entry.items));
+      out.push(titled(keyFor(entry), entry.title, entry.items));
     } else {
-      out.push(<Entry key={keyOf(entry)} entry={entry} />);
+      out.push(<Entry key={keyFor(entry)} entry={entry} />);
     }
   }
   closeSeparator();
@@ -240,18 +256,20 @@ const runsOf = (entries: readonly DocsNavEntry[]): Run[] => {
  * React hands out inside the sidebar (`useId`) stay what they were when the pages and groups were
  * written out by hand, and the prerendered pages do not change.
  */
-const blocksOf = (entries: readonly DocsNavEntry[]): ReactNode[] =>
-  runsOf(entries).map((run) => {
+const blocksOf = (entries: readonly DocsNavEntry[]): ReactNode[] => {
+  const keyFor = keysInOrder();
+  return runsOf(entries).map((run) => {
     const [first] = run;
     if (isSection(first)) {
-      return run.map((entry) => <Entries key={keyOf(entry)} entries={[entry]} />);
+      return run.map((entry) => <Entries key={keyFor(entry)} entries={[entry]} />);
     }
     return run.length === 1 && !isSeparator(first) ? (
-      <Entry key={keyOf(first)} entry={first} />
+      <Entry key={keyFor(first)} entry={first} />
     ) : (
-      <Entries key={keyOf(first)} entries={run} />
+      <Entries key={keyFor(first)} entries={run} />
     );
   });
+};
 
 /** The rows of a sidebar. They sit in the sidebar of a wide window and in the menu of a phone. */
 export const NavEntries = ({ entries }: { entries: readonly DocsNavEntry[] }) => {

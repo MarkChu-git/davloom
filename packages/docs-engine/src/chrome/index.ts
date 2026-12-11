@@ -12,7 +12,7 @@ export type {
   DocsShellThemeSwitch,
 } from "./DocsShell";
 export { changeMode } from "./changeMode";
-export { isTypingTarget, matchesHotKey, useHotKey } from "./hotkey";
+export { isField, isTypingTarget, matchesHotKey, useHotKey } from "./hotkey";
 export type { DocsHotKey } from "./hotkey";
 export { isActivePath, normalizePath, placeLinks } from "./links";
 export type { ResolvedTopLink } from "./links";

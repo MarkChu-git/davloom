@@ -1,4 +1,4 @@
-import { isExternalHref } from "../site/tree";
+import { isExternalHref } from "../site/href";
 import type { DocsTopLink } from "./nav";
 
 // Which links of the top bar a page shows where, and which one is marked as the section the page

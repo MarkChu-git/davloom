@@ -19,6 +19,7 @@ export type {
   PageTranslation,
 } from "./config";
 export { createHead } from "./head";
+export { isExternalHref, linkHrefProblem } from "./href";
 export type { DocsHead, DocsHeadSite, HeadLink, HeadMeta, PageMetaInput } from "./head";
 export { applyLanguage, createLocales } from "./locales";
 export type { DocsLanguage, DocsLanguages, DocsLocales, ScriptLanguage } from "./locales";
@@ -27,7 +28,6 @@ export type { AnchorOf, SiteNav } from "./nav";
 export {
   flattenPages,
   foldersTo,
-  isExternalHref,
   linkIsExternal,
   pathTo,
   siblingsOf,
@@ -36,5 +36,5 @@ export {
   trailTo,
 } from "./tree";
 export type { TrailOptions, TrailStep, TreeStep } from "./tree";
-export { editDistance, suggestPages, wordsOf } from "./suggest";
+export { decodePath, editDistance, suggestPages, wordsOf } from "./suggest";
 export type { SuggestOptions } from "./suggest";

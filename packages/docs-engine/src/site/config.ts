@@ -1,3 +1,4 @@
+import { linkHrefProblem } from "./href";
 import type { DocsLanguages } from "./locales";
 
 // What a host describes its site with, once, as plain data: its name and address, its languages,
@@ -188,7 +189,8 @@ export const defineDocsSite = <const L extends string>(config: DocsSiteConfig<L>
       if (isSitePage(entry)) addPage(entry);
       else if (isSiteFolder(entry)) addFolder(entry);
       else if (isSiteLink(entry)) {
-        if (entry.href.trim() === "") fail(`the link "${entry.label}" has no address`);
+        const problem = linkHrefProblem(entry.href);
+        if (problem !== undefined) fail(`the link "${entry.label}" ${problem}`);
       } else if (entry.separator.trim() === "") fail("a separator has no label");
     }
   };

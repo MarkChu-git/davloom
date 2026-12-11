@@ -298,24 +298,44 @@ test.describe("what a screen reader is told", () => {
     });
   }
 
-  test("does not hide anything from a screen reader that a person can see", async ({ page }) => {
-    for (const entry of SAMPLE) {
+  for (const entry of PAGES) {
+    test(`does not hide anything from a screen reader that a person can see on ${entry.path}`, async ({
+      page,
+    }) => {
       await page.goto(entry.path);
       // The pages inside a closed folder of the sidebar are hidden from everyone: the folder's
-      // list is inert and takes no room. Anything else hidden from a screen reader is a mistake.
+      // list is inert and clipped to nothing. Anything else hidden from a screen reader is a
+      // mistake, and so is a link of a closed folder that shows on the screen.
       const bad = await page
         .locator("[aria-hidden=true] a[href], [aria-hidden=true] button")
         .evaluateAll((elements) =>
           elements
             .filter((element) => {
-              const closed = element.closest("[inert]");
-              return closed === null || closed.getBoundingClientRect().height > 0;
+              if (element.closest("[inert]") === null) return true;
+              if (!element.checkVisibility({ visibilityProperty: true })) return false;
+              // What is left of the element once every ancestor that clips its overflow has cut it.
+              const shown = element.getBoundingClientRect();
+              let { left, top, right, bottom } = shown;
+              for (let at = element.parentElement; at !== null; at = at.parentElement) {
+                const style = getComputedStyle(at);
+                if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+                const clip = at.getBoundingClientRect();
+                if (style.overflowX !== "visible") {
+                  left = Math.max(left, clip.left);
+                  right = Math.min(right, clip.right);
+                }
+                if (style.overflowY !== "visible") {
+                  top = Math.max(top, clip.top);
+                  bottom = Math.min(bottom, clip.bottom);
+                }
+              }
+              return right - left > 0 && bottom - top > 0;
             })
             .map((element) => element.textContent),
         );
       expect(bad, entry.path).toEqual([]);
-    }
-  });
+    });
+  }
 });
 
 test("a page with zoom at 200% and a larger text still has every control", async ({ page }) => {

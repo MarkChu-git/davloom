@@ -2,7 +2,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { SitePage } from "./config";
-import { editDistance, suggestPages, wordsOf } from "./suggest";
+import { decodePath, editDistance, suggestPages, wordsOf } from "./suggest";
 
 // The pages a missing address may have meant.
 
@@ -20,6 +20,9 @@ const PAGES: readonly SitePage[] = [
   page("deployment/release", "Releases and rollback"),
   page("architecture", "Architecture"),
   page("writing/code", "Files and code blocks"),
+  page("writing", "Writing the docs"),
+  page("writing/diagrams", "Diagrams and math"),
+  page("writing/mdx", "Writing in MDX"),
 ];
 
 /** The edit distance by its definition, for the property below. */
@@ -69,6 +72,30 @@ describe("the words of an address or a label", () => {
   });
 });
 
+describe("the address as a person typed it", () => {
+  it.each([
+    ["/zh/docs/%E9%83%A8%E7%BD%B2", "/zh/docs/部署"],
+    ["/zh/docs/部署", "/zh/docs/部署"],
+    ["/docs/%E9%8", "/docs/%E9%8"],
+    ["/docs/%zz/%E9%83%A8", "/docs/%zz/部"],
+    ["/a%2Fb", "/a/b"],
+    ["", ""],
+  ])("of %j is %j", (pathname, decoded) => {
+    expect(decodePath(pathname)).toBe(decoded);
+  });
+
+  it("never throws, and reads at most the first 600 characters", () => {
+    fc.assert(
+      fc.property(
+        fc.string({ unit: fc.constantFrom("%", "E", "9", "8", "/", "a"), maxLength: 900 }),
+        (path) => {
+          expect(decodePath(path).length).toBeLessThanOrEqual(600);
+        },
+      ),
+    );
+  });
+});
+
 describe("the edit distance", () => {
   it.each([
     ["dockr", "docker", 1, 1],
@@ -104,15 +131,26 @@ describe("the pages a missing address may have meant", () => {
     ["/docs/rollback", ["deployment/release"]],
     // The start of a longer word, and the words of the address the docs live at count for none.
     ["/zh/docs/archi", ["architecture"]],
-    // Every page whose words have the address's words, the nearest first, ties in sidebar order.
+    // Every page whose words have the address's words, the nearest first; of pages as near, the
+    // one whose whole address is closest.
     [
       "/docs/deployment/cloudflare",
       ["deployment/cloudflare", "deployment/docker", "deployment/release"],
     ],
+    ["/docs/deployment", ["deployment/docker", "deployment/release", "deployment/cloudflare"]],
+    // A slip in a short word puts the page meant first, before its folder and its neighbours.
+    ["/docs/writing/mdxx", ["writing/mdx", "writing/code", "writing"]],
+    ["/docs/writing/mdc", ["writing/mdx", "writing/code", "writing"]],
+    ["/docs/writing", ["writing", "writing/mdx", "writing/code"]],
     // Two slips in a long word.
     ["/docs/architecure", ["architecture"]],
-    // Words too short to be a slip match only exactly.
-    ["/docs/cod", []],
+    // The start of a short word, and a slip in one.
+    ["/docs/cod", ["writing/code"]],
+    ["/docs/mdz", ["writing/mdx"]],
+    // Words of one or two letters match only exactly.
+    ["/docs/co", []],
+    // A broken percent escape is read as it is.
+    ["/docs/%E9%8/docker", ["deployment/docker"]],
     ["/docs/code", ["writing/code"]],
     ["/docs/", []],
     ["/docs/zzzzzz", []],
@@ -121,7 +159,7 @@ describe("the pages a missing address may have meant", () => {
   });
 
   it("are at most as many as asked for", () => {
-    expect(slugs("/deployment", { limit: 1 })).toEqual(["deployment/cloudflare"]);
+    expect(slugs("/deployment", { limit: 1 })).toEqual(["deployment/docker"]);
     expect(slugs("/deployment", { limit: 0 })).toEqual([]);
   });
 
@@ -129,6 +167,25 @@ describe("the pages a missing address may have meant", () => {
     const labelOf = (p: SitePage) => (p.slug === "deployment/docker" ? "容器部署" : p.label);
     expect(slugs("/zh/docs/容器部署", { labelOf })).toEqual(["deployment/docker"]);
   });
+
+  it.each([
+    ["/zh/docs/部署", ["introduction", "deployment/docker", "deployment/cloudflare"]],
+    ["/zh/docs/%E9%83%A8%E7%BD%B2", ["introduction", "deployment/docker", "deployment/cloudflare"]],
+    ["/zh/docs/部署到", ["deployment/cloudflare"]],
+    ["/zh/docs/容器", ["deployment/docker"]],
+    // One character of Chinese is too little to be part of a word.
+    ["/zh/docs/部", []],
+  ])(
+    "in Chinese, for %s are %j: a part of a label written without spaces counts",
+    (path, expected) => {
+      const chinese: Record<string, string> = {
+        introduction: "部署指南",
+        "deployment/cloudflare": "部署到 Cloudflare",
+        "deployment/docker": "容器部署",
+      };
+      expect(slugs(path, { labelOf: (p) => chinese[p.slug] ?? p.label })).toEqual(expected);
+    },
+  );
 
   it("are none when every word of the address is ignored, in any case", () => {
     expect(suggestPages(PAGES, "/DOCS/Docker", { ignore: ["Docs", "DOCKER"] })).toEqual([]);
@@ -147,6 +204,25 @@ describe("the pages a missing address may have meant", () => {
   });
 
   it("reads only the start of a very long address", () => {
-    expect(suggestPages(PAGES, `/${"a".repeat(300)}/docker`)).toEqual([]);
+    expect(suggestPages(PAGES, `/${"a".repeat(600)}/docker`)).toEqual([]);
+    expect(suggestPages(PAGES, `/${"a".repeat(500)}/docker`)).toEqual([PAGES[2]]);
+  });
+
+  it("reads at most twenty words of an address", () => {
+    const words = Array.from({ length: 20 }, (_, index) => `w${index}`).join("/");
+    expect(suggestPages(PAGES, `/${words}/docker`)).toEqual([]);
+    expect(suggestPages(PAGES, `/${words.slice(4)}/docker`)).toEqual([PAGES[2]]);
+  });
+
+  it("answers a hostile address quickly", () => {
+    const hostile = [
+      "/".concat("%".repeat(5000)),
+      "/".concat("%E9".repeat(5000)),
+      "/".concat("abcdefg/".repeat(2000)),
+      "/".concat("x".repeat(100_000)),
+    ];
+    const started = performance.now();
+    for (const path of hostile) suggestPages(PAGES, path);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });

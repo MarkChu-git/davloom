@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAppearance } from "./appearance";
 import { changeMode } from "./changeMode";
-import { isTypingTarget, matchesHotKey, useHotKey } from "./hotkey";
+import { isField, isTypingTarget, matchesHotKey, useHotKey } from "./hotkey";
 
 // The keys that act anywhere on the page, and the change of color mode they and the buttons make.
 
@@ -64,6 +64,56 @@ describe("where the reader is typing", () => {
     expect(isTypingTarget(window)).toBe(false);
     expect(isTypingTarget(null)).toBe(false);
   });
+
+  it.each([
+    ["menu", true],
+    ["listbox", true],
+    ["combobox", true],
+    ["tree", true],
+    ["grid", true],
+    ["dialog", true],
+    ["navigation", false],
+    ["group", false],
+  ])("anywhere in a widget with the role %s: %s", (role, typing) => {
+    const widget = document.createElement("section");
+    widget.setAttribute("role", role);
+    const inside = document.createElement("button");
+    widget.append(inside);
+    document.body.append(widget);
+    expect(isTypingTarget(inside)).toBe(typing);
+    expect(isTypingTarget(widget)).toBe(typing);
+    // A widget is not a field: a key with Ctrl or ⌘ held may still act there.
+    expect(isField(inside)).toBe(false);
+  });
+
+  it.each([
+    ["", true],
+    ["true", true],
+    ["plaintext-only", true],
+    ["false", false],
+  ])("inside an element with contenteditable=%j: %s", (value, typing) => {
+    const editable = document.createElement("article");
+    editable.setAttribute("contenteditable", value);
+    const inside = document.createElement("strong");
+    editable.append(inside);
+    document.body.append(editable);
+    expect(isField(inside)).toBe(typing);
+    expect(isTypingTarget(inside)).toBe(typing);
+  });
+
+  it.each([
+    ["input", true],
+    ["textarea", true],
+    ["select", true],
+    ["button", false],
+    ["a", false],
+  ])("a %s is a field: %s", (tag, field) => {
+    const element = document.createElement(tag);
+    document.body.append(element);
+    expect(isField(element)).toBe(field);
+    expect(isField(null)).toBe(false);
+    expect(isField(window)).toBe(false);
+  });
 });
 
 const Listener = ({
@@ -89,6 +139,43 @@ describe("a key listened for on the whole page", () => {
     taken.preventDefault();
     window.dispatchEvent(taken);
     expect(onKey).toHaveBeenCalledTimes(1);
+  });
+
+  it("is heard once while held down, not for each repeat", () => {
+    const onKey = vi.fn();
+    render(<Listener onKey={onKey} enabled />);
+    fireEvent.keyDown(document.body, { key: "d" });
+    fireEvent.keyDown(document.body, { key: "d", repeat: true });
+    fireEvent.keyDown(document.body, { key: "d", repeat: true });
+    expect(onKey).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["menu", "listbox", "combobox", "tree", "grid"])(
+    "is not heard in a widget with the role %s, whose keys move through its items",
+    (role) => {
+      const onKey = vi.fn();
+      render(<Listener onKey={onKey} enabled />);
+      const widget = document.createElement("ul");
+      widget.setAttribute("role", role);
+      const item = document.createElement("li");
+      item.tabIndex = 0;
+      widget.append(item);
+      document.body.append(widget);
+      fireEvent.keyDown(item, { key: "d" });
+      expect(onKey).not.toHaveBeenCalled();
+    },
+  );
+
+  it("is not heard in editable text", () => {
+    const onKey = vi.fn();
+    render(<Listener onKey={onKey} enabled />);
+    const editable = document.createElement("div");
+    editable.setAttribute("contenteditable", "true");
+    const word = document.createElement("em");
+    editable.append(word);
+    document.body.append(editable);
+    fireEvent.keyDown(word, { key: "d" });
+    expect(onKey).not.toHaveBeenCalled();
   });
 
   it("is not heard while turned off, nor once the component is gone", () => {
