@@ -418,3 +418,58 @@ test.describe("a page the browser started to leave but kept", () => {
     await movesThere(page);
   });
 });
+
+// The router reloads the page once when a route's script fails to import, which after a deploy
+// brings the new scripts. WebKit fails a page's imports as soon as the browser starts to leave
+// it, so that reload would pull the reader back to the page they are leaving.
+test.describe("a move whose route's script fails as the reader leaves the page", () => {
+  test.use({
+    expected: {
+      ignore: [
+        /net::ERR_FAILED|NS_ERROR_FAILURE|Blocked by Web Inspector|Load failed|aborted/i,
+        /Failed to fetch|error loading dynamically imported module|Importing a module script failed/i,
+      ],
+    },
+  });
+
+  test("leaves the reader on the page they went to", async ({ page, browserName }) => {
+    // Only WebKit fails a page's imports before the next page is in; the others keep them.
+    test.skip(browserName !== "webkit", "WebKit alone cancels a page's imports as it leaves");
+    const away = "/zh/reference/get-keys";
+    const documents: string[] = [];
+    page.on("request", (request) => {
+      if (request.isNavigationRequest()) documents.push(new URL(request.url()).pathname);
+    });
+    await page.goto("/");
+    // The page already has the text of the page the link goes to (the reader pointed at it), so
+    // nothing holds the move but the route's own scripts, which are still on their way.
+    const text = page.waitForResponse((response) => response.url().endsWith(chunkOf("/docs")));
+    await page.locator('a[href="/docs"]:visible').first().dispatchEvent("pointerover");
+    await text;
+    let left = false;
+    await page.route(
+      (url) => url.pathname.startsWith("/assets/") && !CONTENT_CHUNKS.has(url.pathname),
+      async (route) => {
+        if (!left) await new Promise((done) => setTimeout(done, 300));
+        await route.continue().catch(() => undefined);
+      },
+    );
+    // The next page is slow to come, so the page the reader leaves still runs meanwhile.
+    await page.route(
+      (url) => url.pathname === away,
+      async (route) => {
+        const response = await route.fetch();
+        await new Promise((done) => setTimeout(done, 1500));
+        await route.fulfill({ response }).catch(() => undefined);
+      },
+    );
+    await page.locator('a[href="/docs"]:visible').first().dispatchEvent("click");
+    await page.evaluate((path) => {
+      window.location.href = path;
+    }, away);
+    left = true;
+    await expect(page).toHaveURL(away, { timeout: 10_000 });
+    await page.waitForTimeout(500);
+    expect(documents).toEqual(["/", away]);
+  });
+});

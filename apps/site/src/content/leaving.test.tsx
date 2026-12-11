@@ -2,9 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isLeaving,
   LEAVE_WINDOW_MS,
+  ROUTER_RELOAD_NOTE,
   staysAfterLeave,
   STAY_CHECK_MS,
   watchingLeave,
+  watchingLeaveDuringMoves,
+  type MovingRouter,
 } from "./leaving";
 
 /** A load that waits until the test lets it go. */
@@ -30,20 +33,19 @@ describe("a page the browser leaves", () => {
   });
 
   it("does not listen for the browser leaving while it loads nothing", async () => {
-    const listen = vi.spyOn(window, "addEventListener");
-    const unlisten = vi.spyOn(window, "removeEventListener");
     const first = held();
     const second = held();
     const both = Promise.all([watchingLeave(first.load), watchingLeave(second.load)]);
     first.release();
+    await Promise.resolve();
+    // One load still runs: a leave now counts.
+    window.dispatchEvent(new Event("beforeunload"));
+    expect(isLeaving()).toBe(true);
+    window.dispatchEvent(new Event("pageshow"));
     second.release();
     await both;
-    expect(listen.mock.calls.filter(([type]) => type === "beforeunload")).toHaveLength(1);
-    expect(unlisten.mock.calls.filter(([type]) => type === "beforeunload")).toHaveLength(1);
     window.dispatchEvent(new Event("beforeunload"));
     expect(isLeaving()).toBe(false);
-    listen.mockRestore();
-    unlisten.mockRestore();
   });
 
   it("is leaving once the page is hidden for the next one", () => {
@@ -99,5 +101,62 @@ describe("a page the browser leaves", () => {
     window.dispatchEvent(new Event("pagehide"));
     await vi.advanceTimersByTimeAsync(STAY_CHECK_MS);
     await expect(stays).resolves.toBe(false);
+  });
+});
+
+/** A router whose moves the test starts and settles. */
+const movingRouter = () => {
+  const listeners = new Map<string, () => void>();
+  const router: MovingRouter = {
+    subscribe: (event, listener) => {
+      listeners.set(event, listener);
+      return () => listeners.delete(event);
+    },
+  };
+  watchingLeaveDuringMoves(router);
+  return {
+    start: () => listeners.get("onBeforeNavigate")?.(),
+    settle: () => listeners.get("onResolved")?.(),
+  };
+};
+
+describe("the router's reload for a route's script that did not import", () => {
+  afterEach(() => {
+    sessionStorage.clear();
+  });
+
+  it("is held off while the browser leaves during a move, and only then", async () => {
+    vi.useFakeTimers();
+    const moves = movingRouter();
+    moves.start();
+    window.dispatchEvent(new Event("beforeunload"));
+    // The router finds its note, and does not pull the reader back to the page they leave.
+    expect(sessionStorage.getItem(ROUTER_RELOAD_NOTE)).not.toBeNull();
+    // The page stayed: the router's reload after a deploy works again.
+    await vi.advanceTimersByTimeAsync(STAY_CHECK_MS);
+    expect(sessionStorage.getItem(ROUTER_RELOAD_NOTE)).toBeNull();
+    moves.settle();
+    window.dispatchEvent(new Event("beforeunload"));
+    expect(sessionStorage.getItem(ROUTER_RELOAD_NOTE)).toBeNull();
+  });
+
+  it("keeps the router's own note, which says it has already reloaded once", async () => {
+    vi.useFakeTimers();
+    sessionStorage.setItem(ROUTER_RELOAD_NOTE, "1");
+    const moves = movingRouter();
+    moves.start();
+    window.dispatchEvent(new Event("beforeunload"));
+    await vi.advanceTimersByTimeAsync(STAY_CHECK_MS);
+    expect(sessionStorage.getItem(ROUTER_RELOAD_NOTE)).toBe("1");
+    moves.settle();
+  });
+
+  it("is taken back when the page comes back from the back-forward cache", () => {
+    const moves = movingRouter();
+    moves.start();
+    window.dispatchEvent(new Event("beforeunload"));
+    window.dispatchEvent(new Event("pageshow"));
+    expect(sessionStorage.getItem(ROUTER_RELOAD_NOTE)).toBeNull();
+    moves.settle();
   });
 });

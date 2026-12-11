@@ -26,11 +26,52 @@ export const LEAVE_WINDOW_MS = 10_000;
  */
 export const STAY_CHECK_MS = 2_000;
 
+/**
+ * The note TanStack Router keeps in the tab's storage once it has reloaded the page for a route's
+ * script that failed to import (`lazyRouteComponent`), so that it reloads only once for each
+ * failure. WebKit cancels a page's imports as soon as the browser starts to leave it, with these
+ * words; the router would then reload the page the reader is leaving and pull them back to it.
+ * So a leave writes the note first, marked as its own, and takes it away again when the page
+ * stays and on the next page, where the router's own reload after a deploy works as before.
+ * Chromium and Firefox keep a page's loads until the next page is in, and need none of it.
+ */
+export const ROUTER_RELOAD_NOTE = "tanstack_router_reload:Importing a module script failed.";
+const OWN_NOTE = "leave";
+
+/** The tab's storage, or nothing where the browser keeps none (it throws when it is turned off). */
+const tabStorage = (): Storage | undefined => {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+};
+
+const dropOwnNote = () => {
+  const storage = tabStorage();
+  if (storage?.getItem(ROUTER_RELOAD_NOTE) === OWN_NOTE) storage.removeItem(ROUTER_RELOAD_NOTE);
+};
+
 const leave = () => {
   leftAt = Date.now();
 };
 
+/** The start of a leave, while the page loads something: see `ROUTER_RELOAD_NOTE`. */
+const startLeave = () => {
+  leave();
+  const storage = tabStorage();
+  if (storage === undefined || storage.getItem(ROUTER_RELOAD_NOTE) !== null) return;
+  try {
+    storage.setItem(ROUTER_RELOAD_NOTE, OWN_NOTE);
+  } catch {
+    return;
+  }
+  // A page the browser really leaves is gone before this; one still here keeps the router's reload.
+  setTimeout(dropOwnNote, STAY_CHECK_MS);
+};
+
 if (typeof window !== "undefined") {
+  dropOwnNote();
   window.addEventListener("pagehide", () => {
     leave();
     hidden = true;
@@ -38,6 +79,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("pageshow", () => {
     leftAt = undefined;
     hidden = false;
+    dropOwnNote();
   });
 }
 
@@ -59,15 +101,40 @@ export const staysAfterLeave = async (): Promise<boolean> => {
   return true;
 };
 
+let navigating = false;
+
+/** Listens for the start of a leave while the page loads anything, and only then. */
+const listen = () => {
+  if (loading > 0 || navigating) window.addEventListener("beforeunload", startLeave);
+  else window.removeEventListener("beforeunload", startLeave);
+};
+
 /** Runs a load, noting meanwhile when the browser starts to leave the page. */
 export const watchingLeave = async <T>(load: () => Promise<T>): Promise<T> => {
   if (typeof window === "undefined") return load();
-  if (loading === 0) window.addEventListener("beforeunload", leave);
   loading += 1;
+  listen();
   try {
     return await load();
   } finally {
     loading -= 1;
-    if (loading === 0) window.removeEventListener("beforeunload", leave);
+    listen();
   }
+};
+
+/** The router's events this needs: when a move starts, and when the router has settled. */
+export interface MovingRouter {
+  subscribe(event: "onBeforeNavigate" | "onResolved", listener: () => void): () => void;
+}
+
+/** Notes the start of a leave while the router moves to a page, whose scripts it may still load. */
+export const watchingLeaveDuringMoves = (router: MovingRouter): void => {
+  router.subscribe("onBeforeNavigate", () => {
+    navigating = true;
+    listen();
+  });
+  router.subscribe("onResolved", () => {
+    navigating = false;
+    listen();
+  });
 };
