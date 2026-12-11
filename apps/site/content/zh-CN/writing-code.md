@@ -50,6 +50,16 @@ const name = "Loom"; // [!code ++]
 ```
 ````
 
+在标记后面加一个数字，就能一次标记好几行：行尾的 `// [!code highlight:3]` 会标记这一行和它后面的两行。如果注释单独占一行，标记的就是它后面的行：注释里没有别的内容时，这一行不会显示；有别的文字时，文字会保留。想把标记原样显示出来，在方括号后面加一个反斜杠：`[\!code highlight]`。
+
+````md example
+```ts title="search.ts"
+// 构建网站时就缓存好 [!code highlight:2]
+export const revalidate = false;
+export const { staticGET: GET } = search(source);
+```
+````
+
 相邻的、且各自写了 `tab` 的代码块会合并成一组选项卡。
 
 ````md example

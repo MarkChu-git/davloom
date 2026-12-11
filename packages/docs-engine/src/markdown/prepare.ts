@@ -266,33 +266,61 @@ const parseLineList = (text: string): number[] => {
   return lines;
 };
 
-// A comment that ends a line and says what to do with it: `// [!code highlight]`, `# [!code ++]`,
-// `/* [!code --] */`, `<!-- [!code focus] -->`.
-const MARKER =
-  /[ \t]*(?:\/\/|#|--|\/\*|<!--)[ \t]*\[!code[ \t]+(highlight|focus|\+\+|--)\][ \t]*(?:\*\/|-->)?[ \t]*$/;
+// The notations of Fumadocs' code blocks (Shiki's notation transformers, with their `v3` way of
+// counting lines), read from comments: `// [!code highlight]`, `# [!code ++]`, `/* [!code --] */`,
+// `<!-- [!code focus] -->`, each with an optional number of lines, `[!code highlight:3]`.
+const OPENER = String.raw`[ \t]*(?:\/\/|#|--|\/\*|<!--)`;
+const NOTATION = String.raw`[ \t]*\[!code[ \t]+(highlight|focus|\+\+|--)(?::(\d+))?\][ \t]*`;
+// A comment that holds only the notation, after code on a line or alone on it.
+const MARKER = new RegExp(String.raw`${OPENER}${NOTATION}(?:\*\/|-->)?[ \t]*$`);
+// A comment with words of its own that is the whole line: the words stay.
+const OWN_LINE = new RegExp(String.raw`^(${OPENER}.*?)${NOTATION}(\*\/|-->)?[ \t]*$`);
+// `[\!code highlight]` shows the notation itself, as Fumadocs' docs write it.
+const ESCAPED = /\[\\!code /g;
 
 const sign = (kind: string | undefined) => (kind === "++" ? "+" : kind === "--" ? "-" : " ");
 
 /**
- * The code without its marker comments, the lines they marked, and whether it became a diff. A
+ * The code without its notation comments, the lines they marked, and whether it became a diff. A
  * line marked `++` or `--` is a line added or removed, so the block is drawn as a diff, in which
- * every line starts with `+`, `-` or a space. `focus` is drawn as a highlight.
+ * every line starts with `+`, `-` or a space. `focus` is drawn as a highlight. A notation with a
+ * number marks that many lines: from its own line when it follows code there, and from the next
+ * line when its comment is the whole line.
  */
 export const readMarkers = (code: string): { code: string; lines: number[]; diff: boolean } => {
   const lines: number[] = [];
   const kinds: string[] = [];
-  const stripped = code.split("\n").map((line, index) => {
+  const kept: string[] = [];
+  /** The notations still marking lines: each one's kind, and how many more lines it marks. */
+  let open: (readonly [string, number])[] = [];
+  for (const line of code.split("\n")) {
     const match = MARKER.exec(line);
-    kinds.push(match?.[1] ?? "");
-    if (match === null) return line;
-    if (match[1] === "highlight" || match[1] === "focus") lines.push(index + 1);
-    return line.slice(0, match.index);
-  });
+    const own = match === null ? OWN_LINE.exec(line) : null;
+    const found = match ?? own;
+    const marks =
+      found === null ? [] : [[found[own ? 2 : 1] ?? "", Number(found[own ? 3 : 2] ?? 1)] as const];
+    const before = match === null ? line : line.slice(0, match.index);
+    if (own !== null || (match !== null && before.trim() === "")) {
+      // A comment that is the whole line marks the lines after it.
+      open.push(...marks);
+      if (own !== null) {
+        kept.push(`${own[1]}${own[4] === undefined ? "" : ` ${own[4]}`}`);
+        kinds.push("");
+      }
+      continue;
+    }
+    kept.push(before);
+    const all = [...open, ...marks];
+    kinds.push(all.find(([kind]) => kind === "++" || kind === "--")?.[0] ?? "");
+    if (all.some(([kind]) => kind === "highlight" || kind === "focus")) lines.push(kept.length);
+    open = all.map(([kind, left]) => [kind, left - 1] as const).filter(([, left]) => left > 0);
+  }
+  const text = kept.map((line) => line.replace(ESCAPED, "[!code "));
   if (!kinds.some((kind) => kind === "++" || kind === "--")) {
-    return { code: stripped.join("\n"), lines, diff: false };
+    return { code: text.join("\n"), lines, diff: false };
   }
   return {
-    code: stripped.map((line, index) => `${sign(kinds[index])}${line}`).join("\n"),
+    code: text.map((line, index) => `${sign(kinds[index])}${line}`).join("\n"),
     lines: [],
     diff: true,
   };
@@ -576,6 +604,7 @@ export const headingTextEnd = (line: string): number => {
 
 /** Finds the blocks of a page and swaps each for a slot fence. */
 export const prepare = (source: string): Prepared => {
+  // Steps written as headings become the `:::steps` they stand for (Fumadocs' Remark Steps).
   const lines = anchored(source).split("\n");
   const out: string[] = [];
   const blocks: Block[] = [];

@@ -54,6 +54,19 @@ const name = "Loom"; // [!code ++]
 ```
 ````
 
+A number after the notation marks that many lines: `// [!code highlight:3]` at the end of a line
+marks it and the two lines after it. A comment that is a line of its own marks the lines after it
+instead: a comment with nothing else in it disappears, and one with words of its own keeps them.
+To show a notation as it is written, put a backslash after its bracket: `[\!code highlight]`.
+
+````md example
+```ts title="search.ts"
+// cached when the site is built [!code highlight:2]
+export const revalidate = false;
+export const { staticGET: GET } = search(source);
+```
+````
+
 Blocks that follow each other and each name a `tab` share one set of tabs.
 
 ````md example
