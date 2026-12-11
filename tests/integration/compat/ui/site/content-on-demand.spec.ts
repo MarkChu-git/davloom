@@ -162,10 +162,11 @@ test.describe("a page whose text does not load on a move", () => {
       // The script fails for as long as the reader stays in the document they started in: a
       // pointer's preload and the move's own load both fail (a browser that caches a failed
       // import fails the second without asking), and the page the server sends loads it.
+      // Its `.md` copy, the way back for a script that does not come, fails as well.
       let left = false;
       let aborted = 0;
       await page.route(
-        (url) => url.pathname === chunk,
+        (url) => url.pathname === chunk || url.pathname === `${target}.md`,
         (route) => {
           if (left) return route.continue();
           aborted += 1;
@@ -192,5 +193,104 @@ test.describe("a page whose text does not load on a move", () => {
       );
       expect(await page.evaluate(() => "stayed" in window)).toBe(true);
     });
+
+    test(`comes from the page's .md file when only its script fails, in ${locale}`, async ({
+      page,
+    }) => {
+      const target = `${prefix(locale)}/docs/deployment/migration`;
+      const chunk = chunkOf(target);
+      await page.route(
+        (url) => url.pathname === chunk,
+        (route) => route.abort(),
+      );
+      await page.goto(`${prefix(locale)}/docs/quickstart`);
+      await page.evaluate(() => Object.assign(window, { stayed: true }));
+      await follow(page, locale, target);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(titleOf(target));
+      expect(await page.evaluate(() => "stayed" in window)).toBe(true);
+    });
+  }
+});
+
+/** The scripts of the MDX page's body, which hold its components: not its text. */
+const MDX_SCRIPTS: readonly string[] = readdirSync(resolve(DIST, "assets"))
+  .filter((name) => name.startsWith("writing-mdx-") && name.endsWith(".js"))
+  .map((name) => `/assets/${name}`)
+  .filter((path) => !CONTENT_CHUNKS.has(path));
+
+test.describe("a prerendered page whose own scripts do not load at all", () => {
+  // What the page may report here, and nothing else: the requests this test makes fail, worded
+  // as each browser words a failed request or a script that did not import.
+  test.use({
+    expected: {
+      ignore: [
+        /requestfailed: \S+(?:\/assets\/\S+\.js|\.md)\b/,
+        /net::ERR_FAILED|NS_ERROR_FAILURE|Blocked by Web Inspector|Load failed/i,
+        /Failed to fetch|error loading dynamically imported module|Importing a module script failed/i,
+      ],
+    },
+  });
+  test.skip(
+    ({ isMobile }) => isMobile,
+    "a phone's sidebar is in a menu that needs the page's code",
+  );
+
+  /** What a case keeps from the page: its text's script, its .md file, the scripts of an MDX body. */
+  type Blocked = "chunk" | "md" | "mdx";
+  const cases: readonly (readonly [string, string, readonly Blocked[], boolean])[] = [
+    ["a Markdown page whose text comes from its .md file", "/docs/quickstart", ["chunk"], true],
+    [
+      "a Markdown page with neither its script nor its .md file",
+      "/docs/quickstart",
+      ["chunk", "md"],
+      false,
+    ],
+    [
+      "the MDX page with neither its script nor its .md file",
+      "/docs/writing/mdx",
+      ["chunk", "md"],
+      false,
+    ],
+    ["the MDX page without the script of its body", "/docs/writing/mdx", ["mdx"], false],
+  ];
+
+  for (const locale of ["en", "zh-CN"] as const) {
+    for (const [name, base, blocked, hydrates] of cases) {
+      const path = `${prefix(locale)}${base}`;
+      test(`keeps ${name} readable, in ${locale}`, async ({ page }) => {
+        const chunk = chunkOf(path);
+        expect(MDX_SCRIPTS, "the scripts of the MDX page's body").toHaveLength(2);
+        await page.route(
+          (url) =>
+            (blocked.includes("chunk") && url.pathname === chunk) ||
+            (blocked.includes("md") && url.pathname === `${path}.md`) ||
+            (blocked.includes("mdx") && MDX_SCRIPTS.includes(url.pathname)),
+          (route) => route.abort(),
+        );
+        await page.goto(path, { waitUntil: "load" });
+        // The page's text is on the screen, whole: nothing took it away.
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(titleOf(path));
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        expect(
+          await page.evaluate(
+            () => document.querySelector("[role=main]")?.textContent?.length ?? 0,
+          ),
+        ).toBeGreaterThan(500);
+        // With its text from the .md file the page hydrates and works; without it, the page
+        // stays as the server wrote it.
+        if (hydrates) {
+          await expect(page.locator("html[data-hydrated]")).toHaveCount(1);
+        } else {
+          // Time for every script that did come to have run: the page is still not hydrated.
+          await page.waitForTimeout(1500);
+          await expect(page.locator("html[data-hydrated]")).toHaveCount(0);
+        }
+        // A link still goes to its page: in the page once it works, from the server otherwise.
+        const next = `${prefix(locale)}/docs/connect`;
+        await page.locator(`nav a[href="${next}"]:visible`).first().click();
+        await expect(page).toHaveURL(next);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(titleOf(next));
+      });
+    }
   }
 });

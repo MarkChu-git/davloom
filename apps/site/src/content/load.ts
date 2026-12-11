@@ -35,12 +35,18 @@ export const loadDocPage = async (page: DocPage, locale: Locale): Promise<void> 
 export const loadDocRoute = async (
   page: DocPage,
   locale: Locale,
-  { preload, href }: { readonly preload: boolean; readonly href: string },
+  {
+    preload,
+    href,
+    signal,
+  }: { readonly preload: boolean; readonly href: string; readonly signal?: AbortSignal },
 ): Promise<void> => {
   try {
     await loadDocPage(page, locale);
   } catch (error) {
     if (typeof window === "undefined" || preload) throw error;
+    // The reader moved on to another page meanwhile: this move is over, and that one stays.
+    if (signal?.aborted === true) return;
     window.location.assign(href);
     // The browser leaves for the page; the move in this one waits for nothing else.
     await new Promise<never>(() => undefined);
@@ -52,15 +58,22 @@ export const loadDocRoute = async (
  * page's own text, which the page renders from, and an MDX page's script, so its page hydrates at
  * once with the rest, not after it. A formula needs nothing: a hydrated page keeps the formulas the
  * server drew. The page shows its prerendered text meanwhile, so nothing moves on the screen.
+ *
+ * The text falls back to the page's `.md` file when its script cannot be fetched (docs.ts). When
+ * neither comes, or an MDX page's script does not, this never settles: React then keeps the
+ * prerendered page as it is, readable, with links that load each page from the server, and only
+ * the parts that need the page's code (the search, the color mode and language menus, the copy
+ * buttons) do nothing. A rejection here would have React drop the page and leave a blank window.
  */
 export const loadForHydration = async (pathname: string): Promise<void> => {
   const page = nav.pageByPath(withoutLocale(pathname));
   if (page === undefined) return;
   const locale = localeOfPath(pathname);
-  // A load that failed is tried once more before the page gives up hydrating, which leaves the
-  // prerendered page to read as it is.
-  const text = () => loadSource(page, locale).catch(() => loadSource(page, locale));
-  await Promise.all([text(), loadMdx(page, locale)]);
+  try {
+    await Promise.all([loadSource(page, locale), loadMdx(page, locale)]);
+  } catch {
+    await new Promise<never>(() => undefined);
+  }
 };
 
 /** A failed preload changes nothing: the move loads the same again. */

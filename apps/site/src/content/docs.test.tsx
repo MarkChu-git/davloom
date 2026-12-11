@@ -1,7 +1,7 @@
 import { createDocsContent, docsPageMeta } from "@davloom/docs-engine/content";
 import { buildDocsGraph, buildDocsGraphFromLinks } from "@davloom/docs-engine/graph";
 import { headingsOf } from "@davloom/docs-engine/headings";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LOCALES } from "../i18n/locale";
 import {
   allSources,
@@ -12,6 +12,7 @@ import {
   loadSource,
   sourceOf,
   titleOf,
+  withMarkdownFiles,
 } from "./docs";
 import { contentFile, docPath, DOC_PAGES, nav } from "./nav";
 
@@ -76,5 +77,33 @@ describe("the text of the documentation, loaded page by page", () => {
         );
       }
     }
+  });
+});
+
+describe("a page's text whose script cannot be fetched", () => {
+  const failing = { "apps/site/content/quickstart.md": () => Promise.reject(new Error("gone")) };
+
+  it("comes from the page's .md file, which holds the same text", async () => {
+    const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("# Setup"));
+    const [load] = Object.values(withMarkdownFiles(failing));
+    await expect(load?.()).resolves.toBe("# Setup");
+    expect(fetched).toHaveBeenCalledWith("/docs/quickstart.md");
+    fetched.mockRestore();
+  });
+
+  it("fails as the script did when the .md file does not come either", async () => {
+    const fetched = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("", { status: 503 }));
+    const [load] = Object.values(withMarkdownFiles(failing));
+    await expect(load?.()).rejects.toThrow("gone");
+    fetched.mockRestore();
+  });
+
+  it("fails as the script did for a file that has no page", async () => {
+    const [load] = Object.values(
+      withMarkdownFiles({ "docs/none.md": () => Promise.reject(new Error("gone")) }),
+    );
+    await expect(load?.()).rejects.toThrow("gone");
   });
 });

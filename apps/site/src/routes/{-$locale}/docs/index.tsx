@@ -10,11 +10,12 @@ import { DEFAULT_LOCALE, localeOfSegment } from "../../../i18n/locale";
 const first = pageBySlug("");
 
 export const Route = createFileRoute("/{-$locale}/docs/")({
-  loader: async ({ params, preload, location }) => {
+  loader: async ({ params, preload, location, abortController }) => {
     if (first !== undefined) {
       await loadDocRoute(first, localeOfSegment(params.locale) ?? DEFAULT_LOCALE, {
         preload,
         href: location.href,
+        signal: abortController.signal,
       });
     }
   },

@@ -46,9 +46,39 @@ const fromRoot = (path: string): string =>
 const byRoot = <T>(files: Readonly<Record<string, T>>): Record<string, T> =>
   Object.fromEntries(Object.entries(files).map(([path, value]) => [fromRoot(path), value]));
 
+/** The address of each file's `.md` copy, which the build writes with the same text. */
+const markdownFiles = new Map(
+  nav.locales.LOCALES.flatMap((locale) =>
+    nav.pages.map((page) => [nav.contentFile(page.file, locale), nav.markdownPath(page, locale)]),
+  ),
+);
+
+/**
+ * Each file's loader, with the file's `.md` copy as the way back when its script cannot be fetched:
+ * a browser that failed to import a script keeps that failure for the page (Chromium does), so
+ * asking for the same script again gets nothing, while the `.md` file is another address with the
+ * same text. On the server there is only the script.
+ */
+export const withMarkdownFiles = (
+  loaders: Readonly<Record<string, () => Promise<string>>>,
+): Record<string, () => Promise<string>> =>
+  Object.fromEntries(
+    Object.entries(loaders).map(([file, loadScript]) => [
+      file,
+      () =>
+        loadScript().catch(async (error: unknown) => {
+          const address = markdownFiles.get(file);
+          if (typeof window === "undefined" || address === undefined) throw error;
+          const response = await fetch(address);
+          if (!response.ok) throw error;
+          return response.text();
+        }),
+    ]),
+  );
+
 const content = createDocsContent(nav, {
   meta: byRoot(meta),
-  load: byRoot(load),
+  load: withMarkdownFiles(byRoot(load)),
   // The date of the last commit of each file, which the build looks up (vite.config.ts); there is
   // none where it was not, such as in the unit tests.
   updated: (file) =>

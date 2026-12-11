@@ -8,12 +8,13 @@ import { languageLinks, pageMeta } from "../../../i18n/head";
 import { DEFAULT_LOCALE, localeOfSegment } from "../../../i18n/locale";
 
 export const Route = createFileRoute("/{-$locale}/docs/$")({
-  loader: async ({ params, preload, location }) => {
+  loader: async ({ params, preload, location, abortController }) => {
     const page = pageBySlug(params["_splat"] ?? "");
     if (page === undefined) throw notFound();
     await loadDocRoute(page, localeOfSegment(params.locale) ?? DEFAULT_LOCALE, {
       preload,
       href: location.href,
+      signal: abortController.signal,
     });
     return page;
   },
