@@ -29,14 +29,18 @@ export default defineConfig({ plugins: [docsMdx(), react()] });
 
 ### 把页面交给引擎
 
-`import.meta.glob` 把每个页面的 Markdown 交给引擎（搜索和目录读的就是它），也把页面的脚本交给引擎，这个脚本只在该页面加载。
+`import.meta.glob` 把每个页面的概要（标题、各个标题的锚点和链接）交给引擎，每个页面都知道这些；也把每个页面的 Markdown 交给引擎（搜索和目录读的就是它），它只在某个页面要显示时才加载；还把页面的脚本交给引擎，这个脚本只在该页面加载。
 
 ```ts title="content/docs.ts"
 const mdxPages = createMdxPages(import.meta.glob("../content/**/*.mdx"));
+const mdxMeta = import.meta.glob("../content/**/*.mdx", {
+  query: "?docmeta",
+  import: "default",
+  eager: true,
+});
 const mdxSources = import.meta.glob("../content/**/*.mdx", {
   query: "?markdown",
   import: "default",
-  eager: true,
 });
 ```
 

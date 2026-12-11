@@ -3,12 +3,15 @@ import { mermaidSources } from "@davloom/docs-engine/build";
 import { hasMermaid } from "@davloom/docs-engine/mermaid";
 import { describe, expect, it } from "vitest";
 import { LOCALES } from "../i18n/locale";
-import { allSources, sourceOf } from "./docs";
+import { allSources, loadAllSources, sourceOf } from "./docs";
 import { mermaidHost, siteMermaid } from "./mermaid";
 import { MERMAID_SETTINGS, MERMAID_TOKENS } from "./mermaidSettings";
 import { pageBySlug } from "./nav";
 import { buildIndex } from "./search";
 import { llmsFullTxt } from "./seo";
+
+// The pages' text loads when a page shows it; these read every page's.
+await loadAllSources();
 
 const css = readFileSync(new URL("../theme/site.css", import.meta.url), "utf8");
 

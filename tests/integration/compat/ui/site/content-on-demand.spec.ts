@@ -1,0 +1,196 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { bar, DIST, openSidebar, prefix, type Locale } from "./site";
+
+// A page loads only the Markdown it shows: every page knows the titles, anchors and links of the
+// documentation, and the text of a page is a script of its own, which only that page loads.
+
+/** The scripts that hold the text of one page, by their address, with the page's title. */
+const CONTENT_CHUNKS: ReadonlyMap<string, string> = new Map(
+  readdirSync(resolve(DIST, "assets")).flatMap((name) => {
+    if (!name.endsWith(".js")) return [];
+    const code = readFileSync(resolve(DIST, "assets", name), "utf8");
+    const title = /^(?:var|const|let) \w+=(["'`])# ([^\n]*?)(?:\\n|\n)/.exec(code)?.[2];
+    return title === undefined ? [] : [[`/assets/${name}`, title] as const];
+  }),
+);
+
+/** The title of a page, from the Markdown file the build wrote for it. */
+const titleOf = (path: string): string => {
+  const markdown = readFileSync(resolve(DIST, `.${path}.md`), "utf8");
+  return /^# (.*)$/m.exec(markdown)?.[1] ?? "";
+};
+
+/** Whether an id is a heading's anchor, not one React made for a part of the page's frame. */
+const isAnchor = (id: string): boolean => id !== "" && !id.startsWith("_R_");
+
+/** The anchors of the headings of a page as the server wrote them. */
+const anchorsOf = (path: string): string[] =>
+  [...readFileSync(resolve(DIST, `.${path}.html`), "utf8").matchAll(/<h[1-6][^>]* id="([^"]+)"/g)]
+    .map((match) => match[1] ?? "")
+    .filter(isAnchor);
+
+/** The titles of the pages whose text the page asked for, from the moment this is called. */
+const contentRequests = (page: Page): string[] => {
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const title = CONTENT_CHUNKS.get(new URL(request.url()).pathname);
+    if (title !== undefined) asked.push(title);
+  });
+  return asked;
+};
+
+/** The chunk that holds a page's text. */
+const chunkOf = (path: string): string => {
+  const title = titleOf(path);
+  const found = [...CONTENT_CHUNKS].find(([, chunkTitle]) => chunkTitle === title)?.[0];
+  if (found === undefined) throw new Error(`No script holds the text of ${path}`);
+  return found;
+};
+
+/** Follows the sidebar's link to a page, as a reader does, without loading another document. */
+const follow = async (page: Page, locale: Locale, path: string) => {
+  const sidebar = await openSidebar(page, locale);
+  await sidebar.locator(`a[href="${path}"]`).first().click();
+  await expect(page).toHaveURL(path);
+};
+
+test("the page lists a script for the text of every page of the documentation, once each", () => {
+  // Every page in both languages has a title, and no two scripts hold the same page.
+  expect(CONTENT_CHUNKS.size).toBeGreaterThan(20);
+  expect(new Set(CONTENT_CHUNKS.values()).size).toBe(CONTENT_CHUNKS.size);
+});
+
+test.describe("a page that shows no documentation", () => {
+  for (const path of ["/", "/zh", "/reference", "/zh/reference", "/reference/post-keys"]) {
+    test(`loads the text of no page of the documentation: ${path}`, async ({ page }) => {
+      const asked = contentRequests(page);
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      expect(asked).toEqual([]);
+    });
+  }
+});
+
+test.describe("a page of the documentation", () => {
+  for (const path of ["/docs/quickstart", "/zh/docs/security"]) {
+    test(`loads its own text and no other page's: ${path}`, async ({ page }) => {
+      const asked = contentRequests(page);
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      expect(asked).toEqual([titleOf(path)]);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(titleOf(path));
+    });
+  }
+});
+
+test.describe("moving between pages of the documentation in the page", () => {
+  for (const locale of ["en", "zh-CN"] as const) {
+    const at = (base: string) => `${prefix(locale)}${base}`;
+    test(`loads each page's text and shows it whole, with its anchors, in ${locale}`, async ({
+      page,
+    }) => {
+      const asked = contentRequests(page);
+      await page.goto(at("/docs/quickstart"));
+      // A marker that a document the browser loads again would not have.
+      await page.evaluate(() => Object.assign(window, { stayed: true }));
+      for (const base of ["/docs/deployment/docker", "/docs/security", "/docs/connect"]) {
+        await follow(page, locale, at(base));
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(titleOf(at(base)));
+        await expect
+          .poll(async () =>
+            (
+              await page
+                .locator("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]")
+                .evaluateAll((headings) => headings.map((heading) => heading.id))
+            ).filter(isAnchor),
+          )
+          .toEqual(anchorsOf(at(base)));
+      }
+      expect(await page.evaluate(() => "stayed" in window)).toBe(true);
+      // Each page's text once, in the order the reader went, and nothing else.
+      expect(asked).toEqual(
+        ["/docs/quickstart", "/docs/deployment/docker", "/docs/security", "/docs/connect"].map(
+          (base) => titleOf(at(base)),
+        ),
+      );
+    });
+  }
+
+  test("moves to a heading of the page in the other language, and shows it", async ({ page }) => {
+    const anchors = anchorsOf("/docs/deployment/docker");
+    const zhAnchors = anchorsOf("/zh/docs/deployment/docker");
+    const index = Math.min(4, anchors.length - 1);
+    await page.goto(`/docs/deployment/docker#${anchors[index]}`);
+    await bar(page, "en").language.click();
+    await page.getByRole("menuitem", { name: "简体中文" }).click();
+    await expect(page).toHaveURL(`/zh/docs/deployment/docker#${zhAnchors[index]}`);
+    await expect(page.locator(`[id="${zhAnchors[index]}"]`)).toBeInViewport();
+  });
+
+  test("starts loading a page's text when a reader points at a link to it", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "a finger does not point before it presses");
+    const asked = contentRequests(page);
+    await page.goto("/docs/quickstart");
+    await page.waitForLoadState("networkidle");
+    const sidebar = await openSidebar(page, "en");
+    await sidebar.locator('a[href="/docs/deployment/release"]').first().hover();
+    await expect.poll(() => asked).toContain(titleOf("/docs/deployment/release"));
+  });
+});
+
+test.describe("a page whose text does not load on a move", () => {
+  // The aborted script fails its request, as each browser words it.
+  test.use({
+    expected: {
+      ignore: [
+        /net::ERR_FAILED|NS_ERROR_FAILURE|Blocked by Web Inspector|Load failed|aborted/i,
+        /Failed to fetch|error loading dynamically imported module|Importing a module script failed/i,
+      ],
+    },
+  });
+
+  for (const locale of ["en", "zh-CN"] as const) {
+    test(`is loaded whole from the server instead, in ${locale}`, async ({ page }) => {
+      const target = `${prefix(locale)}/docs/deployment/migration`;
+      const chunk = chunkOf(target);
+      // The script fails for as long as the reader stays in the document they started in: a
+      // pointer's preload and the move's own load both fail (a browser that caches a failed
+      // import fails the second without asking), and the page the server sends loads it.
+      let left = false;
+      let aborted = 0;
+      await page.route(
+        (url) => url.pathname === chunk,
+        (route) => {
+          if (left) return route.continue();
+          aborted += 1;
+          return route.abort();
+        },
+      );
+      await page.goto(`${prefix(locale)}/docs/quickstart`);
+      // A move inside the page changes the address too; only a new document fires this.
+      page.on("domcontentloaded", () => {
+        left = true;
+      });
+      await page.evaluate(() => Object.assign(window, { stayed: true }));
+      await follow(page, locale, target);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(titleOf(target));
+      expect(aborted).toBeGreaterThan(0);
+      // The browser loaded the page as a document: the one before it is gone.
+      await expect.poll(() => page.evaluate(() => "stayed" in window)).toBe(false);
+      await page.waitForSelector("html[data-hydrated]", { state: "attached" });
+      // The page works: a move from it loads the next page in the page.
+      await page.evaluate(() => Object.assign(window, { stayed: true }));
+      await follow(page, locale, `${prefix(locale)}/docs/connect`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+        titleOf(`${prefix(locale)}/docs/connect`),
+      );
+      expect(await page.evaluate(() => "stayed" in window)).toBe(true);
+    });
+  }
+});

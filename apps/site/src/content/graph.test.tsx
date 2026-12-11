@@ -1,7 +1,7 @@
 import { hrefAttributes } from "@davloom/docs-engine/graph";
 import { describe, expect, it } from "vitest";
 import type { Locale } from "../i18n/locale";
-import { sourceOf } from "./docs";
+import { loadAllSources, sourceOf } from "./docs";
 import { docsGraph } from "./graph";
 import {
   DOC_PAGES,
@@ -12,6 +12,9 @@ import {
   nav,
   pageBySlug,
 } from "./nav";
+
+// The pages' text loads when a page shows it; these read every page's.
+await loadAllSources();
 
 // The graph of this site's documentation: every page is a node, every link between two pages an
 // edge, in both languages, Markdown and MDX pages alike.

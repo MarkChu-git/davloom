@@ -1,6 +1,6 @@
 import { createDocsFinder } from "@davloom/docs-engine/search";
 import { OPERATIONS } from "../api/spec";
-import { allSources } from "./docs";
+import { allSources, loadAllSources } from "./docs";
 import { nav } from "./nav";
 import { buildIndex, operationEntries } from "./search";
 
@@ -14,3 +14,12 @@ export const find = createDocsFinder(nav, (locale) => [
   ...buildIndex(allSources(locale), locale),
   ...operationEntries(OPERATIONS, locale),
 ]);
+
+/**
+ * The search once the text of every page has loaded: the palette asks for it when a reader first
+ * reaches for the search, so a visit that never searches loads no page's text but its own.
+ */
+export const loadFind = async (): Promise<typeof find> => {
+  await loadAllSources();
+  return find;
+};

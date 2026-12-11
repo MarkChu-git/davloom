@@ -2,16 +2,19 @@ import { mathLinks } from "@davloom/docs-engine/math";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { DocView } from "../../../components/DocView";
 import { sourceOf, titleOf } from "../../../content/docs";
-import { loadDocPage } from "../../../content/load";
+import { loadDocRoute } from "../../../content/load";
 import { basePath, pageBySlug, pageText } from "../../../content/nav";
 import { languageLinks, pageMeta } from "../../../i18n/head";
 import { DEFAULT_LOCALE, localeOfSegment } from "../../../i18n/locale";
 
 export const Route = createFileRoute("/{-$locale}/docs/$")({
-  loader: async ({ params }) => {
+  loader: async ({ params, preload, location }) => {
     const page = pageBySlug(params["_splat"] ?? "");
     if (page === undefined) throw notFound();
-    await loadDocPage(page, localeOfSegment(params.locale) ?? DEFAULT_LOCALE);
+    await loadDocRoute(page, localeOfSegment(params.locale) ?? DEFAULT_LOCALE, {
+      preload,
+      href: location.href,
+    });
     return page;
   },
   head: ({ loaderData, params }) => {

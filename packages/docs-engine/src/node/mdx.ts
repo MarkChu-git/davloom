@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { compile, type CompileOptions } from "@mdx-js/mdx";
+import { docsPageMeta } from "../content/meta";
 import { remarkDocsBody } from "./mdxBody";
 import { markdownOfMdx } from "./mdxMarkdown";
 import { pageSourceFromDisk } from "./source";
@@ -16,6 +17,12 @@ export { markdownOfMdx };
 
 /** The query that asks for the Markdown of an MDX file instead of its page: `page.mdx?markdown`. */
 export const MARKDOWN_QUERY = "markdown";
+
+/**
+ * The query that asks for what every page needs to know of a file without its text (`docsPageMeta`
+ * of the Markdown `?markdown` gives): `page.md?docmeta`.
+ */
+export const META_QUERY = "docmeta";
 
 export interface DocsMdxOptions {
   /**
@@ -56,12 +63,19 @@ const watcherOf = (context: unknown): ((file: string) => void) | undefined => {
   };
 };
 
-/** The path of a module id and whether its query asks for Markdown. */
-export const readId = (id: string): { path: string; markdown: boolean; query: boolean } => {
+/** The path of a module id and whether its query asks for Markdown or for what a page knows of it. */
+export const readId = (
+  id: string,
+): { path: string; markdown: boolean; meta: boolean; query: boolean } => {
   const mark = id.indexOf("?");
-  if (mark === -1) return { path: id, markdown: false, query: false };
+  if (mark === -1) return { path: id, markdown: false, meta: false, query: false };
   const query = new URLSearchParams(id.slice(mark + 1));
-  return { path: id.slice(0, mark), markdown: query.has(MARKDOWN_QUERY), query: true };
+  return {
+    path: id.slice(0, mark),
+    markdown: query.has(MARKDOWN_QUERY),
+    meta: query.has(META_QUERY),
+    query: true,
+  };
 };
 
 /** Compiles one MDX file into the module of its page: a component, `default`. */
@@ -88,17 +102,18 @@ export const compileMdx = async (
 /**
  * The plugin. A file that ends in `.mdx` becomes a module whose `default` is its page, and
  * `file.mdx?markdown` a module whose `default` is the page's Markdown (`markdownOfMdx`), which is
- * what `import.meta.glob(..., { query: "?markdown", import: "default", eager: true })` gives
- * `createDocsContent`. `file.md?markdown` is a Markdown file's text with its includes taken in and
+ * what `import.meta.glob(..., { query: "?markdown", import: "default" })` gives `createDocsContent`
+ * (eager as its `sources`, or on demand as its `load`). `file.mdx?docmeta` is what every page needs
+ * to know of that Markdown (`docsPageMeta`), for its `meta`. `file.md?markdown` is a Markdown file's text with its includes taken in and
  * its frontmatter as its header (`pageSourceFromDisk`), for the same glob.
  */
 export const docsMdx = (options: DocsMdxOptions): DocsMdxPlugin => ({
   name: "davloom-docs-mdx",
   enforce: "pre",
   async load(id) {
-    const { path, markdown } = readId(id);
+    const { path, markdown, meta } = readId(id);
     const mdx = path.endsWith(".mdx");
-    if (!markdown || !(mdx || path.endsWith(".md"))) return null;
+    if (!(markdown || meta) || !(mdx || path.endsWith(".md"))) return null;
     const watch = (file: string) => this?.addWatchFile?.(file);
     watch(path);
     // A Markdown file's text as a page reads it, with its includes taken in and its frontmatter
@@ -106,7 +121,7 @@ export const docsMdx = (options: DocsMdxOptions): DocsMdxPlugin => ({
     // files it includes are watched too, so a change to one reloads the page.
     const source = pageSourceFromDisk(await readFile(path, "utf8"), path, options.root, watch);
     const text = mdx ? markdownOfMdx(source, path) : source;
-    return `export default ${JSON.stringify(text)};\n`;
+    return `export default ${JSON.stringify(meta ? docsPageMeta(text) : text)};\n`;
   },
   async transform(code, id) {
     const { path, query } = readId(id);

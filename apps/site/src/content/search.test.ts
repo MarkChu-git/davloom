@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allSources } from "./docs";
+import { allSources, loadAllSources } from "./docs";
 import { DOC_PAGES, docPath } from "./nav";
 import { OPERATIONS, referencePath } from "../api/spec";
 import {
@@ -10,6 +10,9 @@ import {
   sectionTexts,
   type SearchEntry,
 } from "./search";
+
+// The pages' text loads when a page shows it; these read every page's.
+await loadAllSources();
 
 const index = buildIndex(allSources());
 const byLabel = (entries: readonly SearchEntry[]) => entries.map((entry) => entry.label);

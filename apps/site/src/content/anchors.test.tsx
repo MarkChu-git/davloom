@@ -3,8 +3,11 @@ import { headingsOf } from "@davloom/docs-engine/headings";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { LOCALES } from "../i18n/locale";
-import { sourceOf } from "./docs";
+import { loadAllSources, sourceOf } from "./docs";
 import { DOC_PAGES } from "./nav";
+
+// The pages' text loads when a page shows it; these read every page's.
+await loadAllSources();
 
 afterEach(cleanup);
 
