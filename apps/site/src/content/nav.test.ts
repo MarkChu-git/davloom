@@ -5,7 +5,7 @@ import { headingsOf } from "@davloom/docs-engine/headings";
 import { flattenPages } from "@davloom/docs-engine/site";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { allSources, sourceOf, titleOf } from "./docs";
+import { allSources, loadAllSources, sourceOf, titleOf } from "./docs";
 import {
   DOC_GROUPS,
   DOC_PAGES,
@@ -19,6 +19,9 @@ import {
   resolveLink,
   rewriteLinks,
 } from "./nav";
+
+// The pages' text loads when a page shows it; these read every page's.
+await loadAllSources();
 
 const repositoryRoot = fileURLToPath(new URL("../../../..", import.meta.url));
 

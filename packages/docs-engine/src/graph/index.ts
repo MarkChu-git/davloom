@@ -4,11 +4,13 @@
 
 export {
   buildDocsGraph,
+  buildDocsGraphFromLinks,
   hrefAttributes,
   linkDestinations,
   linkedPages,
   neighboursOf,
   pageOfLink,
+  pagesOfLinks,
 } from "./graph";
 export type { DocsGraph, DocsGraphEdge, DocsGraphNeighbours, DocsGraphNode } from "./graph";
 export { DocsGraphIndex, DocsPageLinks } from "./GraphLinks";

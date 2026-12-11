@@ -1,6 +1,14 @@
 import { headingsOf } from "@davloom/docs-engine/headings";
 import { describe, expect, it } from "vitest";
-import { anchorAcross, anchorIn, errorCodesHref, settledFragment, sourceOf, titleOf } from "./docs";
+import {
+  anchorAcross,
+  anchorIn,
+  errorCodesHref,
+  loadAllSources,
+  settledFragment,
+  sourceOf,
+  titleOf,
+} from "./docs";
 import {
   DOC_PAGES,
   contentFile,
@@ -10,6 +18,9 @@ import {
   resolveLink,
   rewriteLinks,
 } from "./nav";
+
+// The pages' text loads when a page shows it; these read every page's.
+await loadAllSources();
 
 // The Chinese pages are translations, written apart from the English ones, so these tests hold
 // what a translation must keep: the structure, every piece of code, and every link.

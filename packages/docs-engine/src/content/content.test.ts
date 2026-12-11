@@ -6,7 +6,7 @@ import { withFrontmatter } from "../markdown/frontmatter";
 import { defineDocsSite } from "../site/config";
 import { TINY_SOURCES, tinyContent, tinyNav, tinySite, type TinyLocale } from "../site/fixture";
 import { createSiteNav } from "../site/nav";
-import { createDocsContent, firstHeading } from "./content";
+import { createDocsContent, docsPageMeta, firstHeading } from "./content";
 
 const { pages } = tinyNav;
 const [home, install, usage, config, faq] = pages;
@@ -351,5 +351,91 @@ describe("the languages a page can be read in", () => {
         }
       }
     }
+  });
+});
+
+describe("a site that loads a page's Markdown only when the page shows it", () => {
+  const meta = Object.fromEntries(
+    Object.entries(TINY_SOURCES).map(([file, text]) => [file, docsPageMeta(text)]),
+  );
+  /** The tiny site given as each page's metadata and a loader per file, with the loads it made. */
+  const onDemand = (failFirst: ReadonlySet<string> = new Set()) => {
+    const loads: string[] = [];
+    const failed = new Set<string>();
+    const load = Object.fromEntries(
+      Object.entries(TINY_SOURCES).map(([file, text]) => [
+        file,
+        async () => {
+          loads.push(file);
+          if (failFirst.has(file) && !failed.has(file)) {
+            failed.add(file);
+            throw new Error("offline");
+          }
+          return text;
+        },
+      ]),
+    );
+    return { content: createDocsContent(tinyNav, { meta, load }), loads };
+  };
+  const locales: readonly TinyLocale[] = ["en", "pt-BR"];
+
+  it("knows every title, anchor, link and language without loading any text", () => {
+    const { content, loads } = onDemand();
+    for (const locale of locales) {
+      for (const page of pages) {
+        expect(content.titleOf(page, locale)).toBe(tinyContent.titleOf(page, locale));
+        expect(content.linksOf(page, locale)).toEqual(tinyContent.linksOf(page, locale));
+        expect(content.shownLocale(page, locale)).toBe(tinyContent.shownLocale(page, locale));
+        for (const heading of headingsOf(tinyContent.sourceOf(page, locale))) {
+          for (const to of locales) {
+            expect(content.anchorAcross(page, locale, to, heading.id)).toBe(
+              tinyContent.anchorAcross(page, locale, to, heading.id),
+            );
+          }
+        }
+      }
+    }
+    expect(content.languageChoices("/pt-BR/docs/usage", "options")).toEqual(
+      tinyContent.languageChoices("/pt-BR/docs/usage", "options"),
+    );
+    expect(loads).toEqual([]);
+  });
+
+  it("gives a page's text once it has loaded, and loads each file once", async () => {
+    const { content, loads } = onDemand();
+    expect(content.hasSource(usage!, "pt-BR")).toBe(false);
+    expect(() => content.sourceOf(usage!, "pt-BR")).toThrow("has not loaded");
+    const [first, second] = await Promise.all([
+      content.loadSource(usage!, "pt-BR"),
+      content.loadSource(usage!, "pt-BR"),
+    ]);
+    expect(first).toBe(TINY_SOURCES["content/pt-BR/docs/usage.md"]);
+    expect(second).toBe(first);
+    expect(content.hasSource(usage!, "pt-BR")).toBe(true);
+    expect(content.sourceOf(usage!, "pt-BR")).toBe(first);
+    expect(content.hasSource(usage!, "en")).toBe(false);
+    await content.loadSource(usage!, "pt-BR");
+    expect(loads).toEqual(["content/pt-BR/docs/usage.md"]);
+  });
+
+  it("tries a load that failed again on the next call", async () => {
+    const { content, loads } = onDemand(new Set(["content/faq.md"]));
+    await expect(content.loadSource(faq!, "en")).rejects.toThrow("offline");
+    expect(content.hasSource(faq!, "en")).toBe(false);
+    await expect(content.loadSource(faq!, "en")).resolves.toBe(TINY_SOURCES["content/faq.md"]);
+    expect(loads).toEqual(["content/faq.md", "content/faq.md"]);
+  });
+
+  it("loads every page in every language for what reads them all", async () => {
+    const { content } = onDemand();
+    await content.loadAllSources();
+    for (const locale of locales) {
+      expect(content.allSources(locale)).toEqual(tinyContent.allSources(locale));
+    }
+  });
+
+  it("refuses a file that it has no loader for", async () => {
+    const content = createDocsContent(tinyNav, { meta });
+    await expect(content.loadSource(install!)).rejects.toThrow("cannot load the file");
   });
 });

@@ -33,15 +33,20 @@ export default defineConfig({ plugins: [docsMdx(), react()] });
 
 ### Give the engine the pages
 
-`import.meta.glob` gives the engine each page's Markdown, which the search and the table of contents
-read, and the page's script, which loads only on that page.
+`import.meta.glob` gives the engine what every page knows of each page (its title, the anchors of
+its headings and its links), each page's Markdown, which the search and the table of contents read
+and which loads only when a page shows it, and the page's script, which loads only on that page.
 
 ```ts title="content/docs.ts"
 const mdxPages = createMdxPages(import.meta.glob("../content/**/*.mdx"));
+const mdxMeta = import.meta.glob("../content/**/*.mdx", {
+  query: "?docmeta",
+  import: "default",
+  eager: true,
+});
 const mdxSources = import.meta.glob("../content/**/*.mdx", {
   query: "?markdown",
   import: "default",
-  eager: true,
 });
 ```
 

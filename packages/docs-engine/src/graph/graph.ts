@@ -107,10 +107,20 @@ export const linkedPages = <L extends string>(
   nav: SiteNav<L>,
   page: SitePage,
   markdown: string,
+): SitePage[] => pagesOfLinks(nav, page, linkDestinations(markdown));
+
+/**
+ * The pages a page's links go to, given the links as `linkDestinations` reads them from its
+ * Markdown: each once, in the order they first come in, and not the page itself.
+ */
+export const pagesOfLinks = <L extends string>(
+  nav: SiteNav<L>,
+  page: SitePage,
+  hrefs: readonly string[],
 ): SitePage[] => {
   const seen = new Set<string>([page.file]);
   const pages: SitePage[] = [];
-  for (const href of linkDestinations(markdown)) {
+  for (const href of hrefs) {
     const target = pageOfLink(nav, page.file, href);
     if (target === undefined || seen.has(target.file)) continue;
     seen.add(target.file);
@@ -129,6 +139,18 @@ export const buildDocsGraph = <L extends string>(
   nav: SiteNav<L>,
   sourceOf: (page: SitePage, locale: L) => string,
   locale: L = nav.locales.DEFAULT_LOCALE,
+): DocsGraph =>
+  buildDocsGraphFromLinks(nav, (page, at) => linkDestinations(sourceOf(page, at)), locale);
+
+/**
+ * `buildDocsGraph` from each page's links instead of its Markdown: `linksOf` gives them as
+ * `linkDestinations` reads them (`DocsContent.linksOf`), so a page that has not loaded the text of
+ * every other page still has the whole graph.
+ */
+export const buildDocsGraphFromLinks = <L extends string>(
+  nav: SiteNav<L>,
+  linksOf: (page: SitePage, locale: L) => readonly string[],
+  locale: L = nav.locales.DEFAULT_LOCALE,
 ): DocsGraph => {
   const nodes = nav.pages.map((page): DocsGraphNode => {
     const text = nav.pageText(page, locale);
@@ -142,7 +164,7 @@ export const buildDocsGraph = <L extends string>(
     };
   });
   const edges = nav.pages.flatMap((page) =>
-    linkedPages(nav, page, sourceOf(page, locale)).map((target): DocsGraphEdge => ({
+    pagesOfLinks(nav, page, linksOf(page, locale)).map((target): DocsGraphEdge => ({
       source: page.file,
       target: target.file,
     })),

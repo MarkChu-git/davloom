@@ -68,18 +68,18 @@ A site is a description and Markdown. `defineDocsSite` checks the description (i
 pages with one slug or file, or an address that is not one) and fills in the defaults; every other
 piece is made from it by a function that takes the one before.
 
-| Entry       | Function                                                         | What it makes                                                                                                                                                                                                                   |
-| ----------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `./site`    | `defineDocsSite(config)`                                         | The checked description, `DocsSite`.                                                                                                                                                                                            |
-| `./site`    | `createLocales(site.languages)`                                  | The languages and their addresses: `LOCALES`, `withLocale`, `localeOfPath`, `withoutLocale`, `localeOfSegment`, `rememberLanguage` and `LANGUAGE_SCRIPT`, the inline script that takes a reader to the language they chose.     |
-| `./site`    | `createSiteNav(site)`                                            | The navigation: `pages`, `groups`, `docPath`, `markdownPath`, `neighbours`, `pageBySlug`, `pageByPath`, `prerenderedPaths`, `pageText` and `groupTitle` in a language, `resolveLink`, `editUrl`, `feedbackUrl`, `assistantUrl`. |
-| `./site`    | `createHead(site)`                                               | The tags of a page's head: `languageLinks` (canonical and one alternate per language, plus the default) and `pageMeta` (title, description, Open Graph and Twitter).                                                            |
-| `./content` | `createDocsContent(nav, { sources, updated? })`                  | `sourceOf` and `titleOf` a page in a language, `allSources`, `anchorAcross` and `settledFragment` (a reader's heading anchor carried to another language), `languageChoices`, `lastUpdated`.                                    |
-| `./search`  | `buildIndex(nav, content.allSources(locale), locale)`            | The entries of a language's index; `searchIndex(entries, query)` ranks them.                                                                                                                                                    |
-| `./search`  | `createDocsFinder(nav, entries)`                                 | The `find(query, locale)` the chrome's palette calls; it builds each language's index once, on first use.                                                                                                                       |
-| `./seo`     | `createSeo(nav, { summary, full, extraPages?, extraSections? })` | `sitemapXml()`, `robotsTxt()`, `llmsTxt()` and `llmsFullTxt(sourceOf)`.                                                                                                                                                         |
-| `./build`   | `siteFiles`, `writeSiteFiles({ nav, seo, root, outDir })`        | The files written beside the prerendered pages: each page's Markdown in each language at its address plus `.md`, and the four above. Node and Bun only.                                                                         |
-| `./build`   | `gitFileDates(root, files)`                                      | The date of each file's last commit, for "last updated".                                                                                                                                                                        |
+| Entry       | Function                                                         | What it makes                                                                                                                                                                                                                                                                                       |
+| ----------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `./site`    | `defineDocsSite(config)`                                         | The checked description, `DocsSite`.                                                                                                                                                                                                                                                                |
+| `./site`    | `createLocales(site.languages)`                                  | The languages and their addresses: `LOCALES`, `withLocale`, `localeOfPath`, `withoutLocale`, `localeOfSegment`, `rememberLanguage` and `LANGUAGE_SCRIPT`, the inline script that takes a reader to the language they chose.                                                                         |
+| `./site`    | `createSiteNav(site)`                                            | The navigation: `pages`, `groups`, `docPath`, `markdownPath`, `neighbours`, `pageBySlug`, `pageByPath`, `prerenderedPaths`, `pageText` and `groupTitle` in a language, `resolveLink`, `editUrl`, `feedbackUrl`, `assistantUrl`.                                                                     |
+| `./site`    | `createHead(site)`                                               | The tags of a page's head: `languageLinks` (canonical and one alternate per language, plus the default) and `pageMeta` (title, description, Open Graph and Twitter).                                                                                                                                |
+| `./content` | `createDocsContent(nav, { sources?, meta?, load?, updated? })`   | `sourceOf` and `titleOf` a page in a language, `allSources`, `anchorAcross` and `settledFragment` (a reader's heading anchor carried to another language), `languageChoices`, `lastUpdated`; with `meta` and `load`, `loadSource`, `hasSource`, `loadAllSources` and `linksOf`, and `docsPageMeta`. |
+| `./search`  | `buildIndex(nav, content.allSources(locale), locale)`            | The entries of a language's index; `searchIndex(entries, query)` ranks them.                                                                                                                                                                                                                        |
+| `./search`  | `createDocsFinder(nav, entries)`                                 | The `find(query, locale)` the chrome's palette calls; it builds each language's index once, on first use.                                                                                                                                                                                           |
+| `./seo`     | `createSeo(nav, { summary, full, extraPages?, extraSections? })` | `sitemapXml()`, `robotsTxt()`, `llmsTxt()` and `llmsFullTxt(sourceOf)`.                                                                                                                                                                                                                             |
+| `./build`   | `siteFiles`, `writeSiteFiles({ nav, seo, root, outDir })`        | The files written beside the prerendered pages: each page's Markdown in each language at its address plus `.md`, and the four above. Node and Bun only.                                                                                                                                             |
+| `./build`   | `gitFileDates(root, files)`                                      | The date of each file's last commit, for "last updated".                                                                                                                                                                                                                                            |
 
 `./site` loads no Markdown and no search index, so a root route and a landing page can import it
 without pulling the renderer or the text of every page into their first script. `./content` holds the
@@ -100,7 +100,11 @@ when a reader first reaches for the search (the host's `search.load`).
 - **The Markdown**, as an object from file to text. The engine reads no file and uses no bundler
   feature, so the host passes what its bundler read (`import.meta.glob(..., { query: "?raw",
   eager: true })` in a Vite host). A page's text must be in it for each language, at the file
-  `nav.contentFile(page.file, locale)` names. There is no front matter: a page's title is its
+  `nav.contentFile(page.file, locale)` names. A host that ships each page's text only with that
+  page passes `meta` instead (what every page knows of each file: `docsPageMeta`, which the
+  `docsMdx` plugin's `?docmeta` query gives) and `load` (a loader per file, as
+  `import.meta.glob(..., { query: "?markdown", import: "default" })` gives), and awaits
+  `loadSource` before a page renders: in the route's loader, and before a prerendered page hydrates. There is no front matter: a page's title is its
   first heading and its description is in the configuration.
 - **Dates**, optionally: `updated(file)` of `createDocsContent`; `gitFileDates` finds them at build
   time.
@@ -170,7 +174,8 @@ To turn it on, a Vite host:
 
 1. adds `docsMdx()` before its other plugins in `vite.config.ts`;
 2. adds the `.mdx` files' Markdown to `createDocsContent`'s `sources`
-   (`import.meta.glob("…/*.mdx", { query: "?markdown", import: "default", eager: true })`), so the
+   (`import.meta.glob("…/*.mdx", { query: "?markdown", import: "default", eager: true })`), or
+   their `?docmeta` to its `meta` and their `?markdown` without `eager` to its `load`, so the
    navigation, the search, the table of contents, `sitemap.xml`, `llms.txt`, the last-updated date
    and the other language's fallback treat an MDX page as any page;
 3. makes `createMdxPages` from `import.meta.glob("…/*.mdx")`, awaits `load` in the docs route's

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { docsPageMeta } from "../content/meta";
 import { compileMdx, docsMdx, readId } from "./mdx";
 
 const made: string[] = [];
@@ -20,11 +21,15 @@ const PAGE = 'import A from "./a";\n\n# Title\n\n<Callout>\n\nText.\n\n</Callout
 
 describe("readId", () => {
   it.each([
-    ["/a/page.mdx", { path: "/a/page.mdx", markdown: false, query: false }],
-    ["/a/page.mdx?markdown", { path: "/a/page.mdx", markdown: true, query: true }],
-    ["/a/page.mdx?markdown&import", { path: "/a/page.mdx", markdown: true, query: true }],
-    ["/a/page.mdx?raw", { path: "/a/page.mdx", markdown: false, query: true }],
-    ["/a/page.md?markdown", { path: "/a/page.md", markdown: true, query: true }],
+    ["/a/page.mdx", { path: "/a/page.mdx", markdown: false, meta: false, query: false }],
+    ["/a/page.mdx?markdown", { path: "/a/page.mdx", markdown: true, meta: false, query: true }],
+    [
+      "/a/page.mdx?markdown&import",
+      { path: "/a/page.mdx", markdown: true, meta: false, query: true },
+    ],
+    ["/a/page.mdx?raw", { path: "/a/page.mdx", markdown: false, meta: false, query: true }],
+    ["/a/page.md?markdown", { path: "/a/page.md", markdown: true, meta: false, query: true }],
+    ["/a/page.md?docmeta", { path: "/a/page.md", markdown: false, meta: true, query: true }],
   ])("reads %s", (id, expected) => {
     expect(readId(id)).toEqual(expected);
   });
@@ -113,6 +118,23 @@ describe("docsMdx", () => {
     expect(addWatchFile).toHaveBeenCalledWith(file);
     expect(addWatchFile).toHaveBeenCalledWith(join(dirname(file), "note.md"));
   });
+
+  it.each(["page.md", "page.mdx"])(
+    "loads what a page knows of %s for ?docmeta, from the Markdown ?markdown gives",
+    async (name) => {
+      const file = scratch(name, "# Title\n\n## Part\n\nSee [the guide](./guide.md).\n");
+      const markdown = await plugin.load.call(undefined, `${file}?markdown`);
+      const text: unknown = JSON.parse(markdown?.slice("export default ".length, -2) ?? "null");
+      if (typeof text !== "string") throw new Error("The plugin gave no Markdown");
+      const meta = await plugin.load.call(undefined, `${file}?docmeta`);
+      expect(meta).toBe(`export default ${JSON.stringify(docsPageMeta(text))};\n`);
+      expect(docsPageMeta(text)).toEqual({
+        title: "Title",
+        anchors: [["title"], ["part"]],
+        links: ["./guide.md"],
+      });
+    },
+  );
 
   it("compiles an MDX page with its includes taken in, and watches the files they read", async () => {
     const file = scratch("page.mdx", "# Title\n\n<include>./note.md</include>\n");

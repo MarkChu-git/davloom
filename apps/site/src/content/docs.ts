@@ -1,31 +1,42 @@
-import { createDocsContent } from "@davloom/docs-engine/content";
+import { createDocsContent, type DocsPageMeta } from "@davloom/docs-engine/content";
 import type { Locale } from "../i18n/locale";
+import { isLeaving, watchingLeave } from "./leaving";
 import { nav, pageBySlug, docPath } from "./nav";
 
 // The Markdown files the navigation names (see nav.ts), by their path from the repository root.
-// They are read at build time, so the prerendered pages hold their text and the browser fetches
-// none. The glob lists them instead of taking all of docs/, so the notes that no page shows (CI,
-// findings, release notes) do not ship in the script of every visit. The engine's MDX plugin
-// (vite.config.ts) gives each with its includes taken in and its frontmatter as its header, so the
-// files a page includes (`_includes/`) ship in no script of their own.
-const sources = import.meta.glob<string>(
+// The glob lists them instead of taking all of docs/, so the notes that no page shows (CI, findings,
+// release notes) ship in no script. The engine's MDX plugin (vite.config.ts) gives each with its
+// includes taken in and its frontmatter as its header, so the files a page includes (`_includes/`)
+// ship in no script of their own.
+//
+// Every page ships what it needs to know of every file (`?docmeta`: title, heading anchors, links),
+// which is small; a file's text (`?markdown`) is a script of its own, which a page loads only when
+// it shows that file: the route's loader on the server and on a move, the router's `hydrate`
+// before a prerendered page hydrates (load.ts). The prerendered pages hold their text, so a
+// reader without scripts gets every page whole.
+const meta = import.meta.glob<DocsPageMeta>(
   [
     "../../../../docs/{api,security,i18n}.md",
     "../../../../docs/deployment/*.md",
     "../../../../docs/architecture/overview.md",
     "../../content/**/*.md",
     "!../../content/**/_includes/**",
+    "../../content/**/*.mdx",
   ],
-  { query: "?markdown", import: "default", eager: true },
+  { query: "?docmeta", import: "default", eager: true },
 );
 
-// The Markdown of the pages written in MDX, which the engine's MDX plugin makes (vite.config.ts),
-// for everything a Markdown page's text is read for. Their scripts are in pages.ts.
-const mdxSources = import.meta.glob<string>("../../content/**/*.mdx", {
-  query: "?markdown",
-  import: "default",
-  eager: true,
-});
+const load = import.meta.glob<string>(
+  [
+    "../../../../docs/{api,security,i18n}.md",
+    "../../../../docs/deployment/*.md",
+    "../../../../docs/architecture/overview.md",
+    "../../content/**/*.md",
+    "!../../content/**/_includes/**",
+    "../../content/**/*.mdx",
+  ],
+  { query: "?markdown", import: "default" },
+);
 
 declare const DAVLOOM_DOC_DATES: Readonly<Record<string, string>> | undefined;
 
@@ -36,16 +47,63 @@ const fromRoot = (path: string): string =>
 const byRoot = <T>(files: Readonly<Record<string, T>>): Record<string, T> =>
   Object.fromEntries(Object.entries(files).map(([path, value]) => [fromRoot(path), value]));
 
+/** The address of each file's `.md` copy, which the build writes with the same text. */
+const markdownFiles = new Map(
+  nav.locales.LOCALES.flatMap((locale) =>
+    nav.pages.map((page) => [nav.contentFile(page.file, locale), nav.markdownPath(page, locale)]),
+  ),
+);
+
+/**
+ * Each file's loader, with the file's `.md` copy as the way back when its script cannot be fetched:
+ * a browser that failed to import a script keeps that failure for the page (Chromium does), so
+ * asking for the same script again gets nothing, while the `.md` file is another address with the
+ * same text. On the server there is only the script.
+ */
+export const withMarkdownFiles = (
+  loaders: Readonly<Record<string, () => Promise<string>>>,
+): Record<string, () => Promise<string>> =>
+  Object.fromEntries(
+    Object.entries(loaders).map(([file, loadScript]) => [
+      file,
+      () =>
+        watchingLeave(loadScript).catch(async (error: unknown) => {
+          const address = markdownFiles.get(file);
+          // A script the browser cancelled because the page is going away needs no way back.
+          if (typeof window === "undefined" || address === undefined || isLeaving()) throw error;
+          const response = await fetch(address);
+          if (!response.ok) throw error;
+          return response.text();
+        }),
+    ]),
+  );
+
 const content = createDocsContent(nav, {
-  sources: { ...byRoot(sources), ...byRoot(mdxSources) },
+  meta: byRoot(meta),
+  load: withMarkdownFiles(byRoot(load)),
   // The date of the last commit of each file, which the build looks up (vite.config.ts); there is
   // none where it was not, such as in the unit tests.
   updated: (file) =>
     typeof DAVLOOM_DOC_DATES === "undefined" ? undefined : DAVLOOM_DOC_DATES[file],
 });
 
-/** The Markdown of a page in a language. A page the navigation lists always has its file in each. */
+/**
+ * The Markdown of a page in a language, once `loadSource` has loaded it. A page the navigation lists
+ * always has its file in each.
+ */
 export const sourceOf = content.sourceOf;
+
+/** Loads the Markdown of a page in a language; a load that failed is tried again by the next call. */
+export const loadSource = content.loadSource;
+
+/** Whether the Markdown of a page in a language has loaded. */
+export const hasSource = content.hasSource;
+
+/** Loads the Markdown of every page in every language, for what reads them all (the search). */
+export const loadAllSources = content.loadAllSources;
+
+/** A page's links in a language, which every page knows without loading the page's text. */
+export const linksOf = content.linksOf;
 
 /** The page's own title: its first heading. */
 export const titleOf = content.titleOf;

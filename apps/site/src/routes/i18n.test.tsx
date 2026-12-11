@@ -4,7 +4,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { OPERATIONS, referencePath } from "../api/spec";
-import { sourceOf, titleOf } from "../content/docs";
+import { loadAllSources, sourceOf, titleOf } from "../content/docs";
 import { DOC_PAGES, docPath, neighbours, pageBySlug, pageText } from "../content/nav";
 import { languageLinks } from "../i18n/head";
 import { LANGUAGE_STORAGE_KEY } from "../i18n/locale";
@@ -12,6 +12,9 @@ import { operationText } from "../i18n/messages/content";
 import { zhCN } from "../i18n/messages/zh-CN";
 import { getRouter } from "../router";
 import { openSite, setUpSite } from "../testing";
+
+// The pages' text loads when a page shows it; these read every page's.
+await loadAllSources();
 
 setUpSite();
 

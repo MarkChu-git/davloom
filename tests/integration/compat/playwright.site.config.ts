@@ -35,6 +35,7 @@ const EVERYWHERE = [
   "mdx.spec.ts",
   "graph.spec.ts",
   "sidebar-tree.spec.ts",
+  "content-on-demand.spec.ts",
 ];
 
 /**

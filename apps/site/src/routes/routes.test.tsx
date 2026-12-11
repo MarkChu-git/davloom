@@ -3,11 +3,14 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { OPERATIONS, operationBySlug, operationNeighbours, referencePath } from "../api/spec";
-import { titleOf } from "../content/docs";
+import { loadAllSources, titleOf } from "../content/docs";
 import { DOC_PAGES, docPath, neighbours } from "../content/nav";
 import { setAppearanceMode } from "../components/appearance";
 import { getRouter } from "../router";
 import { openSite, setUpSite } from "../testing";
+
+// The pages' text loads when a page shows it; these read every page's.
+await loadAllSources();
 
 setUpSite();
 
