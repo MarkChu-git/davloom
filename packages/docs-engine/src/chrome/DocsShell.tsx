@@ -8,6 +8,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentType,
@@ -66,7 +67,10 @@ interface PaletteProps {
  */
 const loading = new WeakMap<DocsSearchHost, Promise<ComponentType<PaletteProps>>>();
 
-/** The palette over a host's index, loaded once for each host. */
+/**
+ * The palette over a host's index, loaded once for each host. A load that failed is forgotten, so
+ * the next search asks again instead of staying without a palette until the page is reloaded.
+ */
 const loadPalette = (search: DocsSearchHost): Promise<ComponentType<PaletteProps>> => {
   const started = loading.get(search);
   if (started !== undefined) return started;
@@ -77,6 +81,8 @@ const loadPalette = (search: DocsSearchHost): Promise<ComponentType<PaletteProps
     },
   );
   loading.set(search, load);
+  // Until it settles, `load` is what the map holds for the host: nothing else is put there.
+  load.catch(() => loading.delete(search));
   return load;
 };
 
@@ -290,8 +296,33 @@ export const DocsShell = ({
   const bannerReady = useCallback(() => readyPart("banner"), [readyPart]);
   const footerReady = useCallback(() => readyPart("footer"), [readyPart]);
   useEffect(frameReady, [frameReady]);
-  const entries =
-    navigation === undefined ? undefined : <NavEntries entries={navigation.entries} />;
+  // The parts hydrated later, each made once for the props it shows. A part still waiting to
+  // hydrate (for code that loads apart, such as a lazy footer) that the frame's own changes (the
+  // search opening, the menu) handed a new element would be drawn again from nothing, and show
+  // nothing until its code came; the same element leaves it as the prerendered page has it.
+  const navEntries = navigation?.entries;
+  const banner = navigation?.banner;
+  const footer = navigation?.footer;
+  const hasNavigation = navigation !== undefined;
+  const entries = useMemo(
+    () => (navEntries === undefined ? undefined : <NavEntries entries={navEntries} />),
+    [navEntries],
+  );
+  const menuBanner = useMemo(() => <Later>{banner}</Later>, [banner]);
+  const menuFooter = useMemo(() => <Later>{footer}</Later>, [footer]);
+  const sideBanner = useMemo(
+    () => (banner === undefined ? undefined : <Later onReady={bannerReady}>{banner}</Later>),
+    [banner, bannerReady],
+  );
+  const sideFooter = useMemo(
+    () => (footer === undefined ? undefined : <Later onReady={footerReady}>{footer}</Later>),
+    [footer, footerReady],
+  );
+  const sideList = useMemo(
+    () => <Later onReady={listReady}>{entries}</Later>,
+    [entries, listReady],
+  );
+  const body = useMemo(() => <Later onReady={pageReady}>{children}</Later>, [children, pageReady]);
   const searchEnabled = search.enabled !== false;
   return (
     <>
@@ -337,13 +368,13 @@ export const DocsShell = ({
                   onOpenChange={(isOpen) => setMenuPath(isOpen ? path : undefined)}
                   links={placed.menu}
                 >
-                  {navigation === undefined ? undefined : (
+                  {hasNavigation ? (
                     <>
-                      <Later>{navigation.banner}</Later>
+                      {menuBanner}
                       {entries}
-                      <Later>{navigation.footer}</Later>
+                      {menuFooter}
                     </>
-                  )}
+                  ) : undefined}
                 </NavMenu>
               </>
             }
@@ -354,23 +385,15 @@ export const DocsShell = ({
             <SideNav
               aria-label={navigation.label}
               xstyle={styles.sideNav}
-              topContent={
-                navigation.banner === undefined ? undefined : (
-                  <Later onReady={bannerReady}>{navigation.banner}</Later>
-                )
-              }
-              footer={
-                navigation.footer === undefined ? undefined : (
-                  <Later onReady={footerReady}>{navigation.footer}</Later>
-                )
-              }
+              topContent={sideBanner}
+              footer={sideFooter}
             >
-              <Later onReady={listReady}>{entries}</Later>
+              {sideList}
             </SideNav>
           )
         }
       >
-        <Later onReady={pageReady}>{children}</Later>
+        {body}
       </AppShell>
       {Palette === undefined ? null : (
         <Palette isOpen={isSearching} onOpenChange={setIsSearching} />

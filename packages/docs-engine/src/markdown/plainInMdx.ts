@@ -39,11 +39,50 @@ const tickRun = (text: string, at: number): number => {
   return end - at;
 };
 
+const SPACE = /\s/;
+const DIGIT = /\d/;
+
 /**
- * The ranges of a paragraph that are code spans: a run of backticks to the next run of as many. Where
- * each run closes is looked up by its length, a cursor for each going only forward: one pass.
+ * Where the formula that starts at `at` (`$…$`) ends, read as the renderer reads one, or -1. Not
+ * after a digit, not before a blank or another `$`; it ends at the next `$` on the line that is not
+ * escaped, unless a blank comes before that `$`, or a `$` or a digit after it.
  */
-const codeSpans = (line: string): [number, number][] => {
+const formulaEnd = (text: string, at: number): number => {
+  const next = text[at + 1];
+  if (
+    text[at] !== "$" ||
+    isEscaped(text, at) ||
+    text[at - 1] === "$" ||
+    next === undefined ||
+    next === "$" ||
+    SPACE.test(next) ||
+    DIGIT.test(text[at - 1] ?? "")
+  ) {
+    return -1;
+  }
+  for (let index = at + 1; index < text.length; index++) {
+    if (text[index] === "\n") return -1;
+    if (text[index] !== "$" || isEscaped(text, index)) continue;
+    const before = text.charAt(index - 1);
+    const after = text.charAt(index + 1);
+    return before === "$" || after === "$" || SPACE.test(before) || DIGIT.test(after) ? -1 : index;
+  }
+  return -1;
+};
+
+/** The pieces of a paragraph that are not text: its code spans and its formulas. */
+interface Inline {
+  readonly code: [number, number][];
+  readonly math: [number, number][];
+}
+
+/**
+ * The code spans and formulas of a paragraph, read from the start as the renderer reads them: a run
+ * of backticks to the next run of as many, and a formula from a `$` to the `$` that ends it, whichever
+ * starts first. Where each run closes is looked up by its length, a cursor for each going only
+ * forward: one pass.
+ */
+const inlineSpans = (line: string): Inline => {
   const runs = new Map<number, number[]>();
   for (let at = 0; at < line.length;) {
     const length = tickRun(line, at);
@@ -58,7 +97,14 @@ const codeSpans = (line: string): [number, number][] => {
   }
   const cursors = new Map<number, number>();
   const spans: [number, number][] = [];
+  const math: [number, number][] = [];
   for (let at = 0; at < line.length;) {
+    if (line[at] === "$") {
+      const end = formulaEnd(line, at);
+      if (end !== -1) math.push([at, end + 1]);
+      at = end === -1 ? at + 1 : end + 1;
+      continue;
+    }
     const length = tickRun(line, at);
     // An escaped backtick opens nothing; the rest of its run may.
     if (length === 0 || (isEscaped(line, at) && length === 1)) {
@@ -69,9 +115,9 @@ const codeSpans = (line: string): [number, number][] => {
     const open = length - (start - at);
     const list = runs.get(open) ?? [];
     let cursor = cursors.get(open) ?? 0;
-    while (cursor < list.length && (list[cursor] ?? 0) < start + open) cursor++;
+    let close = list[cursor];
+    while (close !== undefined && close < start + open) close = list[++cursor];
     cursors.set(open, cursor);
-    const close = list[cursor];
     if (close === undefined) {
       at += length;
       continue;
@@ -79,7 +125,7 @@ const codeSpans = (line: string): [number, number][] => {
     spans.push([start, close + open]);
     at = close + open;
   }
-  return spans;
+  return { code: spans, math };
 };
 
 /** A plain tag at the start of a line, such as `<z>` or `</z>`, which MDX reads on past. */
@@ -134,11 +180,99 @@ export const directivesInMdx = (markdown: string): string => {
 /** How many times `$$` is written in a text. */
 const displayMarks = (text: string): number => text.split("$$").length - 1;
 
+/** Positions, in order, put with the line they fall on, given where each line starts: one pass. */
+const byLine = (positions: readonly number[], starts: readonly number[]): number[][] => {
+  const out: number[][] = starts.map(() => []);
+  let line = 0;
+  for (const position of positions) {
+    while ((starts[line + 1] ?? Infinity) <= position) line++;
+    out[line]?.push(position);
+  }
+  return out;
+};
+
+/** A line that could start or end a code fence, at any depth: a formula's lines hold none. */
+const FENCE_LIKE = /^\s*(?:`{3}|~{3})/;
+
+/**
+ * The lines of each formula written as a block, found as the renderer finds them outside code: a
+ * line that is `$$ … $$`, or a line that is `$$` to the next such line, with something between (one
+ * interrupts a paragraph, too). `lines` holds them; `unsure` the first line of one with a fence or
+ * a container line inside, which the engine and MDX read apart from the renderer.
+ */
+const displayMathLines = (
+  lines: readonly string[],
+): { readonly lines: Set<number>; readonly unsure: Set<number>; readonly lostFrom: number } => {
+  const found = new Set<number>();
+  const unsure = new Set<number>();
+  let fence: string | undefined;
+  // Whether the lines since the last blank one hold a list item, a quote or an indented line, where
+  // the renderer may read a `$$` as more of a paragraph inside a list item or a quote.
+  let nested = false;
+  // The last line of the formula read last: the lines up to it are read.
+  let skipTo = -1;
+  for (const [index, line] of lines.entries()) {
+    if (index <= skipTo) continue;
+    const before = fence;
+    fence = fenceAfter(line, fence);
+    const trimmed = line.trim();
+    if (before !== undefined || fence !== undefined || trimmed === "") {
+      nested = false;
+      continue;
+    }
+    const single = trimmed.length > 4 && trimmed.startsWith("$$") && trimmed.endsWith("$$");
+    if ((single || trimmed === "$$") && (nested || line !== line.trimStart())) {
+      // From here on, which `$$` the renderer pairs with which is not known: the lines between
+      // any two are left to the checks of the lines with `$$` on them.
+      return { lines: found, unsure, lostFrom: index };
+    }
+    if (BLOCK_START.test(line) || QUOTE.test(line) || line !== line.trimStart()) nested = true;
+    if (single) {
+      if (trimmed.slice(2, -2).trim() !== "") found.add(index);
+      continue;
+    }
+    if (trimmed !== "$$") continue;
+    const end = lines.findIndex((text, next) => next > index && text.trim() === "$$");
+    if (
+      end === -1 ||
+      lines
+        .slice(index + 1, end)
+        .join("\n")
+        .trim() === ""
+    )
+      continue;
+    const body = lines.slice(index + 1, end);
+    if (body.some((text) => FENCE_LIKE.test(text) || text.trimStart().startsWith(":::"))) {
+      unsure.add(index);
+    }
+    for (let k = index; k <= end; k++) found.add(k);
+    skipTo = end;
+    nested = false;
+  }
+  return { lines: found, unsure, lostFrom: lines.length };
+};
+
+/** The backtick runs of a line: where each starts, how long it is, and whether it is escaped. */
+const tickRuns = (line: string): { at: number; length: number; escaped: boolean }[] => {
+  const runs: { at: number; length: number; escaped: boolean }[] = [];
+  for (let at = 0; at < line.length;) {
+    const length = tickRun(line, at);
+    if (length === 0) {
+      at++;
+      continue;
+    }
+    runs.push({ at, length, escaped: isEscaped(line, at) });
+    at += length;
+  }
+  return runs;
+};
+
 /**
  * An included Markdown file, already expanded, as text an MDX page reads the same: a backslash
- * before each `{`, `}` and `<` outside code fences and code spans. A formula (between dollar signs)
- * or a link address in angle brackets beside such a character cannot be kept the same, as a
- * backslash would change the formula or the address: that line is given back instead.
+ * before each `{`, `}` and `<`, and each backtick that opens no code, outside code fences, code spans
+ * and formulas. A formula (between dollar signs) holding a brace or an angle bracket, or a link
+ * address in angle brackets beside such a character, cannot be kept the same, as a backslash would
+ * change the formula or the address: that line is given back instead.
  */
 export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
   const lines = markdown.split("\n");
@@ -148,22 +282,33 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
   let fence: string | undefined;
   // The lines of the paragraph being read: a code span may run over several of them.
   let block: number[] = [];
+  // In `flush`, `block`, the lines of what it gives back and what `byLine` puts with them hold one
+  // entry for each line of the paragraph, in order: the `!` below are those entries.
   // The lines on which MDX would end a code span that runs onto them (see `flush`).
   const spanBreaks = new Set<number>();
+  // The lines with a formula that holds a brace or an angle bracket, which MDX reads as code.
+  const formulaCode = new Set<number>();
+  // The lines where a backslash put in might fall inside a formula the renderer reads (see `flush`).
+  const dollarRisk = new Set<number>();
+  // Where the backtick runs inside formulas start, as `line:column` of the text given back.
+  const formulaTicks = new Set<string>();
+  // The same, as `line:column` of the file as written.
+  const writtenTicks = new Set<string>();
+  const { lines: mathLines, unsure: mathUnsure, lostFrom } = displayMathLines(lines);
   const flush = (): void => {
     if (block.length === 0) return;
-    const joined = block.map((index) => lines[index] ?? "").join("\n");
+    const joined = block.map((index) => lines[index]!).join("\n");
     let out = "";
     let text = "";
     let at = 0;
-    const spans = codeSpans(joined);
+    const { code: spans, math } = inlineSpans(joined);
     // A line after the first that starts with `<` inside a code span: MDX reads the start of the
     // line as a tag, and unless it is a plain one (`<z>`) with text after it, the tag ends the
     // paragraph, and the span with it, or MDX stops at it (`<!--`, `<https://…>`). No backslash
     // can go inside code to stop it.
     let lineStart = 0;
     for (const [k, index] of block.entries()) {
-      const line = lines[index] ?? "";
+      const line = lines[index]!;
       if (k > 0) {
         const lead = line.length - line.replace(QUOTE, "").replace(/^ {0,3}/, "").length;
         const first = lineStart + lead;
@@ -179,12 +324,40 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
       }
       lineStart += line.length + 1;
     }
+    // Where, in the paragraph, a backslash was put, a `$` that starts no formula stands, and a
+    // formula holds a brace or an angle bracket; and where, in `out`, a formula's backticks start.
+    const escapes: number[] = [];
+    const dollars: number[] = [];
+    const mathCode: number[] = [];
+    const ticks: number[] = [];
+    const written: number[] = [];
+    let formula = 0;
     for (const [start, end] of [...spans, [joined.length, joined.length] as [number, number]]) {
       const piece = joined.slice(at, start);
       text += piece;
       for (let offset = 0; offset < piece.length; offset++) {
-        const ch = piece[offset] ?? "";
-        out += ESCAPED.includes(ch) && !isEscaped(piece, offset) ? `\\${ch}` : ch;
+        const ch = piece.charAt(offset);
+        const position = at + offset;
+        while ((math[formula]?.[1] ?? Infinity) <= position) formula++;
+        const escaped = isEscaped(piece, offset);
+        if ((math[formula]?.[0] ?? Infinity) <= position) {
+          // Inside a formula a backslash would change it, so nothing is escaped there: a brace
+          // stops the build below, and a backtick stays bare unless MDX could pair it (see below).
+          if (MDX_ONLY.includes(ch) && !escaped) mathCode.push(position);
+          if (ch === "`" && piece[offset - 1] !== "`") {
+            ticks.push(out.length);
+            written.push(position);
+          }
+          out += ch;
+          continue;
+        }
+        if (ch === "$" && !escaped) dollars.push(position);
+        if (ESCAPED.includes(ch) && !escaped) {
+          escapes.push(position);
+          out += `\\${ch}`;
+        } else {
+          out += ch;
+        }
       }
       out += joined.slice(start, end);
       // Code holds no text to check, only its line breaks, so the lines stay in step.
@@ -193,14 +366,55 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
     }
     const outLines = out.split("\n");
     const textLines = text.split("\n");
+    const starts: number[] = [];
+    const outStarts: number[] = [];
+    let joinedAt = 0;
+    let outAt = 0;
     for (const [k, index] of block.entries()) {
-      outs[index] = outLines[k] ?? "";
-      texts[index] = textLines[k] ?? "";
+      outs[index] = outLines[k]!;
+      texts[index] = textLines[k]!;
+      starts.push(joinedAt);
+      outStarts.push(outAt);
+      joinedAt += lines[index]!.length + 1;
+      outAt += outLines[k]!.length + 1;
+    }
+    const escapesBy = byLine(escapes, starts);
+    const dollarsBy = byLine(dollars, starts);
+    const mathBy = byLine(
+      math.map(([start]) => start),
+      starts,
+    );
+    const mathCodeBy = byLine(mathCode, starts);
+    // The renderer reads a `$` inside a link, or a citation, apart from the rest of the paragraph,
+    // so where one stands beside a `$`, the formulas and the code spans read here may not be its own:
+    // a backslash anywhere in the paragraph could fall inside either.
+    const linked = block.some(
+      (index, k) => /[\]【]/.test(texts[index]!) && dollarsBy[k]!.length + mathBy[k]!.length > 0,
+    );
+    for (const [k, index] of block.entries()) {
+      if (mathCodeBy[k]!.length > 0) formulaCode.add(index);
+      const added = escapesBy[k]!;
+      if (added.length === 0) continue;
+      // A backslash between two dollar signs that start no formula here could still fall inside
+      // one the renderer reads.
+      const stray = dollarsBy[k]!;
+      const first = stray[0] ?? Infinity;
+      const last = stray.at(-1) ?? -Infinity;
+      if (linked || added.some((e) => first < e && e < last)) dollarRisk.add(index);
+    }
+    for (const [k, positions] of byLine(ticks, outStarts).entries()) {
+      for (const position of positions) {
+        formulaTicks.add(`${block[k]!}:${position - outStarts[k]!}`);
+      }
+    }
+    for (const [k, positions] of byLine(written, starts).entries()) {
+      for (const position of positions) {
+        writtenTicks.add(`${block[k]!}:${position - starts[k]!}`);
+      }
     }
     block = [];
   };
-  // The lines that open a container (`:::warning{title="…"}`), which the engine reads, not MDX.
-  const directives = new Set<number>();
+  // The lines that read as a container once their escaped braces are taken as braces.
   const lookalikes = new Set<number>();
   // The lines of a `:::files` or `:::cards` body that hold an escaped character, which the engine
   // shows with its backslash and `directivesInMdx` cannot tell from the ones added here.
@@ -217,6 +431,18 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
     const content = !inCode && QUOTE.test(line) ? line.replace(QUOTE, "") : undefined;
     const quoteBefore = quoteFence;
     quoteFence = content === undefined ? undefined : fenceAfter(content, quoteFence);
+    if (!inCode && mathLines.has(index)) {
+      // A formula written as a block stays as written: a backslash would change it.
+      flush();
+      for (let at = 0; at < line.length; at++) {
+        if (MDX_ONLY.includes(line.charAt(at)) && !isEscaped(line, at)) formulaCode.add(index);
+      }
+      for (const run of tickRuns(line)) {
+        formulaTicks.add(`${index}:${run.at}`);
+        writtenTicks.add(`${index}:${run.at}`);
+      }
+      continue;
+    }
     const first = lines[block[0] ?? -1];
     // A fence, a blank line and a heading end a paragraph; a heading is one of its own.
     if (
@@ -238,7 +464,9 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
       raw = 1;
     }
     // Text written to look like a container with escaped braces (`:::tip\{x\}`) would be one in an
-    // MDX page, where that is how a container is written.
+    // MDX page, where that is how a container is written. A container line with an escaped brace or angle
+    // bracket is one of these, too: taking the backslash before a `{`, `}` or `<` out of it changes
+    // neither its name, nor where its label and its braces end.
     if (/\\[{}<]/.test(line) && matchDirective(line.replaceAll(/\\([{}<])/g, "$1")) !== undefined) {
       lookalikes.add(index);
     }
@@ -252,9 +480,8 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
       open++;
       // Every brace and angle bracket of the line escaped, so MDX reads it as text, and
       // `directivesInMdx` gives the engine the line as written. One already escaped could not be
-      // told apart from those, so such a line stops the build.
+      // told apart from those, so such a line stops the build (`lookalikes`).
       flush();
-      directives.add(index);
       outs[index] = line.replaceAll(/[{}<]/g, (ch) => `\\${ch}`);
     } else if (atxHeading(line) !== undefined) {
       flush();
@@ -283,7 +510,58 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
   }
   flush();
 
+  // MDX reads no formulas, so it can read a backtick in one as an end of a code span, with another
+  // run of as many backticks in its paragraph, which runs on past a container's lines: the runs to
+  // look for are those up to a blank line or a fence. An escaped run can still close a span, and the
+  // rest of it open one: it counts as both lengths.
+  // The file as written is looked at the same way: the check the build runs after this one reads it
+  // without formulas, too. Any other run of as many backticks in the paragraph, before or after,
+  // could pair with one in a formula when formulas are not read, so none may be there.
+  const pairedTicks = new Set<number>();
+  for (const [text, inFormula] of [
+    [outs, formulaTicks],
+    [lines, writtenTicks],
+  ] as const) {
+    let runs: { index: number; opens: number; length: number; formula: boolean }[] = [];
+    const settle = (): void => {
+      const counts = new Map<number, number>();
+      const count = (length: number, by: number): void => {
+        counts.set(length, (counts.get(length) ?? 0) + by);
+      };
+      for (const run of runs) {
+        count(run.length, 1);
+        if (run.opens > 0 && run.opens !== run.length) count(run.opens, 1);
+      }
+      for (const run of runs) {
+        if (!run.formula || run.opens === 0) continue;
+        // The run itself counts once at the length it opens with.
+        // Counted above, at its length or at the length it opens with.
+        if (counts.get(run.opens)! > 1) pairedTicks.add(run.index);
+      }
+      runs = [];
+    };
+    for (const [index, line] of text.entries()) {
+      if (line.trim() === "" || fenceAfter(line, undefined) !== undefined) {
+        settle();
+        continue;
+      }
+      for (const run of tickRuns(line)) {
+        runs.push({
+          index,
+          opens: run.escaped ? run.length - 1 : run.length,
+          length: run.length,
+          formula: inFormula.has(`${index}:${run.at}`),
+        });
+      }
+    }
+    settle();
+  }
+
   let inDisplayMath = false;
+  // From `lostFrom` on, any line between two with `$$` on them may be inside a formula.
+  let lastMark = -1;
+  for (const [index, line] of lines.entries()) if (line.includes("$$")) lastMark = index;
+  let markSeen = false;
   for (const [index, line] of lines.entries()) {
     if (lookalikes.has(index)) {
       return {
@@ -306,23 +584,55 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
           "a line of a :::files or :::cards list holds an escaped {, } or <, which that list shows with its backslash and an MDX page cannot; write it without the backslash",
       };
     }
-    if (directives.has(index) && /\\[{}<]/.test(line)) {
+    if (mathUnsure.has(index)) {
       return {
         line: index + 1,
         reason:
-          "a container line holds an escaped {, } or <, which an MDX page cannot keep apart from its attributes; write it without the backslash",
+          "a formula written between $$ lines holds a code fence or a container line, which an MDX page reads " +
+          "apart from the formula; take that line out of the formula, or move the formula into the .mdx page",
       };
     }
-    const text = texts[index] ?? "";
-    const opensMath = displayMarks(text) % 2 === 1;
-    const touched = outs[index] !== line;
-    if (touched && (inDisplayMath || opensMath || text.includes("$"))) {
+    if (formulaCode.has(index)) {
       return {
         line: index + 1,
         reason:
-          "a formula or a dollar sign is on a line with {, } or <, which an MDX page reads as code, " +
-          "or with a backtick that starts no code, which it could read as the start of some; " +
-          "write \\$ for a dollar sign, \\` for the backtick, or move the formula into the .mdx page and escape its braces there",
+          "a formula holds {, } or <, which an MDX page reads as code, and a backslash would change the formula; " +
+          "move the formula into the .mdx page and escape its braces there",
+      };
+    }
+    if (pairedTicks.has(index)) {
+      return {
+        line: index + 1,
+        reason:
+          "a formula holds a backtick, and an MDX page, which reads no formulas, could take it and another run of as " +
+          "many backticks in the same paragraph as the ends of a piece of code; put a blank line between the formula " +
+          "and the other backticks, or move the formula into the .mdx page",
+      };
+    }
+    const text = texts[index]!;
+    // A line that is `$$` alone is read above as the renderer reads it, so it opens nothing here;
+    // one elsewhere, as in a quote or a list item, opens what may be a formula, whose lines must
+    // then stay as written, up to the next `$$`.
+    const opensMath = displayMarks(text) % 2 === 1 && (inDisplayMath || line.trim() !== "$$");
+    const touched = outs[index] !== line;
+    const between = index >= lostFrom && markSeen && index < lastMark;
+    if (index >= lostFrom && line.includes("$$")) markSeen = true;
+    if (touched && (inDisplayMath || opensMath || between || text.includes("$$"))) {
+      return {
+        line: index + 1,
+        reason:
+          "a formula written with $$ shares a line with {, }, < or a backtick that must get a backslash for an MDX page, " +
+          "which could change the formula; write the formula between two lines that hold only $$, after a blank line, " +
+          "or move it into the .mdx page",
+      };
+    }
+    if (touched && dollarRisk.has(index)) {
+      return {
+        line: index + 1,
+        reason:
+          "a dollar sign is on a line with {, }, < or a backtick that must get a backslash for an MDX page, and the " +
+          "backslash could fall inside a formula; write \\$ for each dollar sign that does not start or end a formula, " +
+          "or move the formula into the .mdx page",
       };
     }
     if (touched && text.includes("](<")) {

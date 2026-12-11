@@ -59,6 +59,37 @@ const MARKDOWN_PIECE = fc.constantFrom(
   "\n> ```\n> {q} <r>\n> ```\n",
 );
 
+/** Pieces with formulas and dollar signs, which the renderer reads and MDX does not. */
+const FORMULA_PIECE = fc.constantFrom(
+  "$a`b$",
+  "$x^{2}$",
+  "$a<b$",
+  "$a$",
+  "$5",
+  " $6 ",
+  "\\$7",
+  "`",
+  "``",
+  "]",
+  "\n\n$$\na`b\n$$\n\n",
+  "\n\n$$\nx^{2}\n$$\n\n",
+  "\n\n$$ c`d $$\n\n",
+  "\n$$\n",
+  "$$",
+  "[$](u)",
+);
+
+/** Is what a file shows on its own page what it shows in an MDX page, or does the build stop? */
+const showsTheSame = (piece: fc.Arbitrary<string>) =>
+  fc.property(fc.array(piece, { maxLength: 10 }), (pieces) => {
+    const markdown = pieces.join("");
+    const plain = plainInMdx(markdown);
+    // A file the build refuses, here or by the check it runs, never reaches a page.
+    if (typeof plain !== "string" || checkPlainInMdx(markdown, plain) !== undefined) return;
+    // The page gets the containers back as the engine reads them (`directivesInMdx`).
+    expect(html(directivesInMdx(plain))).toBe(html(markdown));
+  });
+
 describe("plainInMdx", () => {
   it.each([
     ["A {x} and <b>y</b>.", "A \\{x\\} and \\<b>y\\</b>."],
@@ -79,26 +110,63 @@ describe("plainInMdx", () => {
     ["Pay $x^{2}$ now.", 1, "a formula"],
     ["Fine.\n\n$$\nx^{2}\n$$", 4, "a formula"],
     ["$$ a {b} $$", 1, "a formula"],
-    ["Costs $5 for {x}", 1, "a dollar sign"],
+    ["Costs $5 for {x} or $6", 1, "a dollar sign"],
     ["[a](<b c>) and {x}", 1, "angle brackets"],
+    ["$a`b$ and `c`", 1, "a formula holds a backtick"],
+    ["Fine.\n\n$$\na`b\n$$\n`c`", 4, "a formula holds a backtick"],
+    ["$a`b$\n:::tip\n`c`\n:::", 1, "a formula holds a backtick"],
+    ["[x](y) $a$ {z}", 1, "a dollar sign"],
+    ["> $$\n> a`b\n> $$", 2, "$$"],
+    // Runs once found otherwise: a code span that reading without formulas finds, and a `$$` that
+    // a list item reads as text, so the renderer pairs the next two.
+    ["$a``b$text$5$a``b$", 1, "a formula holds a backtick"],
+    ["\\`{not code}\\`$a``b$text$5$a``b$", 1, "a formula holds a backtick"],
+    ["$5$a`b$\n$$\n$5\n$$\n$a`b$", 5, "a formula holds a backtick"],
+    ["[$](u)$a`b$\n`{code}`", 2, "a dollar sign"],
+    ["\n- item {x}\ntext\n$$\n$a`b$\n\n$$\nx^{2}\n$$\n\n", 8, "$$"],
   ])("refuses %j at line %d, saying why", (markdown, line, reason) => {
     const result = plainInMdx(markdown);
     expect(result).toMatchObject({ line });
-    expect(typeof result === "string" ? "" : result.reason).toContain(reason);
+    const why = typeof result === "string" ? "" : result.reason;
+    expect(why).toContain(reason);
+    // A backslash before a backtick inside a formula would change the formula: never advised.
+    expect(why).not.toContain("\\`");
+  });
+
+  // A backtick inside a formula stays as written, as a backslash would change the formula; one
+  // outside a formula, which opens no code, gets one, a `$` beside it or not.
+  const T = "`";
+  it.each([
+    [`Inline $a${T}b$ text.`, `Inline $a${T}b$ text.`],
+    [`Text.\n\n$$\na${T}b\n$$\n\nAfter.`, `Text.\n\n$$\na${T}b\n$$\n\nAfter.`],
+    [`Text.\n\n$$ a${T}b $$`, `Text.\n\n$$ a${T}b $$`],
+    [`Price is $5 and a ${T} lone.`, String.raw`Price is $5 and a \` lone.`],
+    [String.raw`Cost \$5 and a ${T} tick.`, String.raw`Cost \$5 and a \` tick.`],
+    [`$a${T}b$ and {x}`, String.raw`$a${T}b$ and \{x\}`],
+    ["Costs $5 for {x}", String.raw`Costs $5 for \{x\}`],
+    [`$a${T}b$\n\n${T}c${T}`, `$a${T}b$\n\n${T}c${T}`],
+    // `$$` and `$$` with only blanks between them is no formula: the line is text.
+    ["$$  $$\n{a}", "$$  $$\n\\{a\\}"],
+  ])("writes %j, with a formula or a dollar sign, as %j", (markdown, plain) => {
+    expect(plainInMdx(markdown)).toBe(plain);
+    expect(checkPlainInMdx(markdown, plain)).toBeUndefined();
+    expect(html(directivesInMdx(plain))).toBe(html(markdown));
   });
 
   it("shows what the file shows on its own page, or the build stops: never another page", () => {
-    fc.assert(
-      fc.property(fc.array(MARKDOWN_PIECE, { maxLength: 10 }), (pieces) => {
-        const markdown = pieces.join("");
-        const plain = plainInMdx(markdown);
-        // A file the build refuses, here or by the check it runs, never reaches a page.
-        if (typeof plain !== "string" || checkPlainInMdx(markdown, plain) !== undefined) return;
-        // The page gets the containers back as the engine reads them (`directivesInMdx`).
-        expect(html(directivesInMdx(plain))).toBe(html(markdown));
-      }),
-      { numRuns: 100 },
-    );
+    fc.assert(showsTheSame(MARKDOWN_PIECE), { numRuns: 100 });
+  }, 60_000);
+
+  it("does so for files with formulas and dollar signs", () => {
+    fc.assert(showsTheSame(fc.oneof(MARKDOWN_PIECE, FORMULA_PIECE)), { numRuns: 100 });
+    // A `$$` with nothing before the next one opens no formula, so the renderer reads the next as
+    // the opening of one, which holds the backticks after it (a run once found otherwise).
+    const found = "$$\n$$\n``\n\n$$\na`b\n$$\n\n";
+    const plain = plainInMdx(found);
+    if (typeof plain === "string" && checkPlainInMdx(found, plain) === undefined) {
+      expect(html(directivesInMdx(plain))).toBe(html(found));
+    }
+    expect(plain).toBe("$$\n$$\n``\n\n$$\na\\`b\n$$\n\n");
   }, 60_000);
 
   it("keeps a code span that runs over two lines of a paragraph as code", () => {
@@ -214,6 +282,8 @@ describe("plainInMdx", () => {
     );
     // An escape the author wrote, which the list shows, cannot be told from one added here.
     expect(plainInMdx(":::files\n- \\{id\\}.ts\n:::")).toMatchObject({ line: 2 });
+    // So with a container inside the list: its close leaves the list open.
+    expect(plainInMdx(":::files\n:::note\n:::\n- \\{id\\}.ts\n:::")).toMatchObject({ line: 4 });
   });
 
   it.each([

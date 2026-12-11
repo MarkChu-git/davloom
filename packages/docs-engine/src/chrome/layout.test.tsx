@@ -153,6 +153,24 @@ describe("the search of the top bar", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
+  it("asks for its code again on the next search after a load failed", async () => {
+    const load = vi
+      .fn<() => Promise<(query: string) => never[]>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(() => []);
+    render(inHost(shell({}), makeHost({ search: { load } })));
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it("starts its list of pages before its field can be typed in, so words typed at once stay", async () => {
     const find = vi.fn((_query: string) => []);
     const host = makeHost({ search: { load: () => Promise.resolve(find) } });

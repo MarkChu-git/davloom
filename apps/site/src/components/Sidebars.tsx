@@ -10,13 +10,22 @@ import { GithubGlyph } from "./GithubMark";
 import { MethodToken } from "./MethodToken";
 
 /**
- * The color mode choice below the sidebar, loaded apart: the prerendered page has it, and the
- * shell hydrates the sidebar's footer after the rest of the page (`Later` in `DocsShell`), so its
- * code loads then, not with the code every page needs first.
+ * The choice of light, dark or the device's own color mode below the sidebar, loaded apart, so its
+ * buttons and tooltips are not part of the code every page needs first. Its code starts loading
+ * with this module, which only a page with a sidebar loads, so it has come by the time the shell
+ * hydrates the footer after the frame (`Later` in `DocsShell`), which then does not wait for it,
+ * nor the page's `data-hydrated` with it.
  */
 const SidebarColorMode = lazyOptional(() =>
   import("./SidebarColorMode").then((module) => module.SidebarColorMode),
 );
+SidebarColorMode.preload();
+
+/**
+ * One element for every page, so a move to another page hands the shell's footer the same element
+ * and does not draw it again.
+ */
+const COLOR_MODE_FOOTER = <SidebarColorMode />;
 
 /** The icons site.ts names in the sidebar. */
 const SIDEBAR_ICONS = { pen: PenLine, github: GithubGlyph };
@@ -43,7 +52,7 @@ export const docsNavigation = (
       isCurrent: current === "graph",
     },
   ],
-  footer: <SidebarColorMode />,
+  footer: COLOR_MODE_FOOTER,
 });
 
 /** The sidebar of the API reference: the overview, then every operation under its group. */

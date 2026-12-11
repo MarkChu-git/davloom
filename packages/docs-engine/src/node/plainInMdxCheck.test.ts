@@ -45,9 +45,37 @@ const readsTheSame = fc.property(fc.array(piece, { maxLength: 10 }), (pieces) =>
   expect(checkPlainInMdx(markdown, plain)).toBeUndefined();
 });
 
+/** Pieces with formulas and dollar signs, whose backticks MDX could read as code. */
+const formulaPiece = fc.constantFrom(
+  // Blanks around them keep these formulas: a `$` beside another could leave the backtick lone,
+  // which is left out above.
+  " $a`b$ ",
+  " $a``b$ ",
+  "$x^{2}$",
+  "$a$",
+  "$5",
+  "\\$7",
+  // A lone backtick is left out, as above.
+  "\n\n$$\na`b\n$$\n\n",
+  "\n\n$$ c`d $$\n\n",
+  "\n$$\n",
+);
+
 describe("checkPlainInMdx", () => {
   it("finds that every file made plain reads in MDX as on its own page, with no JSX", () => {
     fc.assert(readsTheSame, { numRuns: 300 });
+  });
+
+  it("finds so for files with formulas, whose backticks are left bare", () => {
+    fc.assert(
+      fc.property(fc.array(fc.oneof(piece, formulaPiece), { maxLength: 10 }), (pieces) => {
+        const markdown = pieces.join("");
+        const plain = plainInMdx(markdown);
+        if (typeof plain !== "string") return;
+        expect(checkPlainInMdx(markdown, plain)).toBeUndefined();
+      }),
+      { numRuns: 300 },
+    );
   });
 
   it("finds so for the files a run once found otherwise", () => {
@@ -71,6 +99,13 @@ describe("checkPlainInMdx", () => {
       if (typeof plain === "string")
         expect(checkPlainInMdx(markdown, plain), markdown).toBeUndefined();
     }
+  });
+
+  it("finds so for a container line with no close, which both read as text", () => {
+    const markdown = ":::tip\nA {x} `b`";
+    const plain = plainInMdx(markdown);
+    expect(plain).toBe(":::tip\nA \\{x\\} `b`");
+    expect(checkPlainInMdx(markdown, typeof plain === "string" ? plain : "")).toBeUndefined();
   });
 
   it.each([
