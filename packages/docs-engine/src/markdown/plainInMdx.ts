@@ -81,22 +81,42 @@ const BLOCK_START = /^ {0,3}(?:[-*+][ \t]|\d{1,9}[.)][ \t]|>)/;
 /** The `>` that starts a quote's line, after up to three spaces, and one blank after it. */
 const QUOTE = /^ {0,3}>[ \t]?/;
 
+/** A setext heading's underline: `===` or `---`, alone on its line. */
+const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/;
+
+/** The containers whose body the engine reads line by line as written, not as Markdown. */
+const RAW_BODY = new Set(["files", "cards"]);
+
+/** The line that closes a container. */
+const CONTAINER_CLOSE = /^:{3,}[ \t]*$/;
+
 /**
- * The Markdown of an MDX page with each container's opening line as the engine reads it: an MDX
- * page writes the braces and angle brackets of `:::warning\{title="…"\}` escaped, so MDX reads
- * them as text, and the engine gets `:::warning{title="…"}`. Lines in code fences stay as written.
+ * The Markdown of an MDX page with each container's opening line, and the body of a container the
+ * engine reads as written (`:::files`, `:::cards`), as the engine reads them: an MDX page writes
+ * the braces and angle brackets of `:::warning\{title="…"\}` escaped, so MDX reads them as text,
+ * and the engine gets `:::warning{title="…"}`. Lines in code fences stay as written.
  */
 export const directivesInMdx = (markdown: string): string => {
   if (!markdown.includes(":::")) return markdown;
   let fence: string | undefined;
+  // How deep the lines are inside a container whose body is read as written; 0 outside one.
+  let raw = 0;
   return markdown
     .split("\n")
     .map((line) => {
       const before = fence;
       fence = fenceAfter(line, fence);
-      if (before !== undefined || fence !== undefined || !/\\[{}<]/.test(line)) return line;
+      if (before !== undefined || fence !== undefined) return line;
       const read = line.replaceAll(/\\([{}<])/g, "$1");
-      return matchDirective(read) === undefined ? line : read;
+      const opening = matchDirective(read);
+      if (raw > 0) {
+        if (opening !== undefined) raw++;
+        else if (CONTAINER_CLOSE.test(line)) raw--;
+        return read;
+      }
+      if (opening === undefined) return line;
+      if (RAW_BODY.has(opening.name)) raw = 1;
+      return read;
     })
     .join("\n");
 };
@@ -150,21 +170,45 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
   // The lines that open a container (`:::warning{title="…"}`), which the engine reads, not MDX.
   const directives = new Set<number>();
   const lookalikes = new Set<number>();
+  // The lines of a `:::files` or `:::cards` body that hold an escaped character, which the engine
+  // shows with its backslash and `directivesInMdx` cannot tell from the ones added here.
+  const rawEscapes = new Set<number>();
+  let raw = 0;
+  // The fence open inside a quote, if any.
+  let quoteFence: string | undefined;
   for (const [index, line] of lines.entries()) {
     const before = fence;
     fence = fenceAfter(line, fence);
+    const inCode = before !== undefined || fence !== undefined;
+    const content = !inCode && QUOTE.test(line) ? line.replace(QUOTE, "") : undefined;
+    const quoteBefore = quoteFence;
+    quoteFence = content === undefined ? undefined : fenceAfter(content, quoteFence);
     const first = lines[block[0] ?? -1];
     // A fence, a blank line and a heading end a paragraph; a heading is one of its own.
-    if (before !== undefined || fence !== undefined || line.trim() === "") {
+    if (
+      inCode ||
+      quoteBefore !== undefined ||
+      quoteFence !== undefined ||
+      line.trim() === "" ||
+      content?.trim() === ""
+    ) {
       flush();
       continue;
+    }
+    const opening = matchDirective(line);
+    if (raw > 0) {
+      if (opening !== undefined) raw++;
+      else if (CONTAINER_CLOSE.test(line)) raw--;
+      else if (/\\[{}<]/.test(line)) rawEscapes.add(index);
+    } else if (opening !== undefined && RAW_BODY.has(opening.name)) {
+      raw = 1;
     }
     // Text written to look like a container with escaped braces (`:::tip\{x\}`) would be one in an
     // MDX page, where that is how a container is written.
     if (/\\[{}<]/.test(line) && matchDirective(line.replaceAll(/\\([{}<])/g, "$1")) !== undefined) {
       lookalikes.add(index);
     }
-    if (matchDirective(line) !== undefined) {
+    if (opening !== undefined) {
       // Every brace and angle bracket of the line escaped, so MDX reads it as text, and
       // `directivesInMdx` gives the engine the line as written. One already escaped could not be
       // told apart from those, so such a line stops the build.
@@ -175,12 +219,16 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
       flush();
       block = [index];
       flush();
+    } else if (block.length > 0 && SETEXT_UNDERLINE.test(content ?? line)) {
+      // An underline ends the paragraph above it as a heading.
+      block.push(index);
+      flush();
     } else if (
       first !== undefined &&
       QUOTE.test(first) &&
-      QUOTE.test(line) &&
-      !BLOCK_START.test(line.replace(QUOTE, "")) &&
-      atxHeading(line.replace(QUOTE, "")) === undefined
+      content !== undefined &&
+      !BLOCK_START.test(content) &&
+      atxHeading(content) === undefined
     ) {
       // A quote's next line of the same paragraph: a code span may run on into it.
       block.push(index);
@@ -201,6 +249,13 @@ export const plainInMdx = (markdown: string): string | NotPlainInMdx => {
         line: index + 1,
         reason:
           "a line reads as a container with escaped braces, which an MDX page would draw as a container; write the braces without backslashes, or put the line in code",
+      };
+    }
+    if (rawEscapes.has(index)) {
+      return {
+        line: index + 1,
+        reason:
+          "a line of a :::files or :::cards list holds an escaped {, } or <, which that list shows with its backslash and an MDX page cannot; write it without the backslash",
       };
     }
     if (directives.has(index) && /\\[{}<]/.test(line)) {

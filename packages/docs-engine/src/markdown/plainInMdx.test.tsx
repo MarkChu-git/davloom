@@ -52,6 +52,11 @@ const MARKDOWN_PIECE = fc.constantFrom(
   '\n:::warning{title="Before <you> delete"}\nInside {x}.\n:::\n',
   '\n:::tabs\n:::tab{title="macOS"}\nOpen.\n:::\n:::\n',
   "\n:::tip[Read <this>]\nTip.\n:::\n",
+  "\n:::files\n- src/\n  - {id}.ts\n  - <name>.md\n:::\n",
+  "\n:::cards\n- [Use {x}](/a) — about <b>\n:::\n",
+  "\n>\n",
+  "\n> ---\n",
+  "\n> ```\n> {q} <r>\n> ```\n",
 );
 
 describe("plainInMdx", () => {
@@ -105,6 +110,43 @@ describe("plainInMdx", () => {
     expect(plainInMdx("> a `x\n> {y}` z {w}")).toBe("> a `x\n> {y}` z \\{w\\}");
     // A new block inside the quote starts its own paragraph.
     expect(plainInMdx("> a `x\n> - {y}`")).toBe("> a `x\n> - \\{y\\}`");
+  });
+
+  it.each([
+    ["> a `x\n>\n> {y}`", "> a `x\n>\n> \\{y\\}`"],
+    ["> a `x\n> ---\n> {y}`", "> a `x\n> ---\n> \\{y\\}`"],
+    ["a `x\n===\n{y}`", "a `x\n===\n\\{y\\}`"],
+    ["> a `x\n> ```\n> ```\n> {y}`", "> a `x\n> ```\n> ```\n> \\{y\\}`"],
+    ["> ```\n> {z} <w>\n> ```\n> {v}", "> ```\n> {z} <w>\n> ```\n> \\{v\\}"],
+  ])("ends a paragraph of a quote where Markdown ends it: %j", (markdown, plain) => {
+    expect(plainInMdx(markdown)).toBe(plain);
+    expect(checkPlainInMdx(markdown, plain)).toBeUndefined();
+  });
+
+  // MDX and the engine end these paragraphs at different lines (MDX reads a tag at the start of a
+  // line, and a container line as text, either way), so a code span over them cannot mean the same
+  // in both: the build stops.
+  it.each(["> a `x\n> <b>\n> {y}`", ":::note[x `]\n`{y}`\n:::", "a `b\n:::note{x}\nc` {d}\n:::"])(
+    "stops the build for %j, which MDX and the engine read apart",
+    (markdown) => {
+      const plain = plainInMdx(markdown);
+      expect(typeof plain === "string" ? checkPlainInMdx(markdown, plain) : plain).toBeDefined();
+    },
+  );
+
+  it("gives the engine a :::files or :::cards list as written", () => {
+    const files = ":::files\n- src/\n  - {id}.ts\n  - <name>.md\n:::\nAfter {x}.";
+    const plain = plainInMdx(files);
+    expect(plain).toBe(":::files\n- src/\n  - \\{id\\}.ts\n  - \\<name>.md\n:::\nAfter \\{x\\}.");
+    expect(directivesInMdx(typeof plain === "string" ? plain : "")).toBe(
+      ":::files\n- src/\n  - {id}.ts\n  - <name>.md\n:::\nAfter \\{x\\}.",
+    );
+    // A container inside one, and its close, leave the list open.
+    expect(directivesInMdx(":::cards\n:::x\n\\{a\\}\n:::\n- \\{b\\}\n:::\n\\{c\\}")).toBe(
+      ":::cards\n:::x\n{a}\n:::\n- {b}\n:::\n\\{c\\}",
+    );
+    // An escape the author wrote, which the list shows, cannot be told from one added here.
+    expect(plainInMdx(":::files\n- \\{id\\}.ts\n:::")).toMatchObject({ line: 2 });
   });
 
   it.each([

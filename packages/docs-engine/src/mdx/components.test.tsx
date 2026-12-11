@@ -163,6 +163,16 @@ describe("an MDX page", () => {
           "> a quote with `code {y}",
           "> <z>` over two lines",
           "",
+          ":::files",
+          "- src/",
+          "  - {id}.ts",
+          "  - <name>.md",
+          ":::",
+          "",
+          ":::cards",
+          "- [Use {x}](/a) — about <b>",
+          ":::",
+          "",
         ].join("\n"),
       );
       const mdx = pageSourceFromDisk("# Title\n\n<include>./note.md</include>\n", "page.mdx", dir);
@@ -172,7 +182,12 @@ describe("an MDX page", () => {
       expect(drawn).toContain("Before you delete &lt;all&gt;");
       expect(drawn).not.toContain(":::");
       expect(drawn).toContain("Windows");
-      expect(drawn.replaceAll(/<[^>]*>/g, "")).toContain("npm install astro");
+      const text = new DOMParser().parseFromString(drawn, "text/html").body.textContent ?? "";
+      expect(text).toContain("npm install astro");
+      expect(text).toContain("{id}.ts");
+      expect(text).toContain("<name>.md");
+      expect(text).toContain("Use {x}");
+      expect(text).not.toContain("\\");
       expect(drawn).toContain("# the framework");
       expect(mdxHtml(mdx)).toBe(drawn);
     } finally {
