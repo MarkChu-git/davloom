@@ -12,6 +12,7 @@ import {
   curlOf,
   operationNeighbours,
   referencePath,
+  refusalOf,
   successOf,
   type Operation,
   type Response,
@@ -95,7 +96,7 @@ const ResponseRow = ({ response }: { response: Response }) => {
         )}
       </HStack>
       {response.fields.length === 0 || !response.status.startsWith("2") ? null : (
-        <FieldList fields={response.fields} />
+        <FieldList fields={response.fields} idPrefix={`response-${response.status}`} />
       )}
     </VStack>
   );
@@ -112,6 +113,7 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
   const { locale } = t;
   const text = operationText(operation, locale);
   const { previous, next } = operationNeighbours(operation);
+  const refusal = refusalOf(operation);
   return (
     <SiteShell navigation={referenceNavigation(operation, locale)} section="reference">
       <HStack gap={10} xstyle={styles.layout}>
@@ -145,13 +147,13 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
           {operation.pathParameters.length === 0 ? null : (
             <VStack gap={3}>
               <Heading level={2}>{t("ref.pathParameters")}</Heading>
-              <FieldList fields={operation.pathParameters} />
+              <FieldList fields={operation.pathParameters} idPrefix="path" />
             </VStack>
           )}
           {operation.queryParameters.length === 0 ? null : (
             <VStack gap={3}>
               <Heading level={2}>{t("ref.queryParameters")}</Heading>
-              <FieldList fields={operation.queryParameters} />
+              <FieldList fields={operation.queryParameters} idPrefix="query" />
             </VStack>
           )}
           {operation.body === undefined ? null : (
@@ -160,7 +162,7 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
               <Text type="supporting" color="secondary">
                 {t("ref.bodyAsJson", { type: operation.body.type })}
               </Text>
-              <FieldList fields={operation.body.fields} />
+              <FieldList fields={operation.body.fields} idPrefix="body" />
             </VStack>
           )}
           <VStack gap={4}>
@@ -175,6 +177,15 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
               />
             </Text>
           </VStack>
+          {refusal === undefined ? null : (
+            <VStack gap={3}>
+              <Heading level={2}>{t("ref.refusalBody")}</Heading>
+              <Text type="supporting" color="secondary">
+                {t("ref.bodyAsJson", { type: refusal.type ?? "" })}
+              </Text>
+              <FieldList fields={refusal.fields} idPrefix="refusal" />
+            </VStack>
+          )}
           <Pager previous={target(previous, locale)} next={target(next, locale)} />
         </VStack>
         <VStack gap={4} xstyle={styles.rail}>

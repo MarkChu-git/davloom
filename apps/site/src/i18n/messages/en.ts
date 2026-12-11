@@ -52,6 +52,8 @@ export const en = {
     "Sign-in required: send the session cookie you got when signing in. See <link>Authentication</link>.",
   "ref.required": "required",
   "ref.oneOf": "One of",
+  "ref.fieldLink": "Link to the field {name}",
+  "ref.refusalBody": "Body of a refusal",
 
   "landing.badge": "Runs free on Cloudflare, no card needed",
   "landing.title": "Your own WebDAV drive, free on <phrase>Cloudflare Workers</phrase>",

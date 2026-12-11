@@ -18,6 +18,12 @@ export interface DocsSeoConfig {
   readonly full: { readonly title: string; readonly note: string };
   /** The pages of the site that are not documentation, as addresses with no language segment. */
   readonly extraPages?: readonly string[];
+  /**
+   * Parts of `llms-full.txt` after the documentation's pages, such as the operations of an API
+   * reference: the address each is read at, and its text as Markdown. Without it the file holds
+   * the pages alone.
+   */
+  readonly fullExtras?: readonly { readonly path: string; readonly markdown: () => string }[];
   /** Sections of `llms.txt` after the documentation's, such as an API reference. */
   readonly extraSections?: readonly {
     readonly title: string;
@@ -43,7 +49,7 @@ export interface DocsSeo {
   readonly llmsTxt: () => string;
   /**
    * llms-full.txt: the pages of the documentation in the default language, in the order of the
-   * sidebar, in full. `sourceOf` gives a page's Markdown: the build reads the files.
+   * sidebar, in full, then the host's `fullExtras`. `sourceOf` gives a page's Markdown: the build reads the files.
    */
   readonly llmsFullTxt: (sourceOf: (page: SitePage) => string) => string;
   /** robots.txt: every crawler may read every page, and the sitemap is where it is. */
@@ -107,9 +113,13 @@ export const createSeo = <L extends string>(nav: SiteNav<L>, config: DocsSeoConf
   };
 
   const llmsFullTxt = (sourceOf: (page: SitePage) => string): string => {
-    const page = (doc: SitePage) =>
-      `<!-- ${origin}${nav.docPath(doc, DEFAULT_LOCALE)} -->\n\n${sourceOf(doc).trim()}`;
-    return `# ${name}\n\n> ${config.summary}\n\n${nav.pages.map(page).join("\n\n---\n\n")}\n`;
+    const part = (path: string, markdown: string) =>
+      `<!-- ${origin}${path} -->\n\n${markdown.trim()}`;
+    const parts = [
+      ...nav.pages.map((doc) => part(nav.docPath(doc, DEFAULT_LOCALE), sourceOf(doc))),
+      ...(config.fullExtras ?? []).map((extra) => part(extra.path, extra.markdown())),
+    ];
+    return `# ${name}\n\n> ${config.summary}\n\n${parts.join("\n\n---\n\n")}\n`;
   };
 
   const robotsTxt = (): string => `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`;

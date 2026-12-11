@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { SitePage } from "../site/config";
 import { tinyNav, tinySeo } from "../site/fixture";
 import { createSeo } from "./seo";
 
@@ -113,6 +114,32 @@ describe("llms-full.txt of the tiny site", () => {
     expect(text).toContain("<!-- https://tiny.example/docs/guide/usage -->");
     expect(text.split("\n\n---\n\n")).toHaveLength(tinyNav.pages.length);
     expect(text.endsWith("\n")).toBe(true);
+  });
+});
+
+describe("llms-full.txt with the host's own parts", () => {
+  const withExtras = createSeo(tinyNav, {
+    summary: "Tinydocs is a tiny documentation site.",
+    full: { title: "Everything in one text", note: "all the pages in full." },
+    fullExtras: [
+      { path: "/changelog", markdown: () => "\n# Changelog\n\nWhat changed.\n\n" },
+      { path: "/api/one", markdown: () => "# One\n\n`GET /one`" },
+    ],
+  });
+  const source = (page: SitePage) => `# ${page.label}`;
+
+  it("puts them after the pages, each trimmed under its address", () => {
+    const text = withExtras.llmsFullTxt(source);
+    const parts = text.split("\n\n---\n\n");
+    expect(parts).toHaveLength(tinyNav.pages.length + 2);
+    expect(parts.at(-2)).toBe(
+      "<!-- https://tiny.example/changelog -->\n\n# Changelog\n\nWhat changed.",
+    );
+    expect(parts.at(-1)).toBe("<!-- https://tiny.example/api/one -->\n\n# One\n\n`GET /one`\n");
+  });
+
+  it("is the pages alone without them, as before", () => {
+    expect(tinySeo.llmsFullTxt(source).split("\n\n---\n\n")).toHaveLength(tinyNav.pages.length);
   });
 });
 

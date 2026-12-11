@@ -161,6 +161,31 @@ describe("the API reference", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Responses" })).toBeDefined();
   });
 
+  it.each(OPERATIONS.map((operation) => [operation.slug, operation] as const))(
+    "gives each field of %s a link to itself, with an id of its own",
+    async (_slug, operation) => {
+      await openSite(referencePath(operation));
+      const links = screen.queryAllByRole("link", { name: /^Link to the field / });
+      const ids = links.map((link) => (link.getAttribute("href") ?? "").slice(1));
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const id of ids) expect(document.getElementById(id)).not.toBeNull();
+      const named = [
+        ...operation.pathParameters,
+        ...operation.queryParameters,
+        ...(operation.body?.fields ?? []),
+      ].map((field) => `Link to the field ${field.name}`);
+      const labels = links.map((link) => link.getAttribute("aria-label"));
+      for (const label of named) expect(labels).toContain(label);
+    },
+  );
+
+  it("shows the body of a refusal once, with its fields", async () => {
+    await openSite("/reference/patch-keys-id");
+    expect(screen.getByRole("heading", { level: 2, name: "Body of a refusal" })).toBeDefined();
+    expect(document.getElementById("refusal-error")).not.toBeNull();
+    expect(document.getElementById("refusal-error-code")).not.toBeNull();
+  });
+
   it("lists the query parameters of an operation", async () => {
     await openSite("/reference/get-audit");
     expect(screen.getByRole("heading", { level: 2, name: "Query parameters" })).toBeDefined();
