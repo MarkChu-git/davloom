@@ -1,5 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { fenceAfter } from "./headings";
+import { matchDirective } from "./prepare";
 import { stepHeadings, stepTitle } from "./stepHeadings";
 
 describe("a heading that is a step", () => {
@@ -16,6 +18,32 @@ describe("a heading that is a step", () => {
     expect(stepTitle(text)).toBe(title);
   });
 });
+
+/**
+ * Each line that is no heading, no blank and no `steps` container, with the containers around it
+ * other than `steps`, read as the renderer reads them.
+ */
+const contexts = (markdown: string): string[] => {
+  const stack: string[] = [];
+  const out: string[] = [];
+  let fence: string | undefined;
+  for (const row of markdown.split("\n")) {
+    const before = fence;
+    fence = fenceAfter(row, fence);
+    const inCode = before !== undefined || fence !== undefined;
+    const around = stack.filter((name) => name !== ":::steps").join(" > ");
+    if (!inCode && matchDirective(row) !== undefined) {
+      if (row !== ":::steps") out.push(`${around} | ${row}`);
+      stack.push(row);
+    } else if (!inCode && /^:{3,}[ \t]*$/.test(row)) {
+      const closed = stack.pop();
+      if (closed !== ":::steps") out.push(`${around} | close`);
+    } else if (row !== "" && (inCode || !/^ {0,3}#/.test(row))) {
+      out.push(`${around} | ${row}`);
+    }
+  }
+  return out;
+};
 
 describe("steps written as headings", () => {
   it.each([
@@ -55,6 +83,26 @@ describe("steps written as headings", () => {
       "\n:::steps\n\n### 2\\. Notes\n### \\[step] here \\[step]\n\n:::\n",
     ],
     [
+      "steps in tabs, which end where their tab does",
+      ":::tabs\n:::tab{title=A}\n### One [step]\na\n### Two [step]\nb\n:::\n:::tab{title=B}\nc\n:::\n:::\nAfter",
+      ":::tabs\n:::tab{title=A}\n\n:::steps\n\n### One\na\n### Two\nb\n\n:::\n\n:::\n:::tab{title=B}\nc\n:::\n:::\nAfter",
+    ],
+    [
+      "steps in a callout, which end where it does",
+      ":::tip\n## 1. One\n## 2. Two\n:::\nAfter\n## 3. Three",
+      ":::tip\n\n:::steps\n\n## One\n## Two\n\n:::\n\n:::\nAfter\n\n:::steps\n\n## Three\n\n:::\n",
+    ],
+    [
+      "a callout inside a step, whose headings stay its own",
+      "### A [step]\n:::tip\n### Inside\n:::\n### B [step]",
+      "\n:::steps\n\n### A\n:::tip\n### Inside\n:::\n### B\n\n:::\n",
+    ],
+    [
+      "a list before a container or a code block that never closes",
+      "### A [step]\n:::tip\nx\n### B [step]\n```\ny",
+      "\n:::steps\n\n### A\n\n:::\n\n:::tip\nx\n\n:::steps\n\n### B\n\n:::\n\n```\ny",
+    ],
+    [
       "a heading in a code block, which is code",
       "```md\n### A [step]\n```",
       "```md\n### A [step]\n```",
@@ -74,6 +122,9 @@ describe("steps written as headings", () => {
         "## 1. One",
         "## 1. 2. Two [step]",
         "# Top",
+        ":::tab",
+        ":::tip",
+        ":::",
       ),
       fc.string({ maxLength: 12 }),
     );
@@ -84,7 +135,10 @@ describe("steps written as headings", () => {
         // Once written as containers, nothing is a step heading any more.
         expect(stepHeadings(once)).toBe(once);
         if (!/\[step\]|^#{1,6}\s+\d+\.\s/m.test(markdown)) expect(once).toBe(markdown);
+        // Every line that is no heading keeps the containers around it: no closing line moves.
+        expect(contexts(once)).toEqual(contexts(markdown));
       }),
+      { numRuns: 500 },
     );
   });
 });
