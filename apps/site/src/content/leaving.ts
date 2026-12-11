@@ -4,25 +4,24 @@
  * that fails now may have failed because the page is going away, not because the network did.
  *
  * `beforeunload` comes before the cancelled loads fail; `pagehide` only once the next page is in.
- * The page listens for `beforeunload` only while it loads something (`watchingLeave`), since a page
- * that always listens may be kept out of the browser's back-forward cache. A `beforeunload` is no
- * proof of a leave: a link that downloads a file, a `mailto:` link, or another handler that keeps
- * the page all leave it where it is, and none of them says so. So a load that fails then waits a
- * moment (`staysAfterLeave`): a page the browser really leaves is gone by then, and a page that is
- * still here goes on as after any failure. A return from the back-forward cache (`pageshow`)
- * counts as staying at once.
+ * The page listens for `beforeunload` only while it loads something (`watchingLeave`) or the router
+ * moves (`watchingLeaveDuringMoves`), since a page that always listens may be kept out of the
+ * browser's back-forward cache. A `beforeunload` is no proof of a leave: a link that downloads a
+ * file, a `mailto:` link, or another handler that keeps the page all leave it where it is, and none
+ * of them says so. So a leave that has not hidden the page after `STAY_CHECK_MS` is over, and a load
+ * that failed during it waits that long (`staysAfterLeave`): a page the browser really leaves is
+ * gone by then, and a page that is still here goes on as after any failure. A return from the
+ * back-forward cache (`pageshow`) counts as staying at once.
  */
-let leftAt: number | undefined;
+let leave = 0;
+let leaves = 0;
 let hidden = false;
 let loading = 0;
-
-/** How long after the browser starts to leave, a page that is still here counts as staying. */
-export const LEAVE_WINDOW_MS = 10_000;
+let navigating = false;
 
 /**
- * How long a load that failed while the browser started to leave waits to see whether the page
- * goes. A leave cancels the page's loads as the next page is asked for, and the browser drops this
- * page once that answers, well within this.
+ * How long the start of a leave lasts when the page stays. A leave cancels the page's loads as the
+ * next page is asked for, and the browser drops this page once that answers, well within this.
  */
 export const STAY_CHECK_MS = 2_000;
 
@@ -38,72 +37,56 @@ export const STAY_CHECK_MS = 2_000;
 export const ROUTER_RELOAD_NOTE = "tanstack_router_reload:Importing a module script failed.";
 const OWN_NOTE = "leave";
 
-/** The tab's storage, or nothing where the browser keeps none (it throws when it is turned off). */
-const tabStorage = (): Storage | undefined => {
+/** Writes the router's note as the page's own, or takes back the one it wrote. */
+const ownNote = (write: boolean) => {
   try {
-    return window.sessionStorage;
+    const storage = window.sessionStorage;
+    const note = storage.getItem(ROUTER_RELOAD_NOTE);
+    if (write && note === null) storage.setItem(ROUTER_RELOAD_NOTE, OWN_NOTE);
+    if (!write && note === OWN_NOTE) storage.removeItem(ROUTER_RELOAD_NOTE);
   } catch {
-    return undefined;
+    // A browser with the tab's storage turned off throws, and keeps no note to write or take back.
   }
 };
 
-const dropOwnNote = () => {
-  const storage = tabStorage();
-  if (storage?.getItem(ROUTER_RELOAD_NOTE) === OWN_NOTE) storage.removeItem(ROUTER_RELOAD_NOTE);
-};
-
-const leave = () => {
-  leftAt = Date.now();
-};
-
-/** The start of a leave, while the page loads something: see `ROUTER_RELOAD_NOTE`. */
+/** The start of a leave, while the page loads something or moves. */
 const startLeave = () => {
-  leave();
-  const storage = tabStorage();
-  if (storage === undefined || storage.getItem(ROUTER_RELOAD_NOTE) !== null) return;
-  try {
-    storage.setItem(ROUTER_RELOAD_NOTE, OWN_NOTE);
-  } catch {
-    return;
-  }
-  // A page the browser really leaves is gone before this; one still here keeps the router's reload.
-  setTimeout(dropOwnNote, STAY_CHECK_MS);
+  const started = ++leaves;
+  leave = started;
+  ownNote(true);
+  setTimeout(() => {
+    if (leave === started && !hidden) leave = 0;
+    ownNote(false);
+  }, STAY_CHECK_MS);
 };
 
 if (typeof window !== "undefined") {
-  dropOwnNote();
+  ownNote(false);
   window.addEventListener("pagehide", () => {
-    leave();
     hidden = true;
   });
   window.addEventListener("pageshow", () => {
-    leftAt = undefined;
+    leave = 0;
     hidden = false;
-    dropOwnNote();
+    ownNote(false);
   });
 }
 
 /** Whether the page is going away (see above). */
-export const isLeaving = (): boolean =>
-  leftAt !== undefined && Date.now() - leftAt < LEAVE_WINDOW_MS;
+export const isLeaving = (): boolean => leave !== 0 || hidden;
 
 /**
  * Whether the page stays, after a load failed: at once when the browser is not leaving it, and
- * otherwise once a moment has passed, when a page still here has stayed and stops counting as
- * leaving. A page the browser left never hears the answer.
+ * otherwise once a leave would be over, when a page still here has stayed. A page the browser left
+ * never hears the answer.
  */
 export const staysAfterLeave = async (): Promise<boolean> => {
   if (!isLeaving()) return true;
-  const started = leftAt;
   await new Promise((resolve) => setTimeout(resolve, STAY_CHECK_MS));
-  if (hidden) return false;
-  if (leftAt === started) leftAt = undefined;
-  return true;
+  return !hidden;
 };
 
-let navigating = false;
-
-/** Listens for the start of a leave while the page loads anything, and only then. */
+/** Listens for the start of a leave while the page loads anything or moves, and only then. */
 const listen = () => {
   if (loading > 0 || navigating) window.addEventListener("beforeunload", startLeave);
   else window.removeEventListener("beforeunload", startLeave);
@@ -122,6 +105,11 @@ export const watchingLeave = async <T>(load: () => Promise<T>): Promise<T> => {
   }
 };
 
+const moving = (now: boolean) => () => {
+  navigating = now;
+  listen();
+};
+
 /** The router's events this needs: when a move starts, and when the router has settled. */
 export interface MovingRouter {
   subscribe(event: "onBeforeNavigate" | "onResolved", listener: () => void): () => void;
@@ -129,12 +117,6 @@ export interface MovingRouter {
 
 /** Notes the start of a leave while the router moves to a page, whose scripts it may still load. */
 export const watchingLeaveDuringMoves = (router: MovingRouter): void => {
-  router.subscribe("onBeforeNavigate", () => {
-    navigating = true;
-    listen();
-  });
-  router.subscribe("onResolved", () => {
-    navigating = false;
-    listen();
-  });
+  router.subscribe("onBeforeNavigate", moving(true));
+  router.subscribe("onResolved", moving(false));
 };

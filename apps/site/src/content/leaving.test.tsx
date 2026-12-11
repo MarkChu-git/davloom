@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isLeaving,
-  LEAVE_WINDOW_MS,
   ROUTER_RELOAD_NOTE,
   staysAfterLeave,
   STAY_CHECK_MS,
@@ -59,11 +58,29 @@ describe("a page the browser leaves", () => {
     expect(isLeaving()).toBe(false);
   });
 
-  it("stays when it is still here a while after a leave that did not happen", () => {
+  it("stays when it is still here a while after a leave that did not happen", async () => {
     vi.useFakeTimers();
-    window.dispatchEvent(new Event("pagehide"));
-    vi.advanceTimersByTime(LEAVE_WINDOW_MS);
+    const { load, release } = held();
+    const watched = watchingLeave(load);
+    window.dispatchEvent(new Event("beforeunload"));
+    vi.advanceTimersByTime(STAY_CHECK_MS - 1);
+    expect(isLeaving()).toBe(true);
+    vi.advanceTimersByTime(1);
     expect(isLeaving()).toBe(false);
+    release();
+    await watched;
+  });
+
+  it("is still leaving after a moment once the page is hidden", async () => {
+    vi.useFakeTimers();
+    const { load, release } = held();
+    const watched = watchingLeave(load);
+    window.dispatchEvent(new Event("beforeunload"));
+    window.dispatchEvent(new Event("pagehide"));
+    vi.advanceTimersByTime(STAY_CHECK_MS);
+    expect(isLeaving()).toBe(true);
+    release();
+    await watched;
   });
 
   it("passes on what the load gives, or how it failed", async () => {
