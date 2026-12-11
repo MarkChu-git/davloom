@@ -372,27 +372,6 @@ export const operationNeighbours = (
   return { previous: ordered[index - 1], next: ordered[index + 1] };
 };
 
-/** The request as a curl command: the session cookie, and the origin a write must send. */
-export const curlOf = (operation: Operation): string => {
-  const path = operation.path.replace(/\{([^}]+)\}/g, "<$1>");
-  const query = operation.queryParameters
-    .filter((parameter) => parameter.required)
-    .map((parameter) => `${parameter.name}=<${parameter.name}>`)
-    .join("&");
-  const lines = [
-    `curl ${operation.method === "GET" ? "" : `-X ${operation.method} `}"$DAVLOOM_URL${path}${query === "" ? "" : `?${query}`}"`,
-  ];
-  if (!operation.isPublic) lines.push("-b jar.txt");
-  if (operation.method !== "GET") lines.push(`-H "origin: $DAVLOOM_URL"`);
-  if (operation.body !== undefined) {
-    lines.push(
-      "-H 'content-type: application/json'",
-      `-d '${JSON.stringify(operation.body.example, null, 2)}'`,
-    );
-  }
-  return lines.join(" \\\n  ");
-};
-
 /**
  * The answer of a refusal, the same body for every status an operation refuses with: the first
  * answer outside 2xx that has fields.

@@ -26,6 +26,7 @@
     "./search": "./src/search/index.ts",
     "./seo": "./src/seo/index.ts",
     "./site": "./src/site/index.ts",
+    "./tabs": "./src/tabs.ts",
     "./heading-anchor.css": "./src/styles/heading-anchor.css"
   },
   "scripts": {

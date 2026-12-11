@@ -141,7 +141,12 @@ describe("the API reference", () => {
         path,
       );
       // The request is shown beside the operation and, for a narrow window, under its path.
-      expect(screen.getAllByText(/curl/).length).toBe(2);
+      // It opens on curl, in both places.
+      expect(screen.getAllByRole("tab", { name: "curl", selected: true })).toHaveLength(2);
+      const requests = screen
+        .getAllByRole("tabpanel")
+        .filter((panel) => /curl (-X [A-Z]+ )?"\$DAVLOOM_URL\//.test(panel.textContent ?? ""));
+      expect(requests).toHaveLength(2);
       const { previous, next } = operationNeighbours(operation);
       for (const [direction, neighbour] of [
         ["Previous", previous],
@@ -185,6 +190,36 @@ describe("the API reference", () => {
     expect(document.getElementById("refusal-error")).not.toBeNull();
     expect(document.getElementById("refusal-error-code")).not.toBeNull();
   });
+
+  it.each([
+    ["delete-keys-id", false],
+    ["get-health", true],
+  ])("shows the request of %s in four languages, with what each reads", async (slug, isPublic) => {
+    localStorage.clear();
+    await openSite(`/reference/${slug}`);
+    // Beside the page and under its path: two sets of tabs, one choice.
+    for (const label of ["curl", "JavaScript", "Python", "Go"]) {
+      expect(screen.getAllByRole("tab", { name: label })).toHaveLength(2);
+    }
+    for (const tab of screen.getAllByRole("tab", { name: "curl" })) {
+      expect(tab.getAttribute("aria-selected")).toBe("true");
+    }
+    const note = screen.getAllByText(/Each example reads the address of your instance/)[0];
+    expect(note?.textContent?.includes("better-auth.session_token")).toBe(!isPublic);
+    expect(note?.textContent?.includes("DAVLOOM_SESSION")).toBe(!isPublic);
+    // A click on another tab, and the choice kept, are for a browser: request-languages.spec.ts.
+  });
+
+  it.each([
+    ["/reference/get-me", /^Sign-in required/],
+    ["/zh/reference/get-me", /^需要先登录/],
+  ])(
+    "names the session cookie in the line on %s that says a sign-in is needed",
+    async (path, line) => {
+      await openSite(path);
+      expect(screen.getByText(line).textContent).toContain("better-auth.session_token");
+    },
+  );
 
   it("lists the query parameters of an operation", async () => {
     await openSite("/reference/get-audit");

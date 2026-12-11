@@ -8,8 +8,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
+import { SECURE_PREFIX, SESSION_COOKIE, requestSamples } from "../api/requests";
 import {
-  curlOf,
   operationNeighbours,
   referencePath,
   refusalOf,
@@ -27,6 +27,7 @@ import { apiText } from "../i18n/messages/api";
 import { FieldList } from "./FieldList";
 import { MethodToken } from "./MethodToken";
 import { Pager, type PagerTarget } from "@davloom/docs-engine/page";
+import { PersistedTabs, usePrinting } from "@davloom/docs-engine/tabs";
 import { referenceNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";
 
@@ -64,20 +65,55 @@ const statusColor = (status: string): "green" | "orange" | "red" | "gray" => {
 
 const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
 
-/** The request as curl and the first successful answer as JSON. */
+/**
+ * The request in each language a reader may call the API from, on tabs whose choice every page of
+ * the reference keeps, and the first successful answer as JSON.
+ */
 const Examples = ({ operation }: { operation: Operation }) => {
   const t = useT();
   const success = successOf(operation);
+  // On paper a block prints whole: a limit would cut off its last lines.
+  const height = usePrinting() ? undefined : "26rem";
   return (
     <VStack gap={4}>
-      <CodeBlock code={curlOf(operation)} language={shell} title={t("ref.request")} width="100%" />
+      <VStack gap={2}>
+        <PersistedTabs
+          group="request-language"
+          printsChoiceOnly
+          items={requestSamples(operation).map((sample) => ({
+            label: sample.label,
+            content: (
+              <CodeBlock
+                code={sample.code}
+                language={sample.highlight === "bash" ? shell : sample.highlight}
+                title={t("ref.request")}
+                width="100%"
+                maxHeight={height}
+              />
+            ),
+          }))}
+        />
+        <Text type="supporting" color="secondary">
+          <RichText
+            text={
+              operation.isPublic
+                ? t("ref.requestNotePublic")
+                : t("ref.requestNote", {
+                    cookie: SESSION_COOKIE,
+                    secure: `${SECURE_PREFIX}${SESSION_COOKIE}`,
+                  })
+            }
+            tags={{ code: codeTag }}
+          />
+        </Text>
+      </VStack>
       {success?.example === undefined ? null : (
         <CodeBlock
           code={pretty(success.example)}
           language="json"
           title={t("ref.response", { status: success.status })}
           width="100%"
-          maxHeight="26rem"
+          maxHeight={height}
         />
       )}
     </VStack>
@@ -138,8 +174,14 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
               t("ref.public")
             ) : (
               <RichText
-                text={t("ref.session")}
-                tags={{ link: linkTo(`${withLocale("/reference", locale)}#authentication`) }}
+                text={t("ref.session", {
+                  cookie: SESSION_COOKIE,
+                  secure: `${SECURE_PREFIX}${SESSION_COOKIE}`,
+                })}
+                tags={{
+                  code: codeTag,
+                  link: linkTo(`${withLocale("/reference", locale)}#authentication`),
+                }}
               />
             )}
           </Text>
