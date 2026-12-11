@@ -1,21 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { MAX_SCALE, REFERENCE_BENCHMARK_INDEX, calibrate, median } from "./cpu-calibration";
+import {
+  MAX_SCALE,
+  REFERENCE_BENCHMARK_INDEX,
+  SLOWDOWN_EXPONENT,
+  calibrate,
+  median,
+} from "./cpu-calibration";
 
 describe("calibrate", () => {
   it.each([
     // The reference machine keeps the preset's factor.
     [4, REFERENCE_BENCHMARK_INDEX, 4, false],
     [1, REFERENCE_BENCHMARK_INDEX, 1, false],
-    // The runners of 2026-12-11: slower ones are slowed less, faster ones more.
-    [4, 1978.5, 2.78, false],
-    [4, 2532, 3.55, false],
-    [4, 3789, 5.32, false],
-    [1, 2000, 0.7, false],
-    // Outside the bounds the factor stops at them.
-    [4, REFERENCE_BENCHMARK_INDEX / MAX_SCALE, 2, false],
-    [4, REFERENCE_BENCHMARK_INDEX * MAX_SCALE, 8, false],
+    // Slower runners of 2026-12-11 are slowed less, faster than linearly with the index.
+    [4, 1978.5, 2.23, false],
+    [4, 2100, 2.45, false],
+    [4, 2532, 3.31, false],
+    [1, 2000, 0.57, false],
+    // Faster runners keep the preset's factor: it is never raised.
+    [4, 3789, 4, false],
+    [4, 20_000, 4, false],
+    // Below the bound the factor stops at it.
+    [4, 1848, 2, false],
+    [4, 1800, 2, true],
     [4, 500, 2, true],
-    [4, 20_000, 8, true],
     [1, 100, 0.5, true],
   ])(
     "gives preset %d on index %d a slowdown of %d (clamped: %s)",
@@ -28,12 +36,23 @@ describe("calibrate", () => {
     },
   );
 
-  it("emulates the same device on every machine within the bounds", () => {
-    // The work a page does is inversely proportional to the index: slowed, it takes as long.
-    for (let index = 1500; index <= 5600; index += 37) {
-      const work = 1000 / index;
-      const emulated = work * calibrate(4, index).cpuSlowdownMultiplier;
-      expect(emulated).toBeCloseTo((1000 / REFERENCE_BENCHMARK_INDEX) * 4, 2);
+  it("emulates the same device on every slower machine within the bound", () => {
+    // Below the reference, the work a page does grows as the index to the power -SLOWDOWN_EXPONENT:
+    // slowed by the calibrated factor, it takes as long as on the reference at the preset's.
+    const floor = REFERENCE_BENCHMARK_INDEX * (1 / MAX_SCALE) ** (1 / SLOWDOWN_EXPONENT);
+    for (let index = Math.ceil(floor); index <= REFERENCE_BENCHMARK_INDEX; index += 23) {
+      const work = (REFERENCE_BENCHMARK_INDEX / index) ** SLOWDOWN_EXPONENT;
+      expect(work * calibrate(4, index).cpuSlowdownMultiplier).toBeCloseTo(4, 1);
+    }
+  });
+
+  it("never raises the factor, and never lowers it as the machine gets faster", () => {
+    let previous = 0;
+    for (let index = 100; index <= 10_000; index += 7) {
+      const { cpuSlowdownMultiplier } = calibrate(4, index);
+      expect(cpuSlowdownMultiplier).toBeLessThanOrEqual(4);
+      expect(cpuSlowdownMultiplier).toBeGreaterThanOrEqual(previous);
+      previous = cpuSlowdownMultiplier;
     }
   });
 
