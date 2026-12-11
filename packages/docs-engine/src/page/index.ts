@@ -8,3 +8,6 @@ export { Pager } from "./Pager";
 export type { PagerTarget } from "./Pager";
 export { TocRail, currentIndex, treeOf, useActiveHeading } from "./TocRail";
 export type { TocItem, TocTreeItem, TocTreeProps } from "./TocRail";
+export { DocsNotFound } from "./NotFound";
+export type { DocsNotFoundLink, DocsNotFoundSuggestion } from "./NotFound";
+export { DocsUntranslatedNotice } from "./UntranslatedNotice";

@@ -15,6 +15,8 @@ const styles = stylex.create({
 export interface PagerTarget {
   readonly label: string;
   readonly href: string;
+  /** A line under the label on the card, such as what the page says in a sentence. */
+  readonly description?: string;
 }
 
 /** The page before or after this one, as a card the whole of which is the link. */
@@ -47,6 +49,11 @@ const PageLink = ({
         <Text type="large" weight="semibold">
           {target.label}
         </Text>
+        {target.description === undefined ? null : (
+          <Text type="supporting" color="secondary" justify={isNext ? "end" : "start"}>
+            {target.description}
+          </Text>
+        )}
       </VStack>
     </ClickableCard>
   );

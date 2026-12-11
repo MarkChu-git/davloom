@@ -58,6 +58,10 @@ const styles = stylex.create({
     paddingBlockEnd: spacingVars["--spacing-3"],
   },
   bar: { justifyContent: "space-between", flexWrap: "wrap" },
+  // A page that fills its room (`full`) has no rail beside it: its list of sections folds above it.
+  articleFull: { maxWidth: "none" },
+  layoutWidth: (width: string) => ({ maxWidth: width }),
+  foldedAlways: { display: "block" },
   rail: {
     position: "sticky",
     // Clear of the bar at the top of the window, as a heading lands (see the list below).
@@ -114,6 +118,22 @@ export const tocItems = (headings: readonly DocHeading[]): TocItem[] =>
     heading.toc === "hidden" ? [] : [{ id: heading.id, label: heading.text, level: heading.level }],
   );
 
+/** The table of contents beside the page (Fumadocs' `tableOfContent`). */
+export interface DocPageToc {
+  /** Shows it. Default `true`. */
+  readonly enabled?: boolean;
+  /** Shown above the list, under its name. */
+  readonly header?: ReactNode;
+  /** Shown below the list, such as a link to edit the page. */
+  readonly footer?: ReactNode;
+}
+
+/** The list of sections that folds above the text where the rail has no room (Fumadocs' `tableOfContentPopover`). */
+export interface DocPageTocPopover {
+  /** Shows it. Default `true`. */
+  readonly enabled?: boolean;
+}
+
 /** The distance below the top of the window at which a heading lands, clear of the top bar. */
 const LANDING_OFFSET = 80;
 
@@ -142,6 +162,11 @@ export const DocPage = ({
   next,
   renderRail = plainRail,
   related,
+  tableOfContent = {},
+  tableOfContentPopover = {},
+  full = false,
+  layoutWidth,
+  notice,
 }: {
   /** The page's Markdown, with the links in it already resolved to the host's addresses. */
   markdown: string;
@@ -169,6 +194,19 @@ export const DocPage = ({
   renderRail?: (rail: DocPageRail) => ReactNode;
   /** What follows the text, before the links under it: the pages it links to (`DocsPageLinks`). */
   related?: ReactNode;
+  /** The table of contents beside the page. */
+  tableOfContent?: DocPageToc;
+  /** The list of sections above the text on a window too narrow for the rail. */
+  tableOfContentPopover?: DocPageTocPopover;
+  /**
+   * The page fills the room beside the sidebar (Fumadocs' `full`): no rail beside it, and its
+   * list of sections folds above the text at every width.
+   */
+  full?: boolean;
+  /** How wide the page and its rail may grow, a CSS length. Default `76rem`. */
+  layoutWidth?: string;
+  /** Shown above the text, such as a note that the page is not translated yet. */
+  notice?: ReactNode;
 }) => {
   const t = useEngineT();
   const { locale } = t;
@@ -176,40 +214,50 @@ export const DocPage = ({
   // The table of contents: every heading but those marked `[!toc]`, with the anchors the page has.
   const items = useMemo(() => tocItems(headings), [headings]);
   const last = crumbs.length - 1;
+  const sections = items.filter((item) => item.level > 1);
+  const hasRail = tableOfContent.enabled !== false && !full;
+  // A page with no sections has nothing to fold above its text.
+  const hasPopover = tableOfContentPopover.enabled !== false && sections.length > 0;
   return (
-    <HStack gap={10} xstyle={styles.layout}>
-      <VStack gap={6} xstyle={styles.article}>
+    <HStack
+      gap={10}
+      xstyle={[styles.layout, layoutWidth === undefined ? null : styles.layoutWidth(layoutWidth)]}
+    >
+      <VStack gap={6} xstyle={[styles.article, full && styles.articleFull]}>
         <HStack gap={3} align="center" wrap="wrap" xstyle={styles.bar}>
-          <Breadcrumbs variant="supporting" label={trailLabel}>
-            {crumbs.map((crumb, index) => (
-              <BreadcrumbItem
-                key={crumb.href ?? crumb.label}
-                href={crumb.href}
-                isCurrent={index === last}
-              >
-                {crumb.label}
-              </BreadcrumbItem>
-            ))}
-          </Breadcrumbs>
+          {crumbs.length === 0 ? (
+            <span />
+          ) : (
+            <Breadcrumbs variant="supporting" label={trailLabel}>
+              {crumbs.map((crumb, index) => (
+                <BreadcrumbItem
+                  key={crumb.href ?? crumb.label}
+                  href={crumb.href}
+                  isCurrent={index === last}
+                >
+                  {crumb.label}
+                </BreadcrumbItem>
+              ))}
+            </Breadcrumbs>
+          )}
           {actions}
         </HStack>
-        <Collapsible
-          trigger={
-            <HStack align="center" xstyle={styles.foldedLabel}>
-              <Text weight="semibold">{t("doc.onThisPage")}</Text>
-            </HStack>
-          }
-          defaultIsOpen={false}
-          xstyle={styles.folded}
-        >
-          <VStack xstyle={styles.foldedList}>
-            <Outline
-              items={items.filter((item) => item.level > 1)}
-              label={t("doc.onThisPage")}
-              density="compact"
-            />
-          </VStack>
-        </Collapsible>
+        {notice}
+        {hasPopover ? (
+          <Collapsible
+            trigger={
+              <HStack align="center" xstyle={styles.foldedLabel}>
+                <Text weight="semibold">{t("doc.onThisPage")}</Text>
+              </HStack>
+            }
+            defaultIsOpen={false}
+            xstyle={[styles.folded, full && styles.foldedAlways]}
+          >
+            <VStack xstyle={styles.foldedList}>
+              <Outline items={sections} label={t("doc.onThisPage")} density="compact" />
+            </VStack>
+          </Collapsible>
+        ) : null}
         <PageHeadings value={headings}>
           <PageLinks value={resolveLinks}>{body ?? <DocMarkdown source={markdown} />}</PageLinks>
         </PageHeadings>
@@ -235,14 +283,24 @@ export const DocPage = ({
         )}
         <Pager previous={previous} next={next} />
       </VStack>
-      <VStack gap={3} xstyle={styles.rail}>
-        <Text type="label" color="secondary">
-          {t("doc.onThisPage")}
-        </Text>
-        {/* A heading lands 80px below the top of the window, clear of the bar; the list lights the
+      {hasRail ? (
+        <VStack gap={3} xstyle={styles.rail}>
+          <Text type="label" color="secondary">
+            {t("doc.onThisPage")}
+          </Text>
+          {tableOfContent.header}
+          {/* A heading lands 80px below the top of the window, clear of the bar; the list lights the
             one at that line, so the section a link goes to is the one it marks. */}
-        {renderRail({ items, offset: LANDING_OFFSET, label: t("doc.onThisPage") })}
-      </VStack>
+          {sections.length === 0 ? (
+            <Text type="supporting" color="secondary">
+              {t("doc.noSections")}
+            </Text>
+          ) : (
+            renderRail({ items, offset: LANDING_OFFSET, label: t("doc.onThisPage") })
+          )}
+          {tableOfContent.footer}
+        </VStack>
+      ) : null}
     </HStack>
   );
 };

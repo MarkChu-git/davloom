@@ -26,8 +26,16 @@ export interface DocsContentConfig {
 
 /** The Markdown of a site and what is derived from it; `createDocsContent` makes it. */
 export interface DocsContent<L extends string = string> {
-  /** The Markdown of a page in a language. A page the navigation lists always has its file in each. */
+  /**
+   * The Markdown of a page in a language. A page whose file has no translation in it is read in the
+   * site's fallback language (`languages.fallback`); with none, that is an error.
+   */
   readonly sourceOf: (page: SitePage, locale?: L) => string;
+  /**
+   * The language a page is shown in when it is read in `locale`: `locale` itself, or the fallback
+   * language for a page with no translation in it.
+   */
+  readonly shownLocale: (page: SitePage, locale?: L) => L;
   /** The page's own title: its first heading, or its label when it has none. */
   readonly titleOf: (page: SitePage, locale?: L) => string;
   /** Every page with its Markdown in a language, in the order of the sidebar. */
@@ -111,12 +119,25 @@ export const createDocsContent = <L extends string>(
   } = nav.locales;
   const byFile = new Map(Object.entries(config.sources));
 
-  const sourceOf = (page: SitePage, locale: L = DEFAULT_LOCALE): string => {
+  const { FALLBACK_LOCALE } = nav.locales;
+
+  /** The language a page is shown in when read in `locale`, and its Markdown there. */
+  const resolve = (page: SitePage, locale: L): { readonly locale: L; readonly text: string } => {
     const file = nav.contentFile(page.file, locale);
-    const text = byFile.get(file);
-    if (text === undefined) throw new Error(`The documentation has no file ${file}`);
-    return text;
+    const own = byFile.get(file);
+    if (own !== undefined) return { locale, text: own };
+    if (FALLBACK_LOCALE !== null && FALLBACK_LOCALE !== locale) {
+      const text = byFile.get(nav.contentFile(page.file, FALLBACK_LOCALE));
+      if (text !== undefined) return { locale: FALLBACK_LOCALE, text };
+    }
+    throw new Error(`The documentation has no file ${file}`);
   };
+
+  const shownLocale = (page: SitePage, locale: L = DEFAULT_LOCALE): L =>
+    resolve(page, locale).locale;
+
+  const sourceOf = (page: SitePage, locale: L = DEFAULT_LOCALE): string =>
+    resolve(page, locale).text;
 
   const titleOf = (page: SitePage, locale: L = DEFAULT_LOCALE): string =>
     // Its text as `headingsOf` reads it: marks, code ticks and backslash escapes taken out, so a
@@ -181,10 +202,11 @@ export const createDocsContent = <L extends string>(
   };
 
   const lastUpdated = (page: SitePage, locale: L = DEFAULT_LOCALE): string | undefined =>
-    config.updated?.(nav.contentFile(page.file, locale));
+    config.updated?.(nav.contentFile(page.file, shownLocale(page, locale)));
 
   return {
     sourceOf,
+    shownLocale,
     titleOf,
     allSources,
     anchorAcross,

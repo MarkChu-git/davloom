@@ -289,8 +289,18 @@ test.describe("the list of sections beside a wide page", () => {
 
 test.describe("the sidebar's sections", () => {
   const SECTIONS: Record<Locale, string[]> = {
-    en: ["Get started", "Install and run", "How it works", "For contributors", "Reference"],
-    "zh-CN": ["开始使用", "安装与运行", "工作原理", "参与贡献", "参考"],
+    // A label above some pages of a group ("For maintainers") and a folder ("Writing the docs")
+    // are groups of pages too.
+    en: [
+      "Get started",
+      "Install and run",
+      "For maintainers",
+      "How it works",
+      "For contributors",
+      "Writing the docs",
+      "Reference",
+    ],
+    "zh-CN": ["开始使用", "安装与运行", "写给维护者", "工作原理", "参与贡献", "编写文档", "参考"],
   };
 
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -311,9 +321,12 @@ test.describe("the sidebar's sections", () => {
           .first()
           .getByRole("group")
           .evaluateAll((groups) =>
-            groups.map((group) =>
-              group instanceof HTMLElement ? group.innerText.split("\n")[0] : "",
-            ),
+            groups.map((group) => {
+              // A closed folder shows none of its pages; its name is the label it points to.
+              const label = document.getElementById(group.getAttribute("aria-labelledby") ?? "");
+              if (label !== null) return (label.textContent ?? "").trim();
+              return group instanceof HTMLElement ? group.innerText.split("\n")[0] : "";
+            }),
           );
         expect(titles, entry.path).toEqual(SECTIONS[locale]);
       });

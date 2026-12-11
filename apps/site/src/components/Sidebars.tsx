@@ -1,22 +1,21 @@
-import type { DocsNavigation } from "@davloom/docs-engine/chrome";
+import { ThemeSwitch, docsSidebarEntries, type DocsNavigation } from "@davloom/docs-engine/chrome";
+import { PenLine } from "lucide-react";
 import { OPERATION_GROUPS, referencePath, type Operation } from "../api/spec";
-import {
-  DOC_GROUPS,
-  GRAPH_PATH,
-  docPath,
-  groupTitle,
-  pageText,
-  type DocPage,
-} from "../content/nav";
+import { GRAPH_PATH, nav, type DocPage } from "../content/nav";
 import { translator } from "../i18n/translate";
 import type { Locale } from "../i18n/locale";
 import { withLocale } from "../i18n/locale";
 import { operationGroupTitle, operationText } from "../i18n/messages/content";
+import { GithubGlyph } from "./GithubMark";
 import { MethodToken } from "./MethodToken";
 
+/** The icons site.ts names in the sidebar. */
+const SIDEBAR_ICONS = { pen: PenLine, github: GithubGlyph };
+
 /**
- * The sidebar of the documentation: every page, in groups, the current one selected, then the map
- * of the links between them, selected when `current` is `"graph"`.
+ * The sidebar of the documentation: every page, in groups and folders, the current one selected,
+ * then the map of the links between them, selected when `current` is `"graph"`. Below them, the
+ * choice of light, dark or the device's own color mode.
  */
 export const docsNavigation = (
   current: DocPage | "graph" | undefined,
@@ -24,20 +23,18 @@ export const docsNavigation = (
 ): DocsNavigation => ({
   label: translator(locale)("nav.documentation"),
   entries: [
-    ...DOC_GROUPS.map((group) => ({
-      title: groupTitle(group.title, locale),
-      items: group.pages.map((page) => ({
-        label: pageText(page, locale).label,
-        href: docPath(page, locale),
-        isCurrent: current !== "graph" && page.file === current?.file,
-      })),
-    })),
+    ...docsSidebarEntries(nav, {
+      current: current === "graph" ? undefined : current,
+      locale,
+      icons: SIDEBAR_ICONS,
+    }),
     {
       label: translator(locale)("graph.title"),
       href: withLocale(GRAPH_PATH, locale),
       isCurrent: current === "graph",
     },
   ],
+  footer: <ThemeSwitch mode="light-dark-system" transition />,
 });
 
 /** The sidebar of the API reference: the overview, then every operation under its group. */

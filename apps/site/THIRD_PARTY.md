@@ -78,6 +78,57 @@ computed once and with the same result on every run, the map is drawn with TanSt
 and StyleX, and the keyboard path, the lists of links and the text without scripts are Davloom's own.
 No Fumadocs code or style is bundled. Fumadocs is MIT-licensed, Copyright (c) 2023 Fuma.
 
+## Fumadocs: the sidebar's tree, the layout options and the not-found page
+
+The logic of these parts of `@davloom/docs-engine` is ported from Fumadocs 16.20.1 (`fumadocs-core`
+and `fumadocs-ui`), adapted to the engine's description of a site and drawn with Astryx and StyleX:
+
+- the walks over the sidebar's tree in `src/site/tree.ts`: `flattenTree`, `findPath` and
+  `findSiblings` of `fumadocs-core/page-tree`, `getBreadcrumbItemsFromPath` of
+  `fumadocs-core/breadcrumb` (a folder whose index is the page left out, the page and the separators
+  as options), the `defaultOpen` rule of `fumadocs-ui`'s `SidebarFolder` (a folder that cannot fold,
+  that holds the page, that says so, or that is no deeper than `defaultOpenLevel`), and the test of
+  `fumadocs-core`'s `Link` for an address on another site;
+- which link of the top bar is marked and where each shows (`src/chrome/links.ts`): `isActive` of
+  `fumadocs-ui/utils/urls` and the `on` placement of `useLinkItems`;
+- the page-wide keys (`src/chrome/hotkey.ts`, `ThemeHotKey.tsx` and the search's `hotKey` in
+  `DocsShell.tsx`): `fumadocs-ui/utils/hotkey` and the `theme.hotKey` and `search.hotKey` options of
+  its root provider, which leave a key alone while it is being composed or another handler took it;
+- the color mode control (`src/chrome/ThemeSwitch.tsx` and `changeMode.ts`): the `light-dark` and
+  `light-dark-system` modes of `fumadocs-ui`'s `ThemeSwitch`, and its fade from one mode to the
+  other with a View Transition;
+- the not-found page (`src/page/NotFound.tsx`): the parts of `fumadocs-ui`'s `DefaultNotFound`;
+  the pages it suggests (`src/site/suggest.ts`) are Davloom's own;
+- the fallback language (`src/site/locales.ts` and `src/content/content.ts`): `fallbackLanguage`
+  of `fumadocs-core/i18n`, which shows a page in that language when it has no translation.
+
+No Fumadocs package, component or style is bundled; the ported logic is used under Fumadocs' MIT
+license:
+
+```text
+MIT License
+
+Copyright (c) 2023 Fuma
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## React Bits: LightRays and BranchedMenu
 
 `src/effects/LightRays.tsx` is the `LightRays` background of

@@ -32,8 +32,9 @@ const sidebarPages = async (page: Page, locale: Locale) => {
         href: link.getAttribute("href") ?? "",
       })),
     );
-  // The sidebar ends with the map of the links between pages, which is not a page to search.
-  return links.filter((link) => withoutZh(link.href) !== GRAPH_BASE);
+  // The sidebar ends with the map of the links between pages, which is not a page to search, and
+  // links to another site, such as the source code, are no pages either.
+  return links.filter((link) => link.href.startsWith("/") && withoutZh(link.href) !== GRAPH_BASE);
 };
 
 const modifier = process.platform === "darwin" ? "Meta" : "Control";

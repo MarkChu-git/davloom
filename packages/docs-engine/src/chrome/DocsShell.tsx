@@ -1,4 +1,5 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
+import { Icon } from "@astryxdesign/core/Icon";
 import { HStack } from "@astryxdesign/core/Layout";
 import { SideNav } from "@astryxdesign/core/SideNav";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
@@ -7,9 +8,12 @@ import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } f
 import { useDocsChrome, type DocsSearchHost } from "./host";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { lazyOptional } from "./lazyOptional";
-import { NavEntries, type DocsNavigation, type DocsTopLink } from "./nav";
+import { placeLinks, type ResolvedTopLink } from "./links";
+import { NavEntries, NewTabLink, NewTabMark, type DocsNavigation, type DocsTopLink } from "./nav";
 import { NavMenu } from "./NavMenu";
 import { SearchTrigger } from "./SearchTrigger";
+import type { DocsHotKey } from "./hotkey";
+import { ThemeHotKey } from "./ThemeHotKey";
 import { ThemeToggle } from "./ThemeToggle";
 import { useSettledFragment } from "./useSettledFragment";
 
@@ -54,10 +58,44 @@ const useSearchPalette = (search: DocsSearchHost) =>
     return { Palette, preload: () => void loadOnce().catch(() => undefined) };
   }, [search]);
 
+/**
+ * What opens the search from the keyboard (Fumadocs' `search.hotKey`): every key of a combination
+ * at once, each a key name (`"k"`) or a test of the key event. The default is ⌘K or Ctrl+K, and
+ * "/" outside a field.
+ */
+export type DocsSearchHotKey = readonly (string | ((event: KeyboardEvent) => boolean))[];
+
+/** The search's options (Fumadocs' `searchToggle` and `search.hotKey`). */
+export interface DocsSearchOptions {
+  /** Shows the search button and listens for its keys. Default `true`. */
+  readonly enabled?: boolean;
+  /** The keys that open the search, in place of the default ones. */
+  readonly hotKey?: DocsSearchHotKey;
+}
+
+/** Whether a key event is the combination: every part matches it, as Fumadocs' search checks. */
+export const matchesCombination = (combination: DocsSearchHotKey, event: KeyboardEvent): boolean =>
+  combination.length > 0 &&
+  combination.every((part) =>
+    typeof part === "string" ? event.key.toLowerCase() === part.toLowerCase() : part(event),
+  );
+
 /** Opens the search on ⌘K or Ctrl+K, and on "/" outside a field, as the documentation sites do. */
-const useSearchShortcut = (open: () => void, isOpen: boolean) => {
+const useSearchShortcut = (
+  open: () => void,
+  isOpen: boolean,
+  { enabled = true, hotKey }: DocsSearchOptions,
+) => {
   useEffect(() => {
+    if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (hotKey !== undefined) {
+        if (matchesCombination(hotKey, event)) {
+          event.preventDefault();
+          open();
+        }
+        return;
+      }
       const target = event.target instanceof HTMLElement ? event.target : undefined;
       // The search's own field stays focused while the dialog fades out (a second in WebKit), but
       // by then the visitor is no longer typing in it.
@@ -82,8 +120,44 @@ const useSearchShortcut = (open: () => void, isOpen: boolean) => {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, isOpen]);
+  }, [open, isOpen, enabled, hotKey]);
 };
+
+/** The color mode control of the top bar (Fumadocs' `themeSwitch` and `theme.hotKey`). */
+export interface DocsShellThemeSwitch {
+  /** Shows the control. Default `true`. */
+  readonly enabled?: boolean;
+  /**
+   * A key that flips light and dark from anywhere on the page but a field or a dialog, such as
+   * `"d"`. Default none.
+   */
+  readonly hotKey?: DocsHotKey | false;
+  /** Fades the page from one mode to the other (a View Transition). Default `false`. */
+  readonly transition?: boolean;
+  /**
+   * The control in place of the button that flips light and dark (Fumadocs' `component`), such as
+   * `<ThemeSwitch mode="light-dark-system" />`, which offers the device's own mode as well.
+   */
+  readonly component?: ReactNode;
+}
+
+/** A link of the top bar: an address of the site, or another site's in a new tab, marked so. */
+const TopLink = ({ link }: { link: ResolvedTopLink }) => (
+  <TopNavItem
+    label={link.label}
+    href={link.href}
+    isSelected={link.isSelected}
+    icon={link.icon === undefined ? undefined : <Icon icon={link.icon} size="sm" />}
+    as={link.external ? NewTabLink : undefined}
+  >
+    {link.external ? (
+      <>
+        {link.label}
+        <NewTabMark />
+      </>
+    ) : undefined}
+  </TopNavItem>
+);
 
 /** What names the site in the top bar: its mark and name, which link to its home page. */
 export interface DocsBrand {
@@ -105,15 +179,24 @@ export const DocsShell = ({
   links,
   navigation,
   actions,
+  navChildren,
+  search = {},
+  themeSwitch = {},
 }: {
   children: ReactNode;
   brand: DocsBrand;
-  /** The links of the top bar, which a phone's menu lists too. */
+  /** The links of the top bar, which a phone's menu lists too unless a link says otherwise. */
   links: readonly DocsTopLink[];
   /** The sidebar of the page; a phone's menu lists it after the links. */
   navigation?: DocsNavigation;
   /** Buttons after the language and the color mode, such as a link to the source code. */
   actions?: ReactNode;
+  /** More of the top bar, after its links (Fumadocs' `nav.children`), such as a version's name. */
+  navChildren?: ReactNode;
+  /** The search's button and keys. */
+  search?: DocsSearchOptions;
+  /** The color mode control of the top bar. */
+  themeSwitch?: DocsShellThemeSwitch;
 }) => {
   const host = useDocsChrome();
   const { Palette, preload } = useSearchPalette(host.search);
@@ -128,7 +211,8 @@ export const DocsShell = ({
   // The menu stays open for the page it was opened on, so a link inside it closes it by moving on.
   const [menuPath, setMenuPath] = useState<string | undefined>(undefined);
   const path = host.pathname;
-  useSearchShortcut(openSearch, isSearching);
+  useSearchShortcut(openSearch, isSearching, search);
+  const placed = placeLinks(links, path);
   useSettledFragment();
   // Marks the page once its frame has handlers, so a test (or a script) that acts on the
   // prerendered HTML waits for this instead of clicking a button that does nothing yet.
@@ -137,6 +221,7 @@ export const DocsShell = ({
   }, []);
   const entries =
     navigation === undefined ? undefined : <NavEntries entries={navigation.entries} />;
+  const searchEnabled = search.enabled !== false;
   return (
     <>
       <AppShell
@@ -151,29 +236,43 @@ export const DocsShell = ({
               <TopNavHeading logo={brand.logo} heading={brand.name} headingHref={brand.href} />
             }
             startContent={
-              <HStack xstyle={styles.links}>
-                {links.map((link) => (
-                  <TopNavItem
-                    key={link.href}
-                    label={link.label}
-                    href={link.href}
-                    isSelected={link.isSelected}
-                  />
-                ))}
-              </HStack>
+              <>
+                <HStack xstyle={styles.links}>
+                  {placed.nav.map((link) => (
+                    <TopLink key={link.href} link={link} />
+                  ))}
+                </HStack>
+                {navChildren}
+              </>
             }
             endContent={
               <>
-                <SearchTrigger onOpen={openSearch} onIntent={preload} />
+                {searchEnabled ? <SearchTrigger onOpen={openSearch} onIntent={preload} /> : null}
                 <LanguageSwitch />
-                <ThemeToggle />
+                {themeSwitch.enabled === false
+                  ? null
+                  : (themeSwitch.component ?? (
+                      <ThemeToggle transition={themeSwitch.transition === true} />
+                    ))}
+                {themeSwitch.hotKey === undefined || themeSwitch.hotKey === false ? null : (
+                  <ThemeHotKey
+                    hotKey={themeSwitch.hotKey}
+                    transition={themeSwitch.transition === true}
+                  />
+                )}
                 {actions}
                 <NavMenu
                   isOpen={menuPath === path}
                   onOpenChange={(isOpen) => setMenuPath(isOpen ? path : undefined)}
-                  links={links}
+                  links={placed.menu}
                 >
-                  {entries}
+                  {navigation === undefined ? undefined : (
+                    <>
+                      {navigation.banner}
+                      {entries}
+                      {navigation.footer}
+                    </>
+                  )}
                 </NavMenu>
               </>
             }
@@ -181,7 +280,12 @@ export const DocsShell = ({
         }
         sideNav={
           navigation === undefined ? undefined : (
-            <SideNav aria-label={navigation.label} xstyle={styles.sideNav}>
+            <SideNav
+              aria-label={navigation.label}
+              xstyle={styles.sideNav}
+              topContent={navigation.banner}
+              footer={navigation.footer}
+            >
               {entries}
             </SideNav>
           )

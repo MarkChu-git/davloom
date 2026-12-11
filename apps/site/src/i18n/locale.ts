@@ -23,6 +23,9 @@ export const localeOfPath = locales.localeOfPath;
 /** The language a route's `locale` parameter names; `undefined` for a segment no language has. */
 export const localeOfSegment = locales.localeOfSegment;
 
+/** The direction a language is written in, for `<html dir>`: left to right for both of the site's. */
+export const dirOf = locales.dirOf;
+
 /** An address without its language segment: `/zh/docs` is `/docs`, and `/zh` is `/`. */
 export const withoutLocale = locales.withoutLocale;
 

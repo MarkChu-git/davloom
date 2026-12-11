@@ -301,10 +301,19 @@ test.describe("what a screen reader is told", () => {
   test("does not hide anything from a screen reader that a person can see", async ({ page }) => {
     for (const entry of SAMPLE) {
       await page.goto(entry.path);
+      // The pages inside a closed folder of the sidebar are hidden from everyone: the folder's
+      // list is inert and takes no room. Anything else hidden from a screen reader is a mistake.
       const bad = await page
         .locator("[aria-hidden=true] a[href], [aria-hidden=true] button")
-        .count();
-      expect(bad, entry.path).toBe(0);
+        .evaluateAll((elements) =>
+          elements
+            .filter((element) => {
+              const closed = element.closest("[inert]");
+              return closed === null || closed.getBoundingClientRect().height > 0;
+            })
+            .map((element) => element.textContent),
+        );
+      expect(bad, entry.path).toEqual([]);
     }
   });
 });

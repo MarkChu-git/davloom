@@ -11,6 +11,10 @@ export const ZH_GROUPS: Readonly<Record<string, string>> = {
   "How it works": "工作原理",
   "For contributors": "参与贡献",
   Reference: "参考",
+  // A folder, a separator and a link of the sidebar are translated as a group's title is.
+  "Writing the docs": "编写文档",
+  "For maintainers": "写给维护者",
+  "Source code on GitHub": "GitHub 上的源代码",
 };
 
 export const ZH_PAGES: Readonly<Record<string, PageTranslation>> = {
@@ -66,6 +70,10 @@ export const ZH_PAGES: Readonly<Record<string, PageTranslation>> = {
   "apps/site/content/writing-mdx.mdx": {
     label: "用 MDX 编写",
     description: "用 MDX（可以嵌入 React 组件的 Markdown）编写页面：怎么写，以及代价是什么。",
+  },
+  "apps/site/content/writing-layout.md": {
+    label: "侧边栏、页面和语言",
+    description: "文档的侧边栏、顶栏、页面框架、配色模式和语言是怎样设置的。",
   },
   "docs/api.md": {
     label: "管理 API 指南",
