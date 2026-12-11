@@ -7,7 +7,8 @@ import openApi from "./openapi.json";
 // prerender and the tests can run every operation through them.
 
 type Json = unknown;
-type Schema = Readonly<Record<string, Json>>;
+/** A JSON Schema of the document, as it is written there. */
+export type Schema = Readonly<Record<string, Json>>;
 
 const isRecord = (value: Json): value is Schema =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -36,6 +37,8 @@ export interface Response {
   readonly type: string | undefined;
   readonly fields: readonly Field[];
   readonly example: unknown;
+  /** The schema of the answer's JSON body, when it has one. */
+  readonly schema: Schema | undefined;
 }
 
 export interface Operation {
@@ -53,15 +56,23 @@ export interface Operation {
   readonly pathParameters: readonly Field[];
   readonly queryParameters: readonly Field[];
   readonly body:
-    | { readonly type: string; readonly fields: readonly Field[]; readonly example: unknown }
+    | {
+        readonly type: string;
+        readonly fields: readonly Field[];
+        readonly example: unknown;
+        readonly schema: Schema;
+      }
     | undefined;
   readonly responses: readonly Response[];
 }
 
 const COMPONENTS = "#/components/schemas/";
+/** The name the reference gives the values of a map: any key, as TypeScript writes it. */
+export const MAP_KEY = "[key: string]";
 const MAX_DEPTH = 4;
 
-const schemas: Schema = recordOf(recordOf(recordOf(openApi)["components"])["schemas"]);
+/** The document's named schemas, which a `$ref` points to. */
+export const schemas: Schema = recordOf(recordOf(recordOf(openApi)["components"])["schemas"]);
 
 /** The schema behind a `$ref`, or the schema itself. */
 const resolve = (schema: Schema): Schema => {
@@ -161,9 +172,13 @@ const fieldOf = (
 /** The fields of an object schema, or none for any other schema. */
 const fieldsOf = (schema: Schema, depth: number, seen: readonly string[]): Field[] => {
   const { properties, required } = propertiesOf(schema);
-  return Object.entries(properties).map(([name, property]) =>
+  const named = Object.entries(properties).map(([name, property]) =>
     fieldOf(name, property, required.includes(name), depth, seen),
   );
+  // A map: any other name, each with a value of one schema, listed as Fumadocs lists it. `true`
+  // only allows more properties, and says nothing of them.
+  const more = resolve(withoutNull(schema))["additionalProperties"];
+  return isRecord(more) ? [...named, fieldOf(MAP_KEY, more, false, depth, seen)] : named;
 };
 
 /** The fields of a schema, such as a request body or an answer. */
@@ -300,6 +315,7 @@ const responseOf = (status: string, value: Json): Response => {
     type: schema === undefined ? undefined : typeOf(schema),
     fields: schema === undefined ? [] : fields(schema),
     example: schema === undefined ? undefined : exampleOf(schema),
+    schema,
   };
 };
 
@@ -322,7 +338,12 @@ const operationOf = (path: string, method: Method, value: Json): Operation => {
     body:
       bodySchema === undefined
         ? undefined
-        : { type: typeOf(bodySchema), fields: fields(bodySchema), example: exampleOf(bodySchema) },
+        : {
+            type: typeOf(bodySchema),
+            fields: fields(bodySchema),
+            example: exampleOf(bodySchema),
+            schema: bodySchema,
+          },
     responses: Object.entries(recordOf(operation["responses"])).map(([status, response]) =>
       responseOf(status, response),
     ),

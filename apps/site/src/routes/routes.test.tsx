@@ -1,5 +1,5 @@
 import { isNotFound } from "@tanstack/react-router";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { OPERATIONS, operationBySlug, operationNeighbours, referencePath } from "../api/spec";
@@ -220,6 +220,45 @@ describe("the API reference", () => {
       expect(screen.getByText(line).textContent).toContain("better-auth.session_token");
     },
   );
+
+  it.each([
+    [
+      "/reference/post-keys",
+      "Page actions",
+      "Copy page as Markdown",
+      ["Copy the request body's TypeScript type", "Copy the response's TypeScript type"],
+    ],
+    [
+      "/zh/reference/post-keys",
+      "页面操作",
+      "复制本页 Markdown",
+      ["复制请求体的 TypeScript 类型", "复制响应的 TypeScript 类型"],
+    ],
+  ])("offers the page actions of %s, and its types to copy", async (path, group, copy, types) => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await openSite(path);
+    const actions = screen.getByRole("group", { name: group });
+    expect(actions.textContent).toContain(copy);
+    // Each text is made on the press, in the page's language.
+    // A plain click: user-event puts a clipboard of its own in place of the one stubbed here.
+    fireEvent.click(within(actions).getByRole("button", { name: copy }));
+    expect(String(writeText.mock.lastCall?.[0])).toMatch(/^# /);
+    for (const label of types) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(String(writeText.mock.lastCall?.[0])).toMatch(/^export (interface|type) \w+/);
+    }
+    expect(writeText).toHaveBeenCalledTimes(3);
+    Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  it("lists the values of a map under the name any key has", async () => {
+    await openSite("/reference/get-backends");
+    expect(screen.getByText("[key: string]")).toBeDefined();
+    expect(
+      document.getElementById("response-200-config-~00005bkey~00003a~000020string~00005d"),
+    ).not.toBeNull();
+  });
 
   it("lists the query parameters of an operation", async () => {
     await openSite("/reference/get-audit");

@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { OPERATIONS, refusalOf, type Field } from "../api/spec";
+import { MAP_KEY, OPERATIONS, refusalOf, type Field } from "../api/spec";
 import { fieldId } from "./FieldList";
 
 /** The id of a field down a path of names, as nested lists build it. */
@@ -50,7 +50,10 @@ describe("the id of a field's row", () => {
   it("is what it was for every field of the API, so no link to one breaks", () => {
     for (const operation of OPERATIONS) {
       for (const [prefix, fields] of listsOf(operation)) {
-        for (const path of pathsOf(fields)) expect(idOf(prefix, path)).toBe(firstId(prefix, path));
+        // The values of a map are listed since, under a name no field has: no link to them broke.
+        for (const path of pathsOf(fields).filter((names) => !names.includes(MAP_KEY))) {
+          expect(idOf(prefix, path)).toBe(firstId(prefix, path));
+        }
       }
     }
   });

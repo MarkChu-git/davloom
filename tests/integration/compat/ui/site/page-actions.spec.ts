@@ -316,13 +316,14 @@ test.describe("the Markdown file of every page", () => {
     });
   }
 
-  test("is not offered by a page that has none: the API reference has no page actions", async ({
+  test("is not offered by a page that has none: an operation's menu has no Markdown file", async ({
     page,
   }) => {
     for (const entry of BUILT.filter((candidate) => candidate.kind === "endpoint").slice(0, 2)) {
       await page.goto(entry.path);
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await expect(actions(page, entry.locale)).toHaveCount(0);
+      await openMenu(page, entry.locale, "mouse");
+      await expect(row(page, entry.locale, "view")).toHaveCount(0);
+      await expect(menu(page, entry.locale).getByRole("link")).toHaveCount(2);
     }
   });
 });

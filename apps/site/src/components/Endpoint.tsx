@@ -1,4 +1,6 @@
-import { shell } from "@davloom/docs-engine/code";
+import { shell, useCopied } from "@davloom/docs-engine/code";
+import { Check, Copy } from "lucide-react";
+import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Code } from "@astryxdesign/core/Code";
@@ -8,6 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
+import { operationMarkdown } from "../api/markdown";
 import { SECURE_PREFIX, SESSION_COOKIE, requestSamples } from "../api/requests";
 import {
   operationNeighbours,
@@ -16,7 +19,9 @@ import {
   successOf,
   type Operation,
   type Response,
+  type Schema,
 } from "../api/spec";
+import { typeScriptOf } from "../api/typescript";
 import { errorCodesHref } from "../content/docs";
 import { useT } from "../i18n/context";
 import { withLocale, type Locale } from "../i18n/locale";
@@ -26,7 +31,14 @@ import { codeTag, linkTo } from "../i18n/tags";
 import { apiText } from "../i18n/messages/api";
 import { FieldList } from "./FieldList";
 import { MethodToken } from "./MethodToken";
-import { Pager, type PagerTarget } from "@davloom/docs-engine/page";
+import {
+  PageActions,
+  Pager,
+  askAbout,
+  assistantHref,
+  type PagerTarget,
+} from "@davloom/docs-engine/page";
+import { SITE_URL } from "../identity";
 import { PersistedTabs, usePrinting } from "@davloom/docs-engine/tabs";
 import { referenceNavigation } from "./Sidebars";
 import { SiteShell } from "./SiteShell";
@@ -120,6 +132,34 @@ const Examples = ({ operation }: { operation: Operation }) => {
   );
 };
 
+/**
+ * A button that copies the TypeScript type of a body or an answer, as Fumadocs' "TypeScript
+ * Definitions": the type and every named type it uses.
+ */
+const CopyTypeScript = ({
+  schema,
+  name,
+  label,
+}: {
+  schema: Schema;
+  name: string;
+  label: "ref.copyBodyType" | "ref.copyResponseType";
+}) => {
+  const t = useT();
+  const [isCopied, copy] = useCopied(() => typeScriptOf(schema, name, t.locale));
+  return (
+    <HStack>
+      <Button
+        label={isCopied ? t("ref.typeCopied") : t(label)}
+        variant="secondary"
+        size="sm"
+        icon={isCopied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+        onClick={copy}
+      />
+    </HStack>
+  );
+};
+
 const ResponseRow = ({ response }: { response: Response }) => {
   const { locale } = useT();
   return (
@@ -136,6 +176,9 @@ const ResponseRow = ({ response }: { response: Response }) => {
       {response.fields.length === 0 || !response.status.startsWith("2") ? null : (
         <FieldList fields={response.fields} idPrefix={`response-${response.status}`} />
       )}
+      {response.schema === undefined || !response.status.startsWith("2") ? null : (
+        <CopyTypeScript schema={response.schema} name="ResponseBody" label="ref.copyResponseType" />
+      )}
     </VStack>
   );
 };
@@ -150,6 +193,8 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
   const t = useT();
   const { locale } = t;
   const text = operationText(operation, locale);
+  // The page itself is what an assistant is asked to read: an operation has no Markdown file.
+  const pageUrl = `${SITE_URL}${referencePath(operation, locale)}`;
   const { previous, next } = operationNeighbours(operation);
   const refusal = refusalOf(operation);
   return (
@@ -163,6 +208,13 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
           <Text type="large" color="secondary">
             {text.summary}
           </Text>
+          <PageActions
+            markdown={() => operationMarkdown(operation, locale)}
+            assistants={{
+              claude: assistantHref("claude", askAbout(pageUrl)),
+              chatgpt: assistantHref("chatgpt", askAbout(pageUrl)),
+            }}
+          />
           <Card variant="muted" padding={3}>
             <HStack gap={3} align="center" wrap="wrap">
               <MethodToken method={operation.method} />
@@ -207,6 +259,11 @@ export const Endpoint = ({ operation }: { operation: Operation }) => {
                 {t("ref.bodyAsJson", { type: operation.body.type })}
               </Text>
               <FieldList fields={operation.body.fields} idPrefix="body" />
+              <CopyTypeScript
+                schema={operation.body.schema}
+                name="RequestBody"
+                label="ref.copyBodyType"
+              />
             </VStack>
           )}
           <VStack gap={4}>

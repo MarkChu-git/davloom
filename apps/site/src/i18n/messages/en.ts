@@ -57,6 +57,9 @@ export const en = {
   "ref.required": "required",
   "ref.oneOf": "One of",
   "ref.fieldLink": "Link to the field {name}",
+  "ref.copyBodyType": "Copy the request body's TypeScript type",
+  "ref.copyResponseType": "Copy the response's TypeScript type",
+  "ref.typeCopied": "TypeScript type copied",
   "ref.refusalBody": "Body of a refusal",
 
   "landing.badge": "Runs free on Cloudflare, no card needed",

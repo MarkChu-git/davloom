@@ -67,8 +67,15 @@ describe("the frame of a page of the documentation", () => {
 
   it("offers the page as a Markdown file and to two assistants", async () => {
     await openSite("/zh/docs/quickstart");
-    fireEvent.click(screen.getByRole("button", { name: "询问 AI 或查看源码" }));
-    const file = await screen.findByRole("link", { name: "查看本页 Markdown 源码" });
+    // The rows of the menu load apart; React shows them once an update inside `act` has run.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "询问 AI 或查看源码" }));
+    });
+    const file = await screen.findByRole(
+      "link",
+      { name: "查看本页 Markdown 源码" },
+      { timeout: 4000 },
+    );
     expect(file.getAttribute("href")).toBe("/zh/docs/quickstart.md");
     const claude = screen.getByRole("link", { name: "向 Claude 询问本页" });
     expect(claude.getAttribute("href")).toMatch(
@@ -81,8 +88,10 @@ describe("the frame of a page of the documentation", () => {
 
   it("puts a logo before each item of the menu, hidden from assistive technology", async () => {
     await openSite("/docs/quickstart");
-    fireEvent.click(screen.getByRole("button", { name: "Ask AI or view source" }));
-    await screen.findByRole("link", { name: "View page as Markdown" });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Ask AI or view source" }));
+    });
+    await screen.findByRole("link", { name: "View page as Markdown" }, { timeout: 4000 });
     const items = [
       "View page as Markdown",
       "Ask Claude about this page",

@@ -23,6 +23,7 @@ export { isExternalHref, linkHrefProblem } from "./href";
 export type { DocsHead, DocsHeadSite, HeadLink, HeadMeta, PageMetaInput } from "./head";
 export { applyLanguage, createLocales } from "./locales";
 export type { DocsLanguage, DocsLanguages, DocsLocales, ScriptLanguage } from "./locales";
+export { askAbout, assistantHref } from "./assistant";
 export { createSiteNav, mapLinkDestinations, trimSlashes } from "./nav";
 export type { AnchorOf, SiteNav } from "./nav";
 export {

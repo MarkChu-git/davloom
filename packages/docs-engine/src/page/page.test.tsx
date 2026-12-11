@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocsEngineProvider } from "../i18n/context";
 import { headingsOf } from "../markdown/headings";
 import { DocPage, shownHeadings, tocItems } from "./DocPage";
+import { askAbout, assistantHref } from "../site/assistant";
 import { PageActions } from "./PageActions";
 import { Pager } from "./Pager";
 
@@ -44,7 +45,9 @@ describe("PageActions", () => {
       </DocsEngineProvider>,
     );
     expect(screen.getByRole("group", { name: "页面操作" })).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "询问 AI 或查看源码" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "询问 AI 或查看源码" }));
+    });
     const file = await screen.findByRole("link", { name: "查看本页 Markdown 源码" });
     expect(file.getAttribute("href")).toBe("/zh/hi.md");
     const claude = screen.getByRole("link", { name: "向 Claude 询问本页" });
@@ -61,7 +64,9 @@ describe("PageActions", () => {
 
   it("closes the list after a link is followed, and leaves the click to the browser", async () => {
     render(<PageActions markdown="x" viewHref="/hi.md" assistants={assistants} />);
-    fireEvent.click(screen.getByRole("button", { name: "Ask AI or view source" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Ask AI or view source" }));
+    });
     const claude = await screen.findByRole("link", { name: "Ask Claude about this page" });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     // What the page's own handlers made of the click: cancelled, the browser would not follow it.
@@ -84,6 +89,63 @@ describe("PageActions", () => {
     await waitFor(() =>
       expect(screen.queryByRole("link", { name: "Ask Claude about this page" })).toBeNull(),
     );
+  });
+});
+
+/** A text maker that fails, as a host's generator might on data it does not expect. */
+const unmakeable = (): string => {
+  throw new Error("no text");
+};
+
+describe("PageActions without a Markdown file", () => {
+  it("copies nothing and stays as it was when its text cannot be made", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<PageActions markdown={unmakeable} assistants={assistants} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy page as Markdown" }));
+    });
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Copy page as Markdown" })).toBeDefined();
+  });
+
+  it("copies a text made on the press, and offers only the assistants", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const make = vi.fn(() => "# Op");
+    render(<PageActions markdown={make} assistants={assistants} />);
+    // Nothing is made until the reader asks for it.
+    expect(make).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Copy page as Markdown" }));
+    await screen.findByRole("button", { name: "Copied to clipboard" });
+    expect(writeText).toHaveBeenCalledWith("# Op");
+    const button = screen.getByRole("button", { name: "Ask AI or view source" });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    const claude = await screen.findByRole("link", { name: "Ask Claude about this page" });
+    expect(claude.getAttribute("href")).toBe(assistants.claude);
+    expect(screen.getByRole("link", { name: /ChatGPT/ }).getAttribute("href")).toBe(
+      assistants.chatgpt,
+    );
+    expect(screen.queryByRole("link", { name: "View page as Markdown" })).toBeNull();
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+  });
+});
+
+describe("assistantHref", () => {
+  it.each([
+    [
+      "claude",
+      "https://claude.ai/new?q=Read+https%3A%2F%2Fx.example%2Fp+so+I+can+ask+questions+about+it.",
+    ],
+    [
+      "chatgpt",
+      "https://chatgpt.com/?prompt=Read+https%3A%2F%2Fx.example%2Fp+so+I+can+ask+questions+about+it.&hints=search",
+    ],
+  ] as const)("asks %s to read a page at its address", (assistant, href) => {
+    expect(assistantHref(assistant, askAbout("https://x.example/p"))).toBe(href);
   });
 });
 

@@ -55,6 +55,9 @@ export const zhCN: Messages = {
   "ref.required": "必填",
   "ref.oneOf": "可取值：",
   "ref.fieldLink": "链接到字段 {name}",
+  "ref.copyBodyType": "复制请求体的 TypeScript 类型",
+  "ref.copyResponseType": "复制响应的 TypeScript 类型",
+  "ref.typeCopied": "已复制 TypeScript 类型",
   "ref.refusalBody": "请求被拒绝时返回的内容",
 
   "landing.badge": "可在 Cloudflare 免费运行，无需绑定支付方式",
