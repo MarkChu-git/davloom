@@ -119,7 +119,9 @@ describe("PageActions without a Markdown file", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy page as Markdown" }));
     await screen.findByRole("button", { name: "Copied to clipboard" });
     expect(writeText).toHaveBeenCalledWith("# Op");
-    const button = screen.getByRole("button", { name: "Ask AI or view source" });
+    // The button names what the menu holds: the assistants, and no source to view.
+    expect(screen.queryByRole("button", { name: "Ask AI or view source" })).toBeNull();
+    const button = screen.getByRole("button", { name: "Ask AI about this page" });
     expect(button.getAttribute("aria-expanded")).toBe("false");
     await act(async () => {
       fireEvent.click(button);
@@ -131,6 +133,22 @@ describe("PageActions without a Markdown file", () => {
     );
     expect(screen.queryByRole("link", { name: "View page as Markdown" })).toBeNull();
     expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("dialog", { name: "Ask AI about this page" })).toBeDefined();
+  });
+
+  it("names its menu for the assistants in Chinese too", async () => {
+    render(
+      <DocsEngineProvider locale="zh-CN">
+        <PageActions markdown={() => "# Op"} assistants={assistants} />
+      </DocsEngineProvider>,
+    );
+    expect(screen.queryByRole("button", { name: "询问 AI 或查看源码" })).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "向 AI 询问本页" }));
+    });
+    expect(await screen.findByRole("dialog", { name: "向 AI 询问本页" })).toBeDefined();
+    expect(screen.getByRole("link", { name: "向 Claude 询问本页" })).toBeDefined();
+    expect(screen.queryByRole("link", { name: "查看本页 Markdown 源码" })).toBeNull();
   });
 });
 

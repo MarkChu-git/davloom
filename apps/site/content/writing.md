@@ -63,7 +63,9 @@ Open **PowerShell**.
 
 ## Steps
 
-Each `###` heading in a `steps` container is a step, numbered and joined to the next by a line.
+Each heading in a `steps` container is a step, numbered and joined to the next by a line. The
+steps are the headings of the highest level in the container, usually `###`; a smaller heading
+under one stays inside that step.
 
 ```md example
 :::steps

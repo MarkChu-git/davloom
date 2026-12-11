@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { atxHeading, fenceAfter } from "./headings";
 
 // The shapes inside a container, read from the Markdown the author wrote. Each is plain text that
 // reads well on GitHub as it is: a list of links, a list of names, headings.
@@ -70,23 +71,89 @@ export const parseFiles = (body: string): FileNode[] => {
   return mark(roots);
 };
 
+/** The box-drawing marks and spaces before a name in a tree that `tree` prints. */
+const TREE_MARKS = /^[\s│├└─]+/u;
+
+/**
+ * The tree that a `files` code block draws with box-drawing marks, as the `tree` command prints it:
+ * a name sits under the nearest name above it that starts further left. A name that ends in `/`,
+ * or that has names under it, is a folder; several names at the left edge are several roots.
+ * Ported from `parseFileTree` in Fumadocs' `remark-mdx-files` (MIT, see THIRD_PARTY.md).
+ */
+export const parseFileTree = (code: string): FileNode[] => {
+  interface Draft {
+    readonly name: string;
+    readonly children: Draft[];
+  }
+  // The last name that started at each column.
+  const stack = new Map<number, Draft>();
+  const roots: Draft[] = [];
+  for (const line of code.split(/\r?\n/u)) {
+    const lead = TREE_MARKS.exec(line)?.[0] ?? "";
+    const name = line.slice(lead.length).trimEnd();
+    // A line of a lone `/` names nothing.
+    if (name === "" || name === "/") continue;
+    // A child starts at a later column than its parent; a tab goes on to the next stop of four.
+    let column = 0;
+    // The marks are all single UTF-16 units, so each counts one column.
+    for (const mark of lead.split(""))
+      column = mark === "\t" ? column + 4 - (column % 4) : column + 1;
+    let parent: Draft | undefined;
+    for (let at = column - 1; at >= 0 && parent === undefined; at--) parent = stack.get(at);
+    const node: Draft = { name, children: [] };
+    stack.set(column, node);
+    (parent?.children ?? roots).push(node);
+  }
+  const finish = (nodes: readonly Draft[]): FileNode[] =>
+    nodes.map((node) => ({
+      name: node.name.replace(/\/$/u, ""),
+      isFolder: node.name.endsWith("/") || node.children.length > 0,
+      children: finish(node.children),
+    }));
+  return finish(roots);
+};
+
 export interface Step {
   readonly title: string;
+  /** The level of the step's heading, 1 for `#` to 6 for `######`. */
+  readonly level: number;
   /** The Markdown under the heading, up to the next. */
   readonly markdown: string;
 }
 
-/** A step is a `###` heading and what follows it; what comes before the first is text above the steps. */
+/** A part of the steps without the blank lines around it, but with the indent of its first line, which may make it code. */
+const trimmed = (part: readonly string[]): string =>
+  part
+    .join("\n")
+    .replace(/^(?:[ \t]*\n)+/u, "")
+    .trimEnd();
+
+/**
+ * A step is a heading and what follows it; what comes before the first is text above the steps.
+ * The steps are the headings of the highest level in the container, `###` as a rule but any of
+ * `#` to `######`, as Fumadocs' steps take any heading; a smaller heading stays inside its step.
+ * A line inside a fenced code block is code, never a heading, as the page's table of contents
+ * (`headingsOf`) reads it.
+ */
 export const splitSteps = (markdown: string): { intro: string; steps: Step[] } => {
+  const lines = markdown.split("\n");
+  let fence: string | undefined;
+  const headings = lines.map((line) => {
+    const before = fence;
+    fence = fenceAfter(line, fence);
+    return before !== undefined || fence !== undefined ? undefined : atxHeading(line);
+  });
+  const level = Math.min(...headings.flatMap((heading) => (heading ? [heading.level] : [])));
   const steps: { title: string; lines: string[] }[] = [];
   const intro: string[] = [];
-  for (const line of markdown.split("\n")) {
-    const heading = /^###\s+(.+?)\s*#*\s*$/.exec(line);
-    if (heading !== null) steps.push({ title: heading[1] ?? "", lines: [] });
-    else (steps.at(-1)?.lines ?? intro).push(line);
+  for (const [index, line] of lines.entries()) {
+    const heading = headings[index];
+    if (heading !== undefined && heading.level === level) {
+      steps.push({ title: heading.text, lines: [] });
+    } else (steps.at(-1)?.lines ?? intro).push(line);
   }
   return {
-    intro: intro.join("\n").trim(),
-    steps: steps.map((step) => ({ title: step.title, markdown: step.lines.join("\n").trim() })),
+    intro: trimmed(intro),
+    steps: steps.map((step) => ({ title: step.title, level, markdown: trimmed(step.lines) })),
   };
 };

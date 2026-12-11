@@ -46,10 +46,10 @@ const isKnown = (rule: string, html: string): boolean =>
   KNOWN_FINDINGS.some((known) => known.rule === rule && known.matches(html));
 
 /**
- * What axe-core finds wrong on the page, one line per rule and element, so that a failure names
- * the rule, its impact and where it failed.
+ * What axe-core finds wrong on the page, or in the part of it that `within` selects, one line per
+ * rule and element, so that a failure names the rule, its impact and where it failed.
  */
-export const axeViolations = async (page: Page): Promise<string[]> => {
+export const axeViolations = async (page: Page, within?: string): Promise<string[]> => {
   // A panel that is still fading or sliding in has a color and a size that are not its own yet,
   // and WebKit is the slowest to finish; a visitor reads the page once it has settled.
   await page.evaluate(() =>
@@ -60,7 +60,8 @@ export const axeViolations = async (page: Page): Promise<string[]> => {
         .map((animation) => animation.finished.catch(() => null)),
     ),
   );
-  const { violations } = await new AxeBuilder({ page }).withTags([...AXE_TAGS]).analyze();
+  const builder = new AxeBuilder({ page }).withTags([...AXE_TAGS]);
+  const { violations } = await (within === undefined ? builder : builder.include(within)).analyze();
   return violations.flatMap((violation) =>
     violation.nodes
       .filter((node) => !isKnown(violation.id, node.html))

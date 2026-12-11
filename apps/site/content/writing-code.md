@@ -19,6 +19,21 @@ it, is a folder.
 :::
 ```
 
+A code block in the `files` language draws the same tree from the lines that the `tree` command
+prints: each name sits under the nearest name above it that starts further left.
+
+````md example
+```files
+davloom/
+├── apps/
+│   ├── api/
+│   └── site/
+├── packages/
+│   └── core/
+└── package.json
+```
+````
+
 ## Code blocks
 
 The words after the language set what the block shows: `title="file.ts"`, `showLineNumbers`,
