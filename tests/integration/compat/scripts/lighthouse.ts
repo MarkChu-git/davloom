@@ -14,8 +14,8 @@
 // Both presets simulate their throttling: the page loads at the machine's full speed, and the
 // timings are worked out afterwards for a CPU slowed by the preset's factor. A fixed factor made a
 // slow CI runner score the same build several points lower than a fast one, so each run gathers
-// first, and is then audited with the factor scaled by the benchmark index that run measured
-// (cpu-calibration.ts): every machine emulates the same device.
+// first, and is then audited with the factor lowered on a machine slower than the reference, by the
+// benchmark index that run measured (cpu-calibration.ts), so it emulates the same device.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -129,8 +129,8 @@ interface Measurement {
 }
 
 /**
- * Gathers one run of `url`, then audits it with the preset's CPU slowdown scaled by the benchmark
- * index Lighthouse measured during the run. The slowdown only enters the audit, which simulates it,
+ * Gathers one run of `url`, then audits it with the preset's CPU slowdown calibrated to the
+ * benchmark index Lighthouse measured during the run. The slowdown only enters the audit, which simulates it,
  * so the gathered run is the same whatever it is; Lighthouse keeps the settings it gathered with,
  * so the calibrated factor is written into them before the audit.
  */
