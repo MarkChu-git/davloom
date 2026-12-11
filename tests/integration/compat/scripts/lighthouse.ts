@@ -10,8 +10,15 @@
 //
 // It writes the HTML report of each page's median run and summary.json to reports/lighthouse/.
 // Chromium is DAVLOOM_CHROMIUM_PATH, or else the one `playwright install chromium` downloaded.
+//
+// Both presets simulate their throttling: the page loads at the machine's full speed, and the
+// timings are worked out afterwards for a CPU slowed by the preset's factor. A fixed factor made a
+// slow CI runner score the same build several points lower than a fast one, so each run gathers
+// first, and is then audited with the factor scaled by the benchmark index that run measured
+// (cpu-calibration.ts): every machine emulates the same device.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { chromium } from "@playwright/test";
 import { launch } from "chrome-launcher";
@@ -21,6 +28,7 @@ import { computeMedianRun } from "lighthouse/core/lib/median-run.js";
 import { ReportGenerator } from "lighthouse/report/generator/report-generator.js";
 import { ADMIN, signInOwner, startWorkersServer } from "../http/davloom";
 import { startSiteServer } from "../http/site";
+import { calibrate, median, REFERENCE_BENCHMARK_INDEX, type Calibration } from "./cpu-calibration";
 
 /** The lowest median score, out of 100, that any category of any page may have. */
 const THRESHOLD = 96;
@@ -109,11 +117,6 @@ if (!args.includes("--no-build")) {
   }
 }
 
-const median = (values: readonly number[]): number => {
-  const sorted = values.toSorted((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? 0;
-};
-
 interface Measurement {
   readonly page: string;
   readonly path: string;
@@ -121,7 +124,51 @@ interface Measurement {
   readonly scores: Record<Category, number>;
   readonly metrics: Record<string, number | undefined>;
   readonly failures: readonly string[];
+  /** Each run's benchmark index and the CPU slowdown it was audited with. */
+  readonly calibrations: readonly Calibration[];
 }
+
+/**
+ * Gathers one run of `url`, then audits it with the preset's CPU slowdown scaled by the benchmark
+ * index Lighthouse measured during the run. The slowdown only enters the audit, which simulates it,
+ * so the gathered run is the same whatever it is; Lighthouse keeps the settings it gathered with,
+ * so the calibrated factor is written into them before the audit.
+ */
+const calibratedRun = async (
+  url: string,
+  flags: Flags,
+  config: Config | undefined,
+): Promise<{ lhr: Result; calibration: Calibration }> => {
+  const directory = mkdtempSync(resolve(tmpdir(), "davloom-lighthouse-"));
+  try {
+    await lighthouse(url, { ...flags, gatherMode: directory }, config);
+    const path = resolve(directory, "artifacts.json");
+    const artifacts = JSON.parse(readFileSync(path, "utf8"));
+    if (artifacts.settings?.throttlingMethod !== "simulate") {
+      throw new Error(
+        `Lighthouse throttled ${url} by ${artifacts.settings?.throttlingMethod}, so its CPU slowdown cannot be calibrated after the run`,
+      );
+    }
+    const calibration = calibrate(
+      artifacts.settings.throttling.cpuSlowdownMultiplier,
+      artifacts.BenchmarkIndex,
+    );
+    artifacts.settings.throttling.cpuSlowdownMultiplier = calibration.cpuSlowdownMultiplier;
+    writeFileSync(path, JSON.stringify(artifacts));
+    const throttling = { cpuSlowdownMultiplier: calibration.cpuSlowdownMultiplier };
+    const result = await lighthouse(url, { ...flags, throttling, auditMode: directory }, config);
+    if (result === undefined) throw new Error(`Lighthouse returned nothing for ${url}`);
+    const applied = result.lhr.configSettings.throttling.cpuSlowdownMultiplier;
+    if (applied !== calibration.cpuSlowdownMultiplier) {
+      throw new Error(
+        `Lighthouse audited ${url} with a ${applied}x CPU slowdown, not the calibrated ${calibration.cpuSlowdownMultiplier}x`,
+      );
+    }
+    return { lhr: result.lhr, calibration };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+};
 
 const METRICS = [
   "first-contentful-paint",
@@ -184,11 +231,11 @@ const measure = async (
 ): Promise<Measurement> => {
   const url = `${originOf(page.target)}${page.path}`;
   const runs: Result[] = [];
+  const calibrations: Calibration[] = [];
   for (let run = 0; run < RUNS; run++) {
     const flags: Flags = { port: chrome.port, output: "html", logLevel: "error", extraHeaders };
-    const result = await lighthouse(url, flags, preset.config);
-    if (result === undefined) throw new Error(`Lighthouse returned nothing for ${url}`);
-    const { lhr } = result;
+    const { lhr, calibration } = await calibratedRun(url, flags, preset.config);
+    calibrations.push(calibration);
     if (lhr.runtimeError !== undefined) {
       throw new Error(`Lighthouse could not measure ${url}: ${lhr.runtimeError.message}`);
     }
@@ -231,7 +278,15 @@ const measure = async (
       .map((audit) => `${audit.id} ${audit.displayValue ?? audit.score}`);
     return `${category} ${scores[category]} < ${THRESHOLD}${failed.length ? ` (${failed.join(", ")})` : ""}`;
   });
-  return { page: page.name, path: page.path, preset: preset.name, scores, metrics, failures };
+  return {
+    page: page.name,
+    path: page.path,
+    preset: preset.name,
+    scores,
+    metrics,
+    failures,
+    calibrations,
+  };
 };
 
 try {
@@ -244,8 +299,16 @@ try {
         const result = await measure(page, preset, headers);
         measurements.push(result);
         const scores = CATEGORIES.map((c) => `${c} ${result.scores[c]}`).join(", ");
+        const machine = result.calibrations
+          .map(
+            ({ benchmarkIndex, cpuSlowdownMultiplier, clamped }) =>
+              `${benchmarkIndex}: ${cpuSlowdownMultiplier}x${clamped ? " (at its bound: far from the reference machine)" : ""}`,
+          )
+          .join(", ");
         const timing = `FCP ${Math.round(result.metrics["first-contentful-paint"] ?? 0)} ms, LCP ${Math.round(result.metrics["largest-contentful-paint"] ?? 0)} ms, TBT ${Math.round(result.metrics["total-blocking-time"] ?? 0)} ms`;
-        console.log(`${page.name} ${preset.name}: ${scores} (${timing})`);
+        console.log(
+          `${page.name} ${preset.name}: ${scores} (${timing}; benchmark index and CPU slowdown of each run ${machine})`,
+        );
       }
     }
   }
@@ -257,7 +320,16 @@ try {
 
 writeFileSync(
   resolve(REPORT_DIRECTORY, "summary.json"),
-  `${JSON.stringify({ threshold: THRESHOLD, runs: RUNS, measurements }, null, 2)}\n`,
+  `${JSON.stringify(
+    {
+      threshold: THRESHOLD,
+      runs: RUNS,
+      referenceBenchmarkIndex: REFERENCE_BENCHMARK_INDEX,
+      measurements,
+    },
+    null,
+    2,
+  )}\n`,
 );
 const belowThreshold = measurements.flatMap(({ page, preset, failures }) =>
   failures.map((failure) => `${page} ${preset}: ${failure}`),
