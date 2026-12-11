@@ -2,7 +2,7 @@ import { DocPage as EngineDocPage, PageActions } from "@davloom/docs-engine";
 import { mdxComponents } from "@davloom/docs-engine/mdx";
 import { DocsMermaidProvider } from "@davloom/docs-engine/mermaid";
 import { MessageSquareWarning } from "lucide-react";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { DocsPageLinks } from "@davloom/docs-engine/graph";
 import { anchorIn, lastUpdated, sourceOf } from "../content/docs";
 import { docsGraph } from "../content/graph";
@@ -31,7 +31,23 @@ import { SiteShell } from "./SiteShell";
 import { TocRail } from "./TocRail";
 
 /** One page of the documentation: the engine's page with this site's content and links in it. */
+// Experiment only, never merged: a fixed amount of main-thread work in a task of its own on the
+// quickstart page, the kind Lighthouse's benchmark index counts: about 75 ms on a machine of index
+// 2850, so about 300 ms on the emulated phone (4x).
+const burn = (): void => {
+  for (let iteration = 0; iteration < 2140; iteration++) {
+    let text = "";
+    for (let j = 0; j < 10_000; j++) text += "a";
+    if (text.length === 1) throw new Error("unreachable");
+  }
+};
+
 export const DocView = ({ page }: { page: DocPage }) => {
+  useEffect(() => {
+    if (!window.location.pathname.endsWith("/docs/quickstart")) return undefined;
+    const handle = window.setTimeout(burn, 0);
+    return () => window.clearTimeout(handle);
+  }, []);
   const t = useT();
   const { locale } = t;
   const markdown = useMemo(
