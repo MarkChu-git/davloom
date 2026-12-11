@@ -131,7 +131,7 @@ export const checkPlainInMdx = (original: string, plain: string): NotPlainInMdx 
       cutThere = meanings(parse(mdx, cutAt(plainLines, cuts)));
     } catch {
       return {
-        line: (cuts.values().next().value ?? 0) + 1,
+        line: Math.min(...cuts) + 1,
         reason: "this line would read differently in an MDX page than on its own page",
       };
     }

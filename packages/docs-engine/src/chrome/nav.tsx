@@ -78,9 +78,17 @@ export type DocsNavEntry = DocsNavItem | DocsNavSection | DocsNavFolder | DocsNa
 export interface DocsNavigation {
   readonly label: string;
   readonly entries: readonly DocsNavEntry[];
-  /** Shown above the entries (Fumadocs' `sidebar.banner`), on a phone at the top of its menu. */
+  /**
+   * Shown above the entries (Fumadocs' `sidebar.banner`), on a phone at the top of its menu. The
+   * shell hydrates it after the frame. A part whose code loads apart (`lazyOptional`) and has not
+   * come by then is drawn again from nothing, or holds up the move, when the reader moves to another
+   * page before it comes: start loading its code early (`preload`).
+   */
   readonly banner?: ReactNode;
-  /** Shown below the entries (Fumadocs' `sidebar.footer`), on a phone at the end of its menu. */
+  /**
+   * Shown below the entries (Fumadocs' `sidebar.footer`), on a phone at the end of its menu. Hydrated
+   * as `banner` is, with the same limit for code that loads apart.
+   */
   readonly footer?: ReactNode;
 }
 

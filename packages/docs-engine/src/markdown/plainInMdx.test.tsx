@@ -145,6 +145,8 @@ describe("plainInMdx", () => {
     [`$a${T}b$ and {x}`, String.raw`$a${T}b$ and \{x\}`],
     ["Costs $5 for {x}", String.raw`Costs $5 for \{x\}`],
     [`$a${T}b$\n\n${T}c${T}`, `$a${T}b$\n\n${T}c${T}`],
+    // `$$` and `$$` with only blanks between them is no formula: the line is text.
+    ["$$  $$\n{a}", "$$  $$\n\\{a\\}"],
   ])("writes %j, with a formula or a dollar sign, as %j", (markdown, plain) => {
     expect(plainInMdx(markdown)).toBe(plain);
     expect(checkPlainInMdx(markdown, plain)).toBeUndefined();
@@ -280,6 +282,8 @@ describe("plainInMdx", () => {
     );
     // An escape the author wrote, which the list shows, cannot be told from one added here.
     expect(plainInMdx(":::files\n- \\{id\\}.ts\n:::")).toMatchObject({ line: 2 });
+    // So with a container inside the list: its close leaves the list open.
+    expect(plainInMdx(":::files\n:::note\n:::\n- \\{id\\}.ts\n:::")).toMatchObject({ line: 4 });
   });
 
   it.each([

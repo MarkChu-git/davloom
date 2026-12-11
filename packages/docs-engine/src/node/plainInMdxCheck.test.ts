@@ -101,6 +101,13 @@ describe("checkPlainInMdx", () => {
     }
   });
 
+  it("finds so for a container line with no close, which both read as text", () => {
+    const markdown = ":::tip\nA {x} `b`";
+    const plain = plainInMdx(markdown);
+    expect(plain).toBe(":::tip\nA \\{x\\} `b`");
+    expect(checkPlainInMdx(markdown, typeof plain === "string" ? plain : "")).toBeUndefined();
+  });
+
   it.each([
     ["an expression left as it is", "A\n\nB {x}", "A\n\nB {x}", 3, "as code"],
     ["a tag left as it is", "<Tabs />", "<Tabs />", 1, "as code"],

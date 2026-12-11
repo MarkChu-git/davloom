@@ -74,9 +74,8 @@ const loadPalette = (search: DocsSearchHost): Promise<ComponentType<PaletteProps
     },
   );
   loading.set(search, load);
-  load.catch(() => {
-    if (loading.get(search) === load) loading.delete(search);
-  });
+  // Until it settles, `load` is what the map holds for the host: nothing else is put there.
+  load.catch(() => loading.delete(search));
   return load;
 };
 

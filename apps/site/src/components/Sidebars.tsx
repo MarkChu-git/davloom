@@ -1,4 +1,4 @@
-import { ThemeSwitch, docsSidebarEntries, type DocsNavigation } from "@davloom/docs-engine/chrome";
+import { docsSidebarEntries, lazyOptional, type DocsNavigation } from "@davloom/docs-engine/chrome";
 import { PenLine } from "lucide-react";
 import { OPERATION_GROUPS, referencePath, type Operation } from "../api/spec";
 import { GRAPH_PATH, nav, type DocPage } from "../content/nav";
@@ -10,13 +10,22 @@ import { GithubGlyph } from "./GithubMark";
 import { MethodToken } from "./MethodToken";
 
 /**
- * The choice of light, dark or the device's own color mode below the sidebar: one element for every
- * page, so a move to another page hands the shell's footer the same element and does not draw it
- * again. Its code comes with the page's, as the top bar's switch needs the same: the shell hydrates
- * the footer after the frame (`Later` in `DocsShell`), and code that loaded apart would make that
- * wait for it, and the page's `data-hydrated` with it.
+ * The choice of light, dark or the device's own color mode below the sidebar, loaded apart, so its
+ * buttons and tooltips are not part of the code every page needs first. Its code starts loading
+ * with this module, which only a page with a sidebar loads, so it has come by the time the shell
+ * hydrates the footer after the frame (`Later` in `DocsShell`), which then does not wait for it,
+ * nor the page's `data-hydrated` with it.
  */
-const COLOR_MODE_FOOTER = <ThemeSwitch mode="light-dark-system" transition />;
+const SidebarColorMode = lazyOptional(() =>
+  import("./SidebarColorMode").then((module) => module.SidebarColorMode),
+);
+SidebarColorMode.preload();
+
+/**
+ * One element for every page, so a move to another page hands the shell's footer the same element
+ * and does not draw it again.
+ */
+const COLOR_MODE_FOOTER = <SidebarColorMode />;
 
 /** The icons site.ts names in the sidebar. */
 const SIDEBAR_ICONS = { pen: PenLine, github: GithubGlyph };
