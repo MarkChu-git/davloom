@@ -94,7 +94,10 @@ export const parseFileTree = (code: string): FileNode[] => {
     // A line of a lone `/` names nothing.
     if (name === "" || name === "/") continue;
     // A child starts at a later column than its parent; a tab goes on to the next stop of four.
-    const column = [...lead].reduce((at, mark) => (mark === "\t" ? at + 4 - (at % 4) : at + 1), 0);
+    let column = 0;
+    // The marks are all single UTF-16 units, so each counts one column.
+    for (const mark of lead.split(""))
+      column = mark === "\t" ? column + 4 - (column % 4) : column + 1;
     let parent: Draft | undefined;
     for (let at = column - 1; at >= 0 && parent === undefined; at--) parent = stack.get(at);
     const node: Draft = { name, children: [] };
@@ -117,6 +120,13 @@ export interface Step {
   /** The Markdown under the heading, up to the next. */
   readonly markdown: string;
 }
+
+/** A part of the steps without the blank lines around it, but with the indent of its first line, which may make it code. */
+const trimmed = (part: readonly string[]): string =>
+  part
+    .join("\n")
+    .replace(/^(?:[ \t]*\n)+/u, "")
+    .trimEnd();
 
 /**
  * A step is a heading and what follows it; what comes before the first is text above the steps.
@@ -142,12 +152,6 @@ export const splitSteps = (markdown: string): { intro: string; steps: Step[] } =
       steps.push({ title: heading.text, lines: [] });
     } else (steps.at(-1)?.lines ?? intro).push(line);
   }
-  // Blank lines around a part go, but not the indent of its first line, which may make it code.
-  const trimmed = (part: readonly string[]): string =>
-    part
-      .join("\n")
-      .replace(/^(?:[ \t]*\n)+/u, "")
-      .trimEnd();
   return {
     intro: trimmed(intro),
     steps: steps.map((step) => ({ title: step.title, level, markdown: trimmed(step.lines) })),
