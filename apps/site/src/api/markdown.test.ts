@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { operationMarkdown } from "./markdown";
-import { OPERATIONS, curlOf, refusalOf, successOf, type Field } from "./spec";
+import { curlOf } from "./requests";
+import { OPERATIONS, refusalOf, successOf, type Field } from "./spec";
 
 const names = (fields: readonly Field[]): string[] =>
   fields.flatMap((field) => [field.name, ...names(field.children)]);

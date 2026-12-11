@@ -47,7 +47,11 @@ export const zhCN: Messages = {
   "ref.refusal":
     '请求被拒绝时，返回的 JSON 形如 <code>{ "error": { "code": "…" } }</code>。全部错误码见<link>管理 API 指南</link>。',
   "ref.public": "无需登录。",
-  "ref.session": "需要先登录：请带上登录时得到的 Cookie，详见<link>身份验证</link>。",
+  "ref.session":
+    "需要先登录：请带上登录时得到的会话 Cookie <code>{cookie}</code>，详见<link>身份验证</link>。",
+  "ref.requestNote":
+    "每个示例都从 <code>DAVLOOM_URL</code> 读取你的实例地址。curl 发送 <code>jar.txt</code>，也就是用 curl 登录时写下的 Cookie 文件；其他语言发送会话 Cookie <code>{cookie}</code>，它的值取自 <code>DAVLOOM_SESSION</code>。",
+  "ref.requestNotePublic": "每个示例都从 <code>DAVLOOM_URL</code> 读取你的实例地址。",
   "ref.required": "必填",
   "ref.oneOf": "可取值：",
   "ref.fieldLink": "链接到字段 {name}",

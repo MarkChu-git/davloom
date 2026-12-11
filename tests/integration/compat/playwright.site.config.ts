@@ -18,6 +18,7 @@ const EVERYWHERE = [
   "search.spec.ts",
   "search-matching.spec.ts",
   "print.spec.ts",
+  "request-languages.spec.ts",
   "docs.spec.ts",
   "reference.spec.ts",
   "menu.spec.ts",

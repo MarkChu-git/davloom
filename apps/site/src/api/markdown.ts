@@ -1,4 +1,5 @@
-import { curlOf, refusalOf, successOf, type Field, type Operation } from "./spec";
+import { SESSION_COOKIE, curlOf } from "./requests";
+import { refusalOf, successOf, type Field, type Operation } from "./spec";
 
 // One operation of the API as Markdown, in English, for llms-full.txt: what the reference page
 // shows (the request line, who may call it, its parameters, body and answers, and an example of
@@ -34,7 +35,7 @@ export const operationMarkdown = (operation: Operation): string => {
     `\`${operation.method} ${operation.path}\``,
     operation.isPublic
       ? "No sign-in needed."
-      : "Sign-in required: send the session cookie you got when signing in.",
+      : `Sign-in required: send the session cookie \`${SESSION_COOKIE}\` you got when signing in.`,
     ...section("Path parameters", operation.pathParameters),
     ...section("Query parameters", operation.queryParameters),
     ...(operation.body === undefined

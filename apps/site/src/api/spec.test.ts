@@ -1,11 +1,11 @@
 import { openApiDocument } from "@davloom/schema";
 import { describe, expect, it } from "vitest";
 import openApi from "./openapi.json";
+import { curlOf } from "./requests";
 import {
   OPERATIONS,
   OPERATION_GROUPS,
   REFERENCE_PATHS,
-  curlOf,
   exampleOf,
   fields,
   groupOfPath,

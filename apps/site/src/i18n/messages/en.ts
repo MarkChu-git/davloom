@@ -49,7 +49,11 @@ export const en = {
     'A refusal answers JSON of the shape <code>{ "error": { "code": "…" } }</code>. The <link>Management API guide</link> lists the codes.',
   "ref.public": "No sign-in needed.",
   "ref.session":
-    "Sign-in required: send the session cookie you got when signing in. See <link>Authentication</link>.",
+    "Sign-in required: send the session cookie <code>{cookie}</code> you got when signing in. See <link>Authentication</link>.",
+  "ref.requestNote":
+    "Each example reads the address of your instance from <code>DAVLOOM_URL</code>. curl sends <code>jar.txt</code>, the cookie file that signing in with curl wrote; the others send the session cookie <code>{cookie}</code> with its value from <code>DAVLOOM_SESSION</code>.",
+  "ref.requestNotePublic":
+    "Each example reads the address of your instance from <code>DAVLOOM_URL</code>.",
   "ref.required": "required",
   "ref.oneOf": "One of",
   "ref.fieldLink": "Link to the field {name}",
