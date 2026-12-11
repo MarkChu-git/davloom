@@ -43,6 +43,16 @@ const styles = stylex.create({
     display: { default: "flex", [PRINT]: "none" },
   },
   article: { flex: 1, minWidth: 0, maxWidth: "46rem" },
+  // Beside the rail the text leaves the rail's room from the start. The browser paints a long page
+  // before it has read the rail, which follows the text; a text as wide as the row would then
+  // narrow when the rail arrives, and every line under it would move.
+  articleBesideRail: {
+    maxWidth: {
+      default: `min(46rem, 100% - 14rem - ${spacingVars["--spacing-10"]})`,
+      [OUTLINE_BREAKPOINT]: "46rem",
+      [PRINT]: "46rem",
+    },
+  },
   // Under 1180px the rail has no room beside the page, so its list moves above the text.
   folded: {
     display: { default: "none", [OUTLINE_BREAKPOINT]: "block" },
@@ -231,7 +241,10 @@ export const DocPage = ({
       gap={10}
       xstyle={[styles.layout, layoutWidth === undefined ? null : styles.layoutWidth(layoutWidth)]}
     >
-      <VStack gap={6} xstyle={[styles.article, full && styles.articleFull]}>
+      <VStack
+        gap={6}
+        xstyle={[styles.article, hasRail && styles.articleBesideRail, full && styles.articleFull]}
+      >
         <HStack gap={3} align="center" wrap="wrap" xstyle={styles.bar}>
           {crumbs.length === 0 ? (
             <span />

@@ -55,6 +55,45 @@ test.describe("the layout does not shift while the page loads", () => {
     });
   }
 
+  // The browser paints a long page before it has read all of it, and the column beside the text
+  // (the sections of a page, the examples of an operation) comes after the text. The text must be
+  // as wide without that column as with it, or it narrows when the column arrives and moves. Each
+  // window is one where the column shows but leaves the text less than its widest.
+  for (const [path, width] of [
+    ["/docs", 1280],
+    ["/zh/docs/quickstart", 1280],
+    ["/docs/writing/mdx", 1280],
+    ["/reference/post-keys", 1440],
+  ] as const) {
+    test(`the text is as wide before the column beside it is read: ${path}`, async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({
+        javaScriptEnabled: false,
+        viewport: { width, height: 900 },
+      });
+      const page = await context.newPage();
+      await page.goto(path);
+      const widths = await page.evaluate(() => {
+        let text: Element | null = document.querySelector("h1");
+        while (
+          text?.parentElement &&
+          getComputedStyle(text.parentElement).flexDirection !== "row"
+        ) {
+          text = text.parentElement;
+        }
+        const column = text?.nextElementSibling;
+        if (!text || !(column instanceof HTMLElement)) return null;
+        const before = text.getBoundingClientRect().width;
+        column.remove();
+        return { before, after: text.getBoundingClientRect().width };
+      });
+      await context.close();
+      expect(widths, "a column beside the text").not.toBeNull();
+      expect(widths?.after).toBe(widths?.before);
+    });
+  }
+
   test("on a phone, on the landing page and a page of the documentation", async ({ browser }) => {
     for (const path of ["/", "/docs/deployment/docker", "/zh", "/zh/reference/post-keys"]) {
       const context = await browser.newContext({

@@ -58,7 +58,17 @@ const styles = stylex.create({
     boxSizing: "border-box",
     alignItems: "flex-start",
   },
-  article: { flex: 1, minWidth: 0, maxWidth: { default: "44rem", [PRINT]: "none" } },
+  // Beside the examples the text leaves their room from the start: the browser may paint the
+  // page before it has read them, and a text that narrowed when they arrived would move.
+  article: {
+    flex: 1,
+    minWidth: 0,
+    maxWidth: {
+      default: `min(44rem, 100% - 28rem - ${spacingVars["--spacing-10"]})`,
+      [RAIL_BREAKPOINT]: "44rem",
+      [PRINT]: "none",
+    },
+  },
   rail: {
     position: "sticky",
     top: spacingVars["--spacing-8"],
