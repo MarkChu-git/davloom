@@ -55,7 +55,15 @@ describe("typeScriptOf", () => {
     [{ allOf: [{}] }, "export type T = unknown;"],
     [
       { properties: { a: {} }, anyOf: [{ type: "null" }, { type: "string" }] },
-      "export type T = {\n  a?: unknown;\n} & (null | string);",
+      "export type T = {\n  a?: unknown;\n} & string | null;",
+    ],
+    [
+      {
+        type: ["object", "null"],
+        properties: { a: {} },
+        oneOf: [{ required: ["a"] }, { type: "null" }],
+      },
+      "export type T = {\n  a?: unknown;\n} | null;",
     ],
     [{ properties: { a: {} } }, "export type T = {\n  a?: unknown;\n};"],
     [{ type: "null" }, "export type T = null;"],
@@ -216,6 +224,17 @@ describe("the TypeScript of a document", () => {
           Cat: kind("claws"),
           Dog: kind("tail"),
           Value: { anyOf: [{ type: "string" }, named("Value")] },
+          Maybe: { anyOf: [{ type: "string" }, { ...named("Maybe"), nullable: true }] },
+          Base: {
+            type: "object",
+            nullable: true,
+            properties: { kind: { type: "string" } },
+            oneOf: [named("Kid")],
+          },
+          Kid: {
+            nullable: true,
+            allOf: [named("Base"), { type: "object", properties: { toy: { type: "string" } } }],
+          },
           Holder: { type: "object", properties: { pet: named("Pet"), cat: named("Cat") } },
         },
       },
@@ -229,6 +248,11 @@ describe("the TypeScript of a document", () => {
     expect(typeOf("Cat")).toContain(pet);
     expect(typeOf("Holder")).toContain(cat);
     expect(typeOf("Value")).toBe("export type Value = string;");
+    // A type that may be null still says so.
+    expect(typeOf("Maybe")).toBe("export type Maybe = string | null;");
+    expect(typeOf("Base")).toBe(`export type Base = ${pet} | null;`);
+    expect(typeOf("Kid")).toContain("export type Kid = Base & {\n  toy?: string;\n} | null;");
+    expect(typeOf("Kid")).toContain(`export type Base = ${pet} | null;`);
   });
 
   it("is what the compiler accepts, and the examples have the types", () => {

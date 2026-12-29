@@ -197,7 +197,7 @@ export const zhCN: EngineMessages = {
   "ref.headerParameters": "请求头参数",
   "ref.cookieParameters": "Cookie 参数",
   "ref.requestBody": "请求体",
-  "ref.bodyAsJson": "JSON 请求体，类型为 {type}",
+  "ref.bodyAsJson": "JSON 格式，类型为 {type}",
   "ref.bodyOther": "请求体类型为 {type}",
   "ref.responses": "响应",
   "ref.response": "响应示例（{status}）",

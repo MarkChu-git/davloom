@@ -116,6 +116,15 @@ describe("the page of an operation", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Long" })).toBeDefined();
   });
 
+  it("keeps the level of a description's headings that are under the title already", () => {
+    const description = "Words.\n\n```sh\n# a comment\n```\n\n## Rights\n\n### More";
+    const paths = { "/x": { get: { operationId: "x", description } } };
+    const made = readOpenApi({ paths });
+    show("x", { host: { ...host, reference: made, requests: createRequests(made) } });
+    expect(screen.getByRole("heading", { level: 2, name: "Rights" })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 3, name: "More" })).toBeDefined();
+  });
+
   it("shows each body of a refusal under the statuses that have it", () => {
     const responses = {
       "200": body("done"),

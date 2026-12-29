@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { shell } from "../code/shell";
 import { useCopied } from "../code/useCopied";
 import { useEngineT } from "../i18n/context";
+import { headingsOf } from "../markdown/headings";
 import { PersistedTabs } from "../markdown/PersistedTabs";
 import { usePrinting } from "../markdown/printing";
 import {
@@ -176,6 +177,16 @@ const CopyTypeScript = ({
   );
 };
 
+/**
+ * What a document says of an operation. The page's title is the one heading of level 1, so a
+ * description that has its own at that level starts one below; `##` is a level below already.
+ */
+const Description = ({ text }: { text: string }) => (
+  <Markdown headingLevelStart={headingsOf(text).some(({ level }) => level === 1) ? 2 : 1}>
+    {text}
+  </Markdown>
+);
+
 /** An answer: its status and what it means, and its fields, unless it is a refusal. */
 const ResponseRow = ({
   host,
@@ -301,7 +312,7 @@ export const DocsOperation = ({
           <Banner status="warning" title={t("ref.deprecated")} container="card" />
         ) : null}
         {description === undefined ? null : (
-          <Markdown headingLevelStart={2}>{describe?.(description) ?? description}</Markdown>
+          <Description text={describe?.(description) ?? description} />
         )}
         {access === undefined && accessLine === "" ? null : (
           <Text color="secondary">

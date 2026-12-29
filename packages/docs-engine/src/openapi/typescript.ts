@@ -94,14 +94,41 @@ class Writer {
   }
 
   /**
+   * The schema without the `null` it may be, where that stands beside parts that a type puts
+   * together: `null` is not one of these, but another choice than all of them.
+   */
+  private notNull(schema: Schema): Schema | undefined {
+    const key = schema["oneOf"] === undefined ? "anyOf" : "oneOf";
+    const members = listOf(schema[key]).map(recordOf);
+    const others = members.filter((member) => member["type"] !== "null");
+    const types = listOf(schema["type"]).map(String);
+    const isMixed = members.length > 0 || schema["allOf"] !== undefined;
+    const isOnlyUnion = ["type", "enum", "allOf"].every((other) => schema[other] === undefined);
+    const isNullable =
+      schema["nullable"] === true ||
+      (types.includes("null") && types.length > 1) ||
+      // Properties ask nothing of a value that is no object.
+      (isOnlyUnion && schema["properties"] !== undefined && others.length < members.length);
+    if (!isMixed || !isNullable) return undefined;
+    return {
+      ...without(schema, "nullable"),
+      ...(types.length > 0 ? { type: types.filter((type) => type !== "null") } : {}),
+      ...(others.length > 0 ? { [key]: others } : {}),
+    };
+  }
+
+  /**
    * The members of a union that can stand in the owner's type. The owner itself adds nothing to
-   * it. Where another member is made of the owner, as the kinds of a base that lists them are, the
+   * it but the `null` it may be there. Where another member is made of the owner, as the kinds of a base that lists them are, the
    * whole union is left out: the base says less then, and nothing that is wrong.
    */
   private membersOf(own: Schema): readonly Schema[] {
     const members = listOf(own["anyOf"])
       .map(recordOf)
-      .filter((member) => this.owner === undefined || textOf(member["$ref"]) !== this.owner);
+      .flatMap((member) => {
+        if (this.owner === undefined || textOf(member["$ref"]) !== this.owner) return [member];
+        return member["nullable"] === true ? [{ type: "null" }] : [];
+      });
     return members.some((member) => this.isOfOwner(member, true)) ? [] : members;
   }
 
@@ -135,6 +162,8 @@ class Writer {
       const name = this.nameOf(ref, isRoot);
       return schema["nullable"] === true ? `${name} | null` : name;
     }
+    const notNull = this.notNull(schema);
+    if (notNull !== undefined) return `${this.type(notNull, indent)} | null`;
     const own = normal(schema);
     const members = this.membersOf(own);
     const parts = listOf(own["allOf"]).map(recordOf);

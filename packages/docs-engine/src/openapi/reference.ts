@@ -165,16 +165,27 @@ const valueOf = (example: Json, isText: () => boolean): Json => {
   }
 };
 
-/** The same of a parameter that is JSON, whose numbers and texts may be written as JSON too. */
-const parameterValueOf = (example: Json, isText: () => boolean): Json => {
-  if (typeof example !== "string") return example;
-  try {
-    const value: Json = JSON.parse(example);
-    return typeof value === "string" || !isText() ? value : example;
-  } catch {
-    return example;
+/**
+ * The JSON of the example of a parameter that is JSON. An example given as text may be the JSON
+ * itself: a number is then sent as it is written, because reading a long one would change it.
+ */
+const jsonOf = (example: Json, isText: () => boolean): string => {
+  if (typeof example === "string") {
+    try {
+      const value: Json = JSON.parse(example);
+      if (typeof value === "string") return example;
+      if (!isText()) {
+        return typeof value === "object" && value !== null ? JSON.stringify(value) : example.trim();
+      }
+    } catch {
+      // Not JSON, so it is the text to send.
+    }
   }
+  return JSON.stringify(example);
 };
+
+/** Whether a status says that the call was done, or where to go on. */
+const isDone = ({ status }: Pick<Response, "status">): boolean => /^[23]/.test(status);
 
 /** An object with values that are worked out when they are first read, and then kept. */
 const kept = <T>(make: () => T): (() => T) => {
@@ -210,7 +221,8 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
         };
   };
 
-  const responseOf = (status: string, value: Json, example?: OperationExample): Response => {
+  /** An answer. `own` is the example the host gives of the operation's answer of success. */
+  const responseOf = (status: string, value: Json, own: Json): Response => {
     const response = resolve(recordOf(value));
     const found = jsonIn(response["content"]);
     // JSON the document says nothing of has no type and no example to show.
@@ -218,13 +230,12 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
       found?.example === undefined && Object.keys(found?.schema ?? {}).length === 0
         ? undefined
         : found;
-    const given =
-      status.startsWith("2") && example?.response !== undefined ? example.response : json?.example;
+    // `null` is an example like any other.
+    const given = own === undefined ? json?.example : own;
     // Fields and examples are worked out when a page asks for them: a large document has thousands.
     const fields = kept(() => (json === undefined ? [] : reader.fields(json.schema, "writeOnly")));
     const shown = kept(() => {
       if (json === undefined) return undefined;
-      // `null` is an example like any other.
       return given === undefined ? reader.exampleOf(json.schema, "writeOnly") : given;
     });
     return {
@@ -302,8 +313,14 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
             parameter["required"] === true,
           );
           const own = resolve(schema);
-          const exampleValue = (given: Json) =>
-            json === undefined ? given : parameterValueOf(given, () => reader.isText(schema));
+          const given =
+            givenExample(parameter, resolve) ??
+            json?.example ??
+            listOf(own["examples"])[0] ??
+            own["example"] ??
+            // A default is what the call means without the parameter, so only one it must have is
+            // written with it.
+            (field.required ? own["default"] : undefined);
           return {
             field: {
               ...field,
@@ -312,15 +329,10 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
             example: parameterExample(
               parameter,
               place,
-              exampleValue(
-                givenExample(parameter, resolve) ??
-                  json?.example ??
-                  listOf(own["examples"])[0] ??
-                  own["example"] ??
-                  // A default is what the call means without the parameter, so only one it must
-                  // have is written with it.
-                  (field.required ? own["default"] : undefined),
-              ),
+              given,
+              json === undefined || given === undefined
+                ? undefined
+                : jsonOf(given, () => reader.isText(schema)),
             ),
           };
         });
@@ -341,6 +353,13 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
     const { content } = requestBody;
     const body = bodyOf(requestBody, example?.body);
     const security = securityOf(id, operation["security"]);
+    const answers = Object.entries(recordOf(operation["responses"])).filter(
+      ([status]) => !status.startsWith("x-"),
+    );
+    // Without an answer of success by its status, `default` is the one (`successOf`).
+    const isSuccess = (status: string): boolean =>
+      status.startsWith("2") ||
+      (status === "default" && !answers.some(([other]) => isDone({ status: other })));
     return {
       id,
       slug: slugOf(id),
@@ -373,9 +392,9 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
       exampleCookies: inCookie.examples,
       body,
       otherBody: body === undefined ? Object.keys(recordOf(content))[0] : undefined,
-      responses: Object.entries(recordOf(operation["responses"]))
-        .filter(([status]) => !status.startsWith("x-"))
-        .map(([status, response]) => responseOf(status, response, example)),
+      responses: answers.map(([status, response]) =>
+        responseOf(status, response, isSuccess(status) ? example?.response : undefined),
+      ),
     };
   };
 
@@ -440,8 +459,6 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
     },
   };
 };
-
-const isDone = ({ status }: Response): boolean => /^[23]/.test(status);
 
 /**
  * Whether an answer refuses the call. `default` stands for the statuses not named, so it is a
