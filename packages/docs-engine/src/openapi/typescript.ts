@@ -44,6 +44,7 @@ const unique = (types: readonly string[]): string[] => [...new Set(types)];
 class Writer {
   /** The name of each schema pointed to, by its `$ref`. */
   readonly named = new Map<string, string>();
+  private readonly taken = new Set<string>();
 
   constructor(
     private readonly root: string,
@@ -59,9 +60,10 @@ class Writer {
         .replace(/[^\w$]+/g, "_")
         .replace(/^(?=\d)/, "_") || "_";
     const base = RESERVED.has(plain) ? `${plain}_` : plain;
-    const taken = new Set([...this.named.values(), ...(isRoot ? [] : [this.root])]);
+    if (!isRoot) this.taken.add(this.root);
     let name = base;
-    for (let count = 2; taken.has(name); count += 1) name = `${base}${count}`;
+    for (let count = 2; this.taken.has(name); count += 1) name = `${base}${count}`;
+    this.taken.add(name);
     this.named.set(ref, name);
     return name;
   }
@@ -164,7 +166,8 @@ export const typeScriptOf = (
   { describe = (text) => text }: TypeScriptOptions = {},
 ): string => {
   const writer = new Writer(name, describe);
-  const root = writer.type(schema, "", true);
+  // A named schema keeps its name; one that may also be null is a type of its own.
+  const root = writer.type(schema, "", schema["nullable"] !== true);
   const [first] = writer.named.values();
   const declarations = first === root ? [] : [`export type ${name} = ${root};`];
   // A Map lists what is added while it is read, so this ends once no schema names a new one.

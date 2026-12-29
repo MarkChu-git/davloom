@@ -353,6 +353,26 @@ const secured = (scheme: object, name = "main") => ({
 const way = (name: string) =>
   ({ in: "cookie", name, value: { env: name }, securePrefix: "__Host-" }) as const;
 
+const key = (name: string) => ({ type: "apiKey", in: "header", name });
+
+const withBody = (method: string, schema: object) => {
+  const read = readOpenApi({
+    servers: [{ url: "https://a.example" }],
+    paths: {
+      "/x": {
+        [method]: {
+          operationId: "x",
+          requestBody: { content: { "application/json": { schema } } },
+        },
+      },
+    },
+  });
+  return createRequests(read).samplesOf(operation("x", read));
+};
+
+const codes = (method: string, schema: object) =>
+  Object.fromEntries(withBody(method, schema).map(({ language, code }) => [language, code]));
+
 describe("the call of an operation", () => {
   it("reads the address from API_URL when the document names none", () => {
     expect(only({})).toBe('curl "$API_URL/x"');
@@ -362,7 +382,7 @@ describe("the call of an operation", () => {
 
   it.each([
     [{ type: "http", scheme: "bearer" }, '-H "authorization: Bearer $API_TOKEN"'],
-    [{ type: "http", scheme: "digest" }, '-H "authorization: Digest $API_TOKEN"'],
+    [{ type: "http", scheme: "token" }, '-H "authorization: Token $API_TOKEN"'],
     [{ type: "http" }, '-H "authorization: Bearer $API_TOKEN"'],
     [{ type: "oauth2", flows: {} }, '-H "authorization: Bearer $API_TOKEN"'],
     [{ type: "openIdConnect" }, '-H "authorization: Bearer $API_TOKEN"'],
@@ -378,6 +398,7 @@ describe("the call of an operation", () => {
       'curl "$API_URL/x?a%20key=$API_KEY"',
     );
     expect(only(secured({ type: "mutualTLS" }))).toBe('curl "$API_URL/x"');
+    expect(only(secured({ type: "http", scheme: "Digest" }))).toBe('curl "$API_URL/x"');
   });
 
   it.each([
@@ -386,7 +407,8 @@ describe("the call of an operation", () => {
     ["2fa key", "_2FA_KEY"],
     // Setting PATH to a key would leave the reader's shell without its commands.
     ["path", "API_PATH"],
-    ["", "_"],
+    ["认证", "API_TOKEN"],
+    ["_", "API_TOKEN"],
   ])("names the variable of the scheme %j among several %s", (name, variable) => {
     const { security, components } = secured({ type: "http", scheme: "bearer" }, name);
     const securitySchemes = { ...components.securitySchemes, other: { type: "mutualTLS" } };
@@ -413,6 +435,78 @@ describe("the call of an operation", () => {
 
   it("shows no example of a request whose body is not JSON", () => {
     expect(createRequests(reference).samplesOf(operation("addPhoto"))).toEqual([]);
+  });
+
+  it("gives each scheme a variable of its own", () => {
+    const code = only({
+      security: [{ "api-key": [], api_key: [], 密钥: [], 口令: [] }],
+      components: {
+        securitySchemes: { "api-key": key("A"), api_key: key("B"), 密钥: key("C"), 口令: key("D") },
+      },
+    });
+    expect(code.match(/\$API_KEY\w*/g)).toEqual([
+      "$API_KEY",
+      "$API_KEY_2",
+      "$API_KEY_3",
+      "$API_KEY_4",
+    ]);
+  });
+
+  describe("with a body", () => {
+    it("says GET to curl, which would post, and has no JavaScript, whose fetch refuses it", () => {
+      const made = codes("get", { example: { q: 1 } });
+      expect(Object.keys(made)).toEqual(["curl", "python", "go"]);
+      expect(made["curl"]).toMatch(/^curl -X GET 'https:\/\/a\.example\/x' [\s\S]*-d '/);
+    });
+
+    it("sends none with a HEAD, and has no JavaScript for a TRACE", () => {
+      const head = codes("head", { example: { q: 1 } });
+      expect(head["curl"]).toBe("curl -I 'https://a.example/x'");
+      expect(Object.values(head).join("")).not.toMatch(/content-type|"q"/i);
+      expect(Object.keys(head)).toContain("js");
+      expect(Object.keys(codes("trace", {}))).not.toContain("js");
+    });
+
+    it("sends a body of null in Python too, which json= would leave out", () => {
+      const made = codes("post", { type: "null" });
+      expect(made["python"]).toContain('headers={"content-type": "application/json"}');
+      expect(made["python"]).toContain('data="null"');
+      expect(made["curl"]).toContain("-d 'null'");
+    });
+  });
+
+  it("sends the parameters as the document styles them, a cookie among them", () => {
+    const read = readOpenApi({
+      servers: [{ url: "https://a.example" }],
+      paths: {
+        "/x/{ids}": {
+          get: {
+            operationId: "x",
+            parameters: [
+              { name: "ids", in: "path", example: [1, 2] },
+              { name: "status", in: "query", example: ["a", "b"] },
+              { name: "none", in: "query", required: true, example: [] },
+              { name: "bad", in: "query", example: "\ud800" },
+              { name: "tenant", in: "cookie", required: true },
+              { name: "theme", in: "cookie", example: "d$rk" },
+              { name: "left", in: "cookie" },
+            ],
+          },
+        },
+      },
+    });
+    const made = createRequests(read);
+    const op = operation("x", read);
+    const url = "https://a.example/x/1,2?status=a&status=b&none=<none>&bad=%EF%BF%BD";
+    expect(codeOf(made, op, "curl")).toBe(
+      `curl '${url}' \\\n  -b 'tenant=<tenant>' \\\n  -b 'theme=d%24rk'`,
+    );
+    expect(codeOf(made, op, "js")).toContain("cookie: `tenant=<tenant>; theme=d%24rk`,");
+    expect(codeOf(made, op, "python")).toContain(
+      'cookies={"tenant": "<tenant>", "theme": "d%24rk"}',
+    );
+    expect(codeOf(made, op, "python")).not.toContain("import os");
+    expect(codeOf(made, op, "go")).toContain('req.Header.Add("Cookie", "theme=d%24rk")');
   });
 
   it("names two cookies apart", () => {

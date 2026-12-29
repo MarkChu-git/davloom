@@ -3,7 +3,9 @@ import {
   goQuoted,
   goString,
   goText,
+  encoded,
   indentRest,
+  jsInTemplate,
   jsKey,
   jsString,
   jsText,
@@ -18,7 +20,7 @@ import {
   type Text,
 } from "./literals";
 import type { OpenApiReference, Operation } from "./reference";
-import { textOf, type Schema } from "./schema";
+import { textOf, type Field, type Schema } from "./schema";
 
 // The example request of an operation in the languages a reader is likely to call an API from:
 // curl, JavaScript, Python and Go, as the code usages of Fumadocs' OpenAPI pages
@@ -62,6 +64,8 @@ export interface RequestData {
   /** What follows the API's address: the path, and the query the example sends. */
   readonly path: Text;
   readonly headers: readonly RequestHeader[];
+  /** The cookies the document asks for as parameters, each `name=value`. */
+  readonly cookies: readonly string[];
   readonly auth: readonly RequestAuth[];
   /** The JSON body, or `undefined` for a request with none. */
   readonly body: unknown;
@@ -81,7 +85,10 @@ export interface RequestOptions {
 
 export interface Requests {
   readonly requestOf: (operation: Operation) => RequestData;
-  /** The example in every language, curl first; none for a body the examples cannot write. */
+  /**
+   * The example in each language that can make the call, curl first: none for a body that is not
+   * JSON, and no JavaScript for a GET with a body, which `fetch` refuses to send.
+   */
   readonly samplesOf: (operation: Operation) => readonly RequestSample[];
 }
 
@@ -92,15 +99,19 @@ const NOT_PARAMETERS = new Set(["accept", "content-type", "authorization"]);
 /** Variables a shell has of its own, which a reader must not set to a key. */
 const OF_THE_SHELL = new Set(["HOME", "LANG", "PATH", "PWD", "SHELL", "TERM", "USER"]);
 
-/** `petstore_auth` as the name of a variable: `PETSTORE_AUTH`. */
-const variableOf = (scheme: string): string => {
+/** `petstore_auth` as the name of a variable: `PETSTORE_AUTH`; `usual` for a name with no letters. */
+const variableOf = (scheme: string, usual: string): string => {
   const name = scheme
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .replace(/\W+/g, "_")
-    .replace(/^(?=\d|$)/, "_")
+    .replace(/^(?=\d)/, "_")
     .toUpperCase();
+  if (!/[A-Z]/.test(name)) return usual;
   return OF_THE_SHELL.has(name) ? `API_${name}` : name;
 };
+
+/** Ways of HTTP that answer a challenge or sign the call, which one header cannot do. */
+const NOT_ONE_HEADER = /^(?:digest|dpop|hoba|mutual|negotiate|oauth|scram-.*|vapid)$/i;
 
 /** How a call satisfies a scheme, as the document describes it; `undefined` for one it cannot write. */
 const authOf = (scheme: Schema, variable: (usual: string) => string): RequestAuth | undefined => {
@@ -120,6 +131,7 @@ const authOf = (scheme: Schema, variable: (usual: string) => string): RequestAut
     };
   }
   if (kind === "http" || kind === "oauth2" || kind === "openIdConnect") {
+    if (kind === "http" && NOT_ONE_HEADER.test(textOf(scheme["scheme"]) ?? "")) return undefined;
     const word = kind === "http" ? (textOf(scheme["scheme"]) ?? "bearer") : "bearer";
     const label = word.charAt(0).toUpperCase() + word.slice(1);
     return {
@@ -133,21 +145,36 @@ const authOf = (scheme: Schema, variable: (usual: string) => string): RequestAut
 
 const isHttps = (base: Env | string): boolean => typeof base === "string" && /^https:/i.test(base);
 
+interface Cookie {
+  readonly name: string;
+  readonly value: Text;
+  /** The variable the example keeps the name in, where the name depends on the address. */
+  readonly variable: string | undefined;
+  readonly prefix: string;
+  readonly jar: string | undefined;
+}
+
 /** The cookies of a call, each with the name it has where the address alone decides it. */
-const cookiesOf = (data: RequestData, base: Env | string) =>
-  data.auth
+const cookiesOf = (data: RequestData, base: Env | string): readonly Cookie[] => [
+  ...data.auth
     .filter((auth) => auth.in === "cookie")
     .map((cookie, index) => {
       const prefix = cookie.securePrefix ?? "";
       const isOpen = prefix !== "" && typeof base !== "string";
       return {
-        ...cookie,
         name: isHttps(base) ? `${prefix}${cookie.name}` : cookie.name,
-        // The variable the example keeps the name in, where the name depends on the address.
+        value: [cookie.value],
         variable: isOpen ? `cookie${index === 0 ? "" : index + 1}` : undefined,
         prefix,
+        jar: cookie.jar,
       };
-    });
+    }),
+  ...data.cookies.map((pair) => {
+    const at = pair.indexOf("=");
+    const [name, value] = [pair.slice(0, at), [pair.slice(at + 1)]];
+    return { name, value, variable: undefined, prefix: "", jar: undefined };
+  }),
+];
 
 const headersOf = (data: RequestData): readonly RequestHeader[] => [
   ...data.auth.flatMap((auth) => (auth.in === "header" ? [[auth.name, auth.value] as const] : [])),
@@ -163,14 +190,16 @@ type Generator = (data: RequestData, base: Env | string) => string;
 const curl: Generator = (data, base) => {
   const text = (value: Text) => shellText(withBase(value, base));
   // `-X HEAD` would wait for a body that never comes; `-I` is how curl asks for the head.
-  const how = data.method === "GET" ? "" : data.method === "HEAD" ? "-I " : `-X ${data.method} `;
+  // Given a body, curl posts unless it is told not to.
+  const isPlainGet = data.method === "GET" && data.body === undefined;
+  const how = isPlainGet ? "" : data.method === "HEAD" ? "-I " : `-X ${data.method} `;
   const lines = [`curl ${how}${text([BASE, ...data.path])}`];
   const basic = basicOf(data);
   if (basic !== undefined) lines.push(`-u ${text([basic.user, ":", basic.password])}`);
   for (const cookie of cookiesOf(data, base)) {
     lines.push(
       cookie.jar === undefined
-        ? `-b ${text([cookie.variable === undefined ? "" : cookie.prefix, `${cookie.name}=`, cookie.value])}`
+        ? `-b ${text([cookie.variable === undefined ? "" : cookie.prefix, `${cookie.name}=`, ...cookie.value])}`
         : `-b ${/^[\w./-]+$/.test(cookie.jar) ? cookie.jar : shellSingle(cookie.jar)}`,
     );
   }
@@ -194,10 +223,9 @@ const javascript: Generator = (data, base) => {
   }
   const headers: string[] = [];
   if (cookies.length > 0) {
-    const pairs = cookies.map(({ variable, name, value }) =>
-      variable === undefined
-        ? jsText([`${name}=`, value]).slice(1, -1)
-        : `\${${variable}}=\${process.env.${value.env}}`,
+    const pairs = cookies.map(
+      ({ variable, name, value }) =>
+        `${variable === undefined ? jsInTemplate([`${name}=`]) : `\${${variable}}=`}${jsInTemplate(value)}`,
     );
     headers.push(`cookie: \`${pairs.join("; ")}\`,`);
   }
@@ -249,7 +277,7 @@ const python: Generator = (data, base) => {
   }
   if (cookies.length > 0) {
     const pairs = cookies.map(
-      ({ variable, name, value }) => `${variable ?? pythonString(name)}: ${pythonText([value])}`,
+      ({ variable, name, value }) => `${variable ?? pythonString(name)}: ${pythonText(value)}`,
     );
     options.push(`cookies={${pairs.join(", ")}}`);
   }
@@ -257,6 +285,7 @@ const python: Generator = (data, base) => {
   const headers = headersOf(data).filter(
     ([name, value]) =>
       data.body === undefined ||
+      data.body === null ||
       name.toLowerCase() !== "content-type" ||
       value.length !== 1 ||
       value[0] !== JSON_TYPE,
@@ -265,7 +294,10 @@ const python: Generator = (data, base) => {
     const pairs = headers.map(([name, value]) => `${pythonString(name)}: ${pythonText(value)}`);
     options.push(`headers={${pairs.join(", ")}}`);
   }
-  if (data.body !== undefined) options.push(`json=${indentRest(pythonValue(data.body), "    ")}`);
+  // `json=None` is how requests is told that there is no body.
+  if (data.body === null) options.push('data="null"');
+  else if (data.body !== undefined)
+    options.push(`json=${indentRest(pythonValue(data.body), "    ")}`);
   lines.push(
     `response = requests.request(\n    ${options.join(",\n    ")},\n)`,
     "print(response.status_code, response.text)",
@@ -298,14 +330,14 @@ const go: Generator = (data, base) => {
   }
   for (const { variable, prefix, name, value } of cookies) {
     if (variable === undefined) {
-      statements.push(`req.Header.Add("Cookie", ${goText([`${name}=`, value])})`);
+      statements.push(`req.Header.Add("Cookie", ${goText([`${name}=`, ...value])})`);
       continue;
     }
     statements.push(
       `// ${COOKIE_NOTE(prefix)}`,
       `${variable} := ${goQuoted(name)}`,
       `if strings.HasPrefix(base, "https://") {\n\t\t${variable} = ${goQuoted(prefix)} + ${variable}\n\t}`,
-      `req.Header.Add("Cookie", ${variable}+"="+${goText([value])})`,
+      `req.Header.Add("Cookie", ${variable}+"="+${goText(value)})`,
     );
   }
   for (const [name, value] of headersOf(data)) {
@@ -344,6 +376,10 @@ const GENERATORS = [
   { language: "go", label: "Go", highlight: "go", write: go },
 ] as const;
 
+/** Whether an example sends a parameter: one it must have, or one there is an example of. */
+const isSent = (examples: Readonly<Record<string, string>>) => (field: Field) =>
+  field.required || Object.hasOwn(examples, field.name);
+
 /** The example requests of a reference's operations. */
 export const createRequests = (
   reference: OpenApiReference,
@@ -351,13 +387,21 @@ export const createRequests = (
 ): Requests => {
   const base = options.base ?? reference.serverUrl ?? { env: "API_URL" };
   const schemes = Object.entries(reference.securitySchemes);
+  const names = new Set<string>();
+  /** A variable no other scheme reads: a second one of the same name gets a number. */
+  const own = (name: string): string => {
+    let variable = name;
+    for (let count = 2; names.has(variable); count += 1) variable = `${name}_${count}`;
+    names.add(variable);
+    return variable;
+  };
   // One scheme reads the usual variable; more than one read a variable each, named after them.
   const written = new Map(
     schemes.flatMap(([name, scheme]) => {
       const auth =
         options.auth !== undefined && Object.hasOwn(options.auth, name)
           ? options.auth[name]
-          : authOf(scheme, (usual) => (schemes.length > 1 ? variableOf(name) : usual));
+          : authOf(scheme, (usual) => own(schemes.length > 1 ? variableOf(name, usual) : usual));
       return auth === undefined ? [] : [[name, auth] as const];
     }),
   );
@@ -365,34 +409,40 @@ export const createRequests = (
   const requestOf = (operation: Operation): RequestData => {
     const auth = operation.security.flatMap((name) => written.get(name) ?? []);
     const query: Text[number][] = [];
-    const ask = (name: string, ...value: Text) => {
-      query.push(`${query.length === 0 ? "?" : "&"}${encodeURIComponent(name)}=`, ...value);
-    };
+    const ask = (...pair: Text) => query.push(query.length === 0 ? "?" : "&", ...pair);
     for (const { name, required } of operation.queryParameters) {
       const given = Object.hasOwn(operation.exampleQuery, name)
-        ? encodeURIComponent(operation.exampleQuery[name] ?? "")
+        ? operation.exampleQuery[name]
         : undefined;
-      if (required || given !== undefined) ask(name, given ?? `<${name}>`);
+      // An empty list has nothing to send.
+      if (given !== undefined && given !== "") ask(given);
+      else if (required) ask(`${encoded(name)}=<${name}>`);
     }
-    for (const way of auth) if (way.in === "query") ask(way.name, ...way.value);
+    for (const way of auth) {
+      if (way.in === "query") ask(`${encoded(way.name)}=`, ...way.value);
+    }
     const path = operation.path.replace(/\{([^{}]+)\}/g, (_, name: string) =>
       Object.hasOwn(operation.examplePath, name)
-        ? encodeURIComponent(operation.examplePath[name] ?? "")
+        ? (operation.examplePath[name] ?? "")
         : `<${name}>`,
     );
+    const cookies = operation.cookieParameters
+      .filter(isSent(operation.exampleCookies))
+      .flatMap(({ name }) =>
+        (operation.exampleCookies[name] ?? `${encoded(name)}=<${name}>`).split("; "),
+      );
     const headers: RequestHeader[] = operation.headerParameters
       .filter(({ name }) => !NOT_PARAMETERS.has(name.toLowerCase()))
-      .filter(({ name, required }) => required || Object.hasOwn(operation.exampleHeaders, name))
+      .filter(isSent(operation.exampleHeaders))
       .map(({ name }) => [name, [operation.exampleHeaders[name] ?? `<${name}>`]]);
     headers.push(...(options.headers?.(operation) ?? []));
-    const body = operation.body?.example;
-    if (
-      operation.body !== undefined &&
-      !headers.some(([name]) => name.toLowerCase() === "content-type")
-    ) {
-      headers.push(["content-type", [operation.body.mediaType]]);
+    // A HEAD asks for the head of an answer, and carries no body.
+    const sent = operation.method === "HEAD" ? undefined : operation.body;
+    if (sent !== undefined && !headers.some(([name]) => name.toLowerCase() === "content-type")) {
+      headers.push(["content-type", [sent.mediaType]]);
     }
-    return { method: operation.method, path: [path, ...query], headers, auth, body };
+    const { method } = operation;
+    return { method, path: [path, ...query], headers, cookies, auth, body: sent?.example };
   };
 
   return {
@@ -401,7 +451,12 @@ export const createRequests = (
       // An example that left the body out would show a call the API refuses.
       if (operation.otherBody !== undefined) return [];
       const data = requestOf(operation);
-      return GENERATORS.map(({ write, ...sample }) => ({ ...sample, code: write(data, base) }));
+      // `fetch` refuses to send a GET with a body, and a TRACE at all.
+      const isFetched =
+        data.method !== "TRACE" && !(data.method === "GET" && data.body !== undefined);
+      return GENERATORS.filter(({ language }) => isFetched || language !== "js").map(
+        ({ write, ...sample }) => ({ ...sample, code: write(data, base) }),
+      );
     },
   };
 };

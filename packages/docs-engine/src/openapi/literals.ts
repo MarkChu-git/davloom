@@ -37,6 +37,10 @@ const hex = (code: number, width: number): string => code.toString(16).padStart(
 /** A surrogate that is not half of a pair: UTF-8 has no form for it and sends U+FFFD. */
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u;
 
+/** A text as a part of an address or a cookie, percent-encoded. */
+export const encoded = (text: string): string =>
+  encodeURIComponent(text.replace(new RegExp(LONE_SURROGATE.source, "gu"), "\ufffd"));
+
 // --- The shell --------------------------------------------------------------------------------
 
 /** A shell word in single quotes, which take every character as it is but the quote itself. */
@@ -68,22 +72,26 @@ export const jsString = (text: string): string => JSON.stringify(text);
 const jsTemplate = (text: string): string =>
   text.replace(/[`\\\r]|\$(?=\{)/g, (char) => (char === "\r" ? "\\r" : `\\${char}`));
 
+/** A text as what stands between the backquotes of a template. */
+export const jsInTemplate = (parts: Text): string =>
+  parts
+    .map((part, index) => {
+      if (typeof part !== "string") return isEnv(part) ? `\${process.env.${part.env}}` : "";
+      const literal = jsTemplate(part);
+      // A `$` that ends a literal would join the `{` of the value after it.
+      return literal.endsWith("$") && index < parts.length - 1
+        ? `${literal.slice(0, -1)}\\$`
+        : literal;
+    })
+    .join("");
+
 /** A text as a JavaScript expression: a string, a variable of the environment, or a template. */
 export const jsText = (text: Text): string => {
   const parts = joined(text).filter((part) => typeof part === "string" || isEnv(part));
   const [only] = parts;
   if (only === undefined) return '""';
   if (parts.length === 1) return isEnv(only) ? `process.env.${only.env}` : jsString(only);
-  // A `$` that ends a literal would join the `{` of the value after it.
-  return `\`${parts
-    .map((part, index) => {
-      if (isEnv(part)) return `\${process.env.${part.env}}`;
-      const literal = jsTemplate(part);
-      return literal.endsWith("$") && index < parts.length - 1
-        ? `${literal.slice(0, -1)}\\$`
-        : literal;
-    })
-    .join("")}\``;
+  return `\`${jsInTemplate(parts)}\``;
 };
 
 /** A property's name in an object literal: as it is when it can be, quoted otherwise. */

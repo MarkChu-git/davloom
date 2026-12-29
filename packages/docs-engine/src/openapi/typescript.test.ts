@@ -112,6 +112,15 @@ export interface Animal {
     );
   });
 
+  it("gives a named schema that may be null a type beside its own", () => {
+    const code = typeScriptOf(
+      createSchemaReader({ components: { schemas: { Body: { type: "string" } } } }),
+      { $ref: "#/components/schemas/Body", nullable: true },
+      "Body",
+    );
+    expect(code).toBe("export type Body = Body2 | null;\n\nexport type Body2 = string;\n");
+  });
+
   it("gives each schema a name TypeScript takes and no other has", () => {
     const own = createSchemaReader({
       components: {

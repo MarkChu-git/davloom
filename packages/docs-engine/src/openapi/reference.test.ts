@@ -10,6 +10,12 @@ const operation = (id: string, from = reference): Operation => {
   return found;
 };
 
+const body = (media: object) =>
+  readOpenApi({
+    paths: { "/x": { post: { requestBody: { content: { "application/json": media } } } } },
+  }).operations[0]?.body;
+const text = '{"q": 1}';
+
 describe("the operations of a document", () => {
   it("are all there, grouped by their first tag in the order of the document's tags", () => {
     expect(
@@ -70,7 +76,7 @@ describe("the operations of a document", () => {
     expect(put.examplePath).toEqual({});
     expect(put.isDeprecated).toBe(true);
     expect(get.isDeprecated).toBe(false);
-    expect(operation("listOrders").exampleQuery).toEqual({ "page size": "20" });
+    expect(operation("listOrders").exampleQuery).toEqual({ "page size": "page%20size=20" });
   });
 
   it("read a parameter that is JSON, and an example that is not text", () => {
@@ -98,7 +104,7 @@ describe("the operations of a document", () => {
       ["none", "any"],
       ["", "any"],
     ]);
-    expect(found?.exampleQuery).toEqual({ filter: '{"a":1}', on: "false" });
+    expect(found?.exampleQuery).toEqual({ filter: "filter=%7B%22a%22%3A1%7D", on: "on=false" });
   });
 
   it("read a body of any type that is JSON, and name one that is not", () => {
@@ -125,9 +131,34 @@ describe("the operations of a document", () => {
     });
     expect(operation("placeOrder", own).body?.example).toEqual({ pet: 1 });
     expect(successOf(operation("placeOrder", own))?.example).toEqual({ pet: 2 });
-    expect(operation("listOrders", own).exampleQuery).toEqual({ after: "x" });
+    expect(operation("listOrders", own).exampleQuery).toEqual({ after: "after=x" });
     expect(successOf(operation("health", own))?.example).toEqual({ up: true });
     expect(successOf(operation("placeOrder"))?.example).toEqual({ pet: 0, note: "string" });
+  });
+
+  it("read a JSON example written as text, where the body is no text", () => {
+    expect(body({ schema: { type: "object" }, example: text })?.example).toEqual({ q: 1 });
+    expect(body({ schema: { type: "object" }, example: "{q" })?.example).toBe("{q");
+    expect(body({ schema: { type: "integer" }, example: "3" })?.example).toBe("3");
+    expect(body({ schema: { type: "string" }, example: text })?.example).toBe(text);
+    // Any JSON: a body all the same, of which an object is shown.
+    expect(body({ schema: {} })).toMatchObject({ type: "any", example: {} });
+    expect(body({})).toMatchObject({ type: "any", example: {} });
+  });
+
+  it("leave out what an extension says among the answers, and JSON nothing is said of", () => {
+    const [found] = readOpenApi({
+      paths: {
+        "/x": {
+          get: {
+            responses: { "x-note": {}, "200": { content: { "application/json": { schema: {} } } } },
+          },
+        },
+      },
+    }).operations;
+    expect(found?.responses).toMatchObject([
+      { status: "200", type: undefined, example: undefined },
+    ]);
   });
 
   it("find the success and the refusal among the answers", () => {
@@ -197,7 +228,7 @@ describe("the address of the server", () => {
   it.each([
     [
       [{ url: "https://{r}.x.example/{v}/", variables: { r: { default: "eu" } } }],
-      "https://eu.x.example/{v}",
+      "https://eu.x.example/<v>",
     ],
     [[{ url: "/v1" }], undefined],
     [[{}], undefined],

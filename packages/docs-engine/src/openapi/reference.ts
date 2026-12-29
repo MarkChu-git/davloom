@@ -1,3 +1,5 @@
+import { encoded } from "./literals";
+import { parameterExample, type Place } from "./parameters";
 import {
   createSchemaReader,
   givenExample,
@@ -56,10 +58,15 @@ export interface Operation {
   readonly pathParameters: readonly Field[];
   readonly queryParameters: readonly Field[];
   readonly headerParameters: readonly Field[];
-  /** The values the example gives the parameters, by name. */
+  readonly cookieParameters: readonly Field[];
+  /**
+   * What the example writes for each parameter that has one, by name, as the request carries it: a
+   * value in the path and a header, `name=value` (or several) in the query and a cookie.
+   */
   readonly examplePath: Readonly<Record<string, string>>;
   readonly exampleQuery: Readonly<Record<string, string>>;
   readonly exampleHeaders: Readonly<Record<string, string>>;
+  readonly exampleCookies: Readonly<Record<string, string>>;
   /** The JSON body, when the operation takes one. */
   readonly body: RequestBody | undefined;
   /** The media type of a body that is not JSON, of which no example is made. */
@@ -137,9 +144,24 @@ const withoutSlashes = (text: string, start: boolean): string => {
 
 const JSON_TYPE = /^application\/(?:[\w.+-]+\+)?json(?:\s*;.*)?$/i;
 
-const parameterText = (value: Json): string | undefined => {
-  if (value === undefined || value === null) return undefined;
-  return typeof value === "string" ? value : JSON.stringify(value);
+/**
+ * An example of a JSON body as the value it is. Some documents write it as the text of the JSON
+ * (`"{\n  \"query\": …}"`), which would go out as one string.
+ */
+const valueOf = (example: Json, type: string): Json => {
+  if (typeof example !== "string" || /\bstring\b/.test(type)) return example;
+  try {
+    const value: Json = JSON.parse(example);
+    return typeof value === "object" && value !== null ? value : example;
+  } catch {
+    return example;
+  }
+};
+
+/** An object with values that are worked out when they are first read, and then kept. */
+const kept = <T>(make: () => T): (() => T) => {
+  let made: { readonly value: T } | undefined;
+  return () => (made ??= { value: make() }).value;
 };
 
 const choices = (list: Json) => listOf(list).map((choice) => Object.keys(recordOf(choice)));
@@ -161,25 +183,64 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
     const found = Object.entries(recordOf(content)).find(([type]) => JSON_TYPE.test(type));
     const media = recordOf(found?.[1]);
     const schema = recordOf(media["schema"]);
-    const example = givenExample(media, resolve);
-    return Object.keys(schema).length === 0 && example === undefined
+    return found === undefined
       ? undefined
-      : { mediaType: found?.[0] ?? "", schema, example };
+      : {
+          mediaType: found[0],
+          schema,
+          example: valueOf(givenExample(media, resolve), reader.typeOf(schema)),
+        };
   };
 
   const responseOf = (status: string, value: Json, example?: OperationExample): Response => {
     const response = resolve(recordOf(value));
-    const json = jsonIn(response["content"]);
+    const found = jsonIn(response["content"]);
+    // JSON the document says nothing of has no type and no example to show.
+    const json =
+      found?.example === undefined && Object.keys(found?.schema ?? {}).length === 0
+        ? undefined
+        : found;
     const given =
       status.startsWith("2") && example?.response !== undefined ? example.response : json?.example;
+    // Fields and examples are worked out when a page asks for them: a large document has thousands.
+    const fields = kept(() => (json === undefined ? [] : reader.fields(json.schema, "writeOnly")));
+    const shown = kept(() =>
+      json === undefined ? undefined : (given ?? reader.exampleOf(json.schema, "writeOnly")),
+    );
     return {
       status,
       description: textOf(response["description"]) ?? "",
       type: json === undefined ? undefined : reader.typeOf(json.schema),
-      fields: json === undefined ? [] : reader.fields(json.schema, "writeOnly"),
-      example:
-        json === undefined ? undefined : (given ?? reader.exampleOf(json.schema, "writeOnly")),
+      get fields() {
+        return fields();
+      },
+      get example() {
+        return shown();
+      },
       schema: json?.schema,
+    };
+  };
+
+  const bodyOf = (content: Json, given: Json): RequestBody | undefined => {
+    const json = jsonIn(content);
+    if (json === undefined) return undefined;
+    const type = reader.typeOf(json.schema);
+    const fields = kept(() => reader.fields(json.schema, "readOnly"));
+    const shown = kept((): unknown => {
+      const example = given ?? json.example ?? reader.exampleOf(json.schema, "readOnly");
+      // Any JSON will do, and an object is what most calls send.
+      return example === null && type === "any" ? {} : example;
+    });
+    return {
+      mediaType: json.mediaType,
+      type,
+      get fields() {
+        return fields();
+      },
+      get example() {
+        return shown();
+      },
+      schema: json.schema,
     };
   };
 
@@ -205,7 +266,7 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
       const parameter = resolve(recordOf(given));
       parameters.set(`${String(parameter["in"])} ${String(parameter["name"])}`, parameter);
     }
-    const inPlace = (place: string) => {
+    const inPlace = (place: Place) => {
       const found = [...parameters.values()]
         .filter((parameter) => parameter["in"] === place)
         .map((parameter) => {
@@ -222,7 +283,9 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
               ...field,
               description: textOf(parameter["description"]) ?? field.description,
             },
-            example: parameterText(
+            example: parameterExample(
+              parameter,
+              place,
               givenExample(parameter, resolve) ??
                 json?.example ??
                 listOf(own["examples"])[0] ??
@@ -242,8 +305,9 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
     const inPath = inPlace("path");
     const inQuery = inPlace("query");
     const inHeader = inPlace("header");
+    const inCookie = inPlace("cookie");
     const { content } = resolve(recordOf(operation["requestBody"]));
-    const json = jsonIn(content);
+    const body = bodyOf(content, example?.body);
     const security = securityOf(id, operation["security"]);
     return {
       id,
@@ -259,23 +323,24 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
       pathParameters: inPath.fields,
       queryParameters: inQuery.fields,
       headerParameters: inHeader.fields,
+      cookieParameters: inCookie.fields,
       examplePath: inPath.examples,
-      exampleQuery: example?.query ?? inQuery.examples,
+      exampleQuery:
+        example?.query === undefined
+          ? inQuery.examples
+          : Object.fromEntries(
+              Object.entries(example.query).map(([name, text]) => [
+                name,
+                `${encoded(name)}=${encoded(text)}`,
+              ]),
+            ),
       exampleHeaders: inHeader.examples,
-      body:
-        json === undefined
-          ? undefined
-          : {
-              mediaType: json.mediaType,
-              type: reader.typeOf(json.schema),
-              fields: reader.fields(json.schema, "readOnly"),
-              example: example?.body ?? json.example ?? reader.exampleOf(json.schema, "readOnly"),
-              schema: json.schema,
-            },
-      otherBody: json === undefined ? Object.keys(recordOf(content))[0] : undefined,
-      responses: Object.entries(recordOf(operation["responses"])).map(([status, response]) =>
-        responseOf(status, response, example),
-      ),
+      exampleCookies: inCookie.examples,
+      body,
+      otherBody: body === undefined ? Object.keys(recordOf(content))[0] : undefined,
+      responses: Object.entries(recordOf(operation["responses"]))
+        .filter(([status]) => !status.startsWith("x-"))
+        .map(([status, response]) => responseOf(status, response, example)),
     };
   };
 
@@ -313,8 +378,8 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
   const server = recordOf(listOf(root["servers"])[0]);
   const url = textOf(server["url"])?.replace(
     /\{([^{}]+)\}/g,
-    (whole, name: string) =>
-      parameterText(recordOf(recordOf(server["variables"])[name])["default"]) ?? whole,
+    (_, name: string) =>
+      textOf(recordOf(recordOf(server["variables"])[name])["default"]) ?? `<${name}>`,
   );
 
   return {

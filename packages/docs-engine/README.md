@@ -195,8 +195,11 @@ document does not:
   cookie are written from the document; `auth` writes a scheme another way.
 - **Headers** that the document does not list: `headers(operation)`.
 
-An operation whose body is not JSON, such as an upload, has no example request: `samplesOf` gives an
-empty list and `otherBody` names the type. A `$ref` to another file is not followed, so bundle such a
+An operation whose body is not JSON, such as an upload or a form, has no example request: `samplesOf`
+gives an empty list and `otherBody` names the type. A GET with a body has none in JavaScript, whose
+`fetch` refuses to send it. A scheme that answers a challenge or signs each call (`digest`, mutual
+TLS) is named in `security` and left out of the examples, unless `auth` writes it. Fields and examples
+are worked out when they are first read, so a page pays only for its own operation. A `$ref` to another file is not followed, so bundle such a
 document first.
 
 ## MDX pages (optional)

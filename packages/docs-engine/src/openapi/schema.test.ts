@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PETSTORE } from "./petstore.testing";
-import { MAP_KEY, createSchemaReader, type Field } from "./schema";
+import { MAP_KEY, createSchemaReader, type Field, type Schema } from "./schema";
 
 const reader = createSchemaReader(PETSTORE);
 const named = (name: string) => ({ $ref: `#/components/schemas/${name}` });
@@ -62,6 +62,15 @@ describe("resolve", () => {
 });
 
 const names = (list: readonly Field[]) => list.map((field) => field.name);
+
+const reads = (schemas: object) => {
+  const own = createSchemaReader({ components: { schemas } });
+  return {
+    ...own,
+    rows: (schema: Schema) =>
+      own.fields(schema).map(({ name, type, required }) => [name, type, required]),
+  };
+};
 
 describe("fields", () => {
   it("lists an object's properties, its required ones marked", () => {
@@ -207,6 +216,97 @@ describe("fields", () => {
     expect(reader.exampleOf(schema)).toEqual({ a: "string" });
   });
 
+  const text = { type: "string" };
+  const A = { type: "object", required: ["a"], properties: { a: text } };
+  const B = { type: "object", required: ["b"], properties: { b: text } };
+  const C = { type: "object", required: ["c"], properties: { c: text } };
+
+  it.each([
+    ["3.1", { ...A, type: ["object", "null"] }],
+    ["3.0", { ...A, nullable: true }],
+  ])("keeps what a base that may be null holds, as %s writes it", (_version, Base) => {
+    const { rows, exampleOf } = reads({ Base });
+    const schema = { allOf: [named("Base"), { properties: { b: text } }] };
+    expect(rows(schema)).toEqual([
+      ["a", "string", true],
+      ["b", "string", false],
+    ]);
+    expect(exampleOf(schema)).toEqual({ a: "string", b: "string" });
+  });
+
+  it("keeps what the one member of a union holds beside an object's own", () => {
+    const { rows } = reads({ A });
+    expect(rows({ type: "object", properties: { kind: text }, oneOf: [named("A")] })).toEqual([
+      ["a", "string", true],
+      ["kind", "string", false],
+    ]);
+  });
+
+  it("holds every union of an allOf", () => {
+    const { rows, exampleOf } = reads({ A, B, C });
+    const schema = {
+      allOf: [{ oneOf: [named("A"), named("B")] }, { oneOf: [named("C"), named("B")] }],
+    };
+    expect(rows(schema).map(([name]) => name)).toEqual(["a", "c", "b"]);
+    expect(exampleOf(schema)).toEqual({ a: "string", c: "string" });
+    // More members than a page could show are listed, and not each with each.
+    const many = { oneOf: Array.from({ length: 8 }, () => named("A")) };
+    expect(rows({ allOf: [many, many] })).toEqual([["a", "string", true]]);
+  });
+
+  it("adds to a property what a later part says of it", () => {
+    const { rows, exampleOf, fields } = reads({ A });
+    const later = (a: object) => ({ allOf: [named("A"), { properties: { a } }] });
+    const said = later({ description: "Better text." });
+    expect(rows(said)).toEqual([["a", "string", true]]);
+    expect(fields(said)[0]?.description).toBe("Better text.");
+    expect(exampleOf(said)).toEqual({ a: "string" });
+    expect(fields(later({ enum: ["x"] }))[0]).toMatchObject({ type: "string", values: ["x"] });
+    const nested = {
+      allOf: [
+        { properties: { p: named("A") } },
+        { properties: { p: { properties: { b: text } } } },
+      ],
+    };
+    expect(fields(nested)[0]?.children.map(({ name }) => name)).toEqual(["a", "b"]);
+  });
+
+  it("ends on a union that holds itself", () => {
+    const { fields, exampleOf } = reads({
+      Json: { anyOf: [text, named("Json")] },
+      One: { oneOf: [named("Two"), text] },
+      Two: { oneOf: [named("One"), { type: "integer" }] },
+    });
+    const schema = { type: "object", properties: { v: named("Json"), w: named("One") } };
+    expect(fields(schema).map(({ type, values }) => [type, values])).toEqual([
+      ["Json", []],
+      ["One", []],
+    ]);
+    expect(exampleOf(schema)).toEqual({ v: "string", w: 0 });
+  });
+
+  it("lets through what either member of a union does", () => {
+    const { fields } = reads({ A });
+    const kinds = (...kind: object[]) =>
+      fields({ oneOf: kind.map((k) => ({ type: "object", properties: { k } })) })[0];
+    expect(kinds(text, { type: "string", enum: ["b"] })?.values).toEqual([]);
+    expect(kinds({ type: "string", enum: ["b"] }, text)?.values).toEqual([]);
+    expect(kinds(text, { type: "integer", description: "A number." })).toMatchObject({
+      type: "string | integer",
+      description: "A number.",
+    });
+    const nested = kinds(A, B);
+    expect(nested?.type).toBe("object");
+    expect(nested?.children.map(({ name, required }) => [name, required])).toEqual([
+      ["a", false],
+      ["b", false],
+    ]);
+    // What the object itself asks of a property holds for every member.
+    const own = { type: "object", properties: { k: { description: "The kind." } } };
+    const both = fields({ ...own, oneOf: [{ properties: { k: { enum: ["x"] } } }] })[0];
+    expect(both).toMatchObject({ description: "The kind.", values: ["x"] });
+  });
+
   it("gives the values of an enum only when every member of a union has some", () => {
     const [mixed, all] = reader.fields({
       type: "object",
@@ -236,6 +336,13 @@ describe("fields", () => {
     expect(depth(reader.fields(nested(8)))).toBe(4);
   });
 });
+
+const holds = (next: object) => {
+  const own = createSchemaReader({
+    List: { type: "object", required: ["next"], properties: { next } },
+  });
+  return own.exampleOf({ $ref: "#/List" });
+};
 
 describe("exampleOf", () => {
   it.each([
@@ -296,6 +403,58 @@ describe("exampleOf", () => {
     expect(tree.exampleOf({ $ref: "#/node" })).toEqual({ left: {}, all: [] });
     expect(tree.exampleOf({ $ref: "#/either" })).toBeNull();
     expect(tree.exampleOf({ $ref: "#/list" })).toBe("string");
+  });
+
+  it("puts what stands for nothing where a required thing would hold itself", () => {
+    const list = { $ref: "#/List" };
+    expect(holds({ anyOf: [list, { type: "null" }] })).toEqual({ next: null });
+    expect(holds({ type: "array", nullable: true, items: list })).toEqual({ next: [] });
+    expect(holds({ allOf: [list], nullable: true })).toEqual({ next: null });
+    expect(holds({ allOf: [list] })).toEqual({ next: {} });
+  });
+
+  it("gives an example of a part to the properties it is of, and not to the whole", () => {
+    const base = { type: "object", required: ["id"], properties: { id: { type: "integer" } } };
+    const more = { required: ["name"], properties: { name: { type: "string", example: "Rex" } } };
+    for (const said of [
+      { example: { id: 5, name: "x" } },
+      { examples: [{ id: 5 }] },
+      { default: { id: 5 } },
+    ]) {
+      expect(reader.exampleOf({ allOf: [{ ...base, ...said }, more] })).toEqual({
+        id: 5,
+        name: "Rex",
+      });
+      // Beside nothing but words it is one of the whole.
+      expect(
+        reader.exampleOf({ allOf: [{ ...base, ...said }], description: "x", "x-a": 1 }),
+      ).toMatchObject({ id: 5 });
+    }
+    expect(reader.exampleOf({ allOf: [base, more], example: { id: 9 } })).toEqual({ id: 9 });
+  });
+
+  it.each([
+    [{ type: "integer", exclusiveMinimum: 0 }, 1],
+    [{ type: "integer", minimum: 0, exclusiveMinimum: true }, 1],
+    [{ type: "number", exclusiveMinimum: 1 }, 1.5],
+    [{ type: "integer", maximum: -5 }, -5],
+    [{ type: "integer", exclusiveMaximum: 0 }, -1],
+    [{ type: "integer", minimum: -5, maximum: 5 }, 0],
+    [{ type: "string", maxLength: 3 }, "str"],
+    [{ type: "string", minLength: 8 }, "stringst"],
+    [{ type: "string", minLength: 2 }, "string"],
+    [{ allOf: [{ enum: ["a", "b"] }, { enum: ["b", "c"] }] }, "b"],
+  ])("keeps to the limits of %j: %j", (schema, value) => {
+    expect(reader.exampleOf(schema)).toBe(value);
+  });
+
+  it("holds no more properties than a schema lets it, the required ones first", () => {
+    const properties = { a: { type: "string" }, b: { type: "string" }, c: { type: "string" } };
+    const most = (maxProperties: number) =>
+      reader.exampleOf({ type: "object", properties, required: ["c"], maxProperties });
+    expect(most(1)).toEqual({ c: "string" });
+    expect(most(2)).toEqual({ c: "string", a: "string" });
+    expect(most(3)).toEqual({ a: "string", b: "string", c: "string" });
   });
 
   it("gives up on a structure deeper than four levels", () => {
