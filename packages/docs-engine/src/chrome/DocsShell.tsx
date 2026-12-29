@@ -24,6 +24,7 @@ import { SearchTrigger } from "./SearchTrigger";
 import { isField, type DocsHotKey } from "./hotkey";
 import { ThemeHotKey } from "./ThemeHotKey";
 import { ThemeToggle } from "./ThemeToggle";
+import { useFocusOnMove } from "./useFocusOnMove";
 import { useSettledFragment } from "./useSettledFragment";
 
 // On a phone the links of the top bar live in the menu. A component's own `display` is set by its
@@ -275,6 +276,7 @@ export const DocsShell = ({
   useSearchShortcut(openSearch, isSearching, search);
   const placed = placeLinks(links, path);
   useSettledFragment();
+  useFocusOnMove(path);
   // Marks the page once its frame and the parts hydrated after it have handlers, so a test (or a
   // script) that acts on the prerendered HTML waits for this instead of pointing at a control
   // that does nothing yet. The parts: the frame, the page, and the sidebar's list, banner and footer.

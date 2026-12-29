@@ -532,3 +532,45 @@ describe("the sidebar's folders, separators and links", () => {
     await waitFor(() => expect(within(side()).queryAllByRole("link")).toHaveLength(0));
   });
 });
+
+describe("the focus when the page changes", () => {
+  const navigation: DocsNavigation = {
+    label: "Guide",
+    entries: [
+      { label: "Start", href: "/guide/start", isCurrent: false },
+      { label: "Next", href: "/guide/next", isCurrent: false },
+    ],
+  };
+  const page = (pathname: string) => inHost(shell({ navigation }), makeHost({ pathname }));
+  // The menu of a phone lists the same links after the sidebar.
+  const link = () => screen.getAllByRole("link", { name: "Next" })[0]!;
+  const button = () => screen.getByRole("button", { name: /search/i });
+
+  it("goes from the link that was followed to the page, without scrolling", () => {
+    const { rerender } = render(page("/guide/start"));
+    link().focus();
+    const focus = vi.spyOn(screen.getByRole("main"), "focus");
+    rerender(page("/guide/next"));
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it.each([
+    ["a link, when the page stays", link, "/guide/start"],
+    ["a button, when the page changes", button, "/guide/next"],
+  ])("stays on %s", (_name, target, pathname) => {
+    const { rerender } = render(page("/guide/start"));
+    target().focus();
+    const focused = document.activeElement;
+    expect(focused).toBe(target());
+    rerender(page(pathname));
+    expect(document.activeElement).toBe(focused);
+  });
+
+  it("is not taken when the page first shows, nor from a page with nothing focused", () => {
+    const { rerender } = render(page("/guide/start"));
+    expect(document.activeElement).toBe(document.body);
+    rerender(page("/guide/next"));
+    expect(document.activeElement).toBe(document.body);
+  });
+});
