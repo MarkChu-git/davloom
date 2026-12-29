@@ -3,8 +3,8 @@ import { memoryInstance } from "@davloom/api/testing";
 import { Overview, routeContract } from "@davloom/schema";
 import { Schema } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
+import { callOf } from "./call.testing";
 import { EXAMPLES } from "./examples";
-import { requestOf } from "./requests";
 import { OPERATIONS, successOf, type Operation } from "./spec";
 
 // The reference's examples against the real app (apps/api createApp) on an in-memory instance:
@@ -96,7 +96,7 @@ beforeAll(async () => {
   const madeFor = new Map<string, string>();
 
   const send = async (op: Operation, to: ReturnType<typeof appOf>, given?: Json) => {
-    const data = requestOf(op);
+    const data = callOf(op);
     const group = op.path.split("/")[2] ?? "";
     const id = made.get(group) ?? "";
     let body = data.body === undefined ? undefined : JSON.stringify(data.body);
@@ -197,7 +197,7 @@ describe("the examples", () => {
   it.each(OPERATIONS.map((op) => [op.id, op] as const))(
     "of %s name the session cookie exactly when the server asks for a session",
     async (_id, op) => {
-      const { method, path, body, session } = requestOf(op);
+      const { method, path, body, session } = callOf(op);
       const response = await appOf().handle(
         new Request(`${ORIGIN}${path.replace("<id>", "none")}`, {
           method,

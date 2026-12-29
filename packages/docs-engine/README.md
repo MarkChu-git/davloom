@@ -157,6 +157,53 @@ const seo = createSeo(nav, {
 the pages are prerendered. `src/site/fixture.ts` is a complete site of two languages and five pages
 that the tests of every piece above run on: it proves the engine needs nothing of any real site.
 
+## An API reference from an OpenAPI document
+
+`./openapi` reads an OpenAPI document (3.0 or 3.1, parsed JSON) into the data of a reference. It has
+no component and no dependency, so a build can import it to list the addresses to prerender. The
+host draws the pages.
+
+| Function                                       | What it makes                                                                                                                                                                                                                    |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readOpenApi(document, options?)`              | `operations` and `groups`, each operation with its address, parameters, body, answers and an example of each; `operationBySlug`, `neighbours`, `securitySchemes`, `serverUrl` and `reader`, which answers for any single schema. |
+| `createRequests(reference, options?)`          | `samplesOf(operation)`: the example request in curl, JavaScript, Python and Go; `requestOf(operation)`: the same call as data.                                                                                                   |
+| `typeScriptOf(reader, schema, name, options?)` | The TypeScript of a schema and of every named schema it points to, with the descriptions as doc comments.                                                                                                                        |
+| `successOf(operation)`, `refusalOf(operation)` | The first answer of success, and the first refusal that says what it holds.                                                                                                                                                      |
+
+```ts
+import { createRequests, readOpenApi } from "@davloom/docs-engine/openapi";
+import document from "./openapi.json";
+
+const reference = readOpenApi(document);
+const { samplesOf } = createRequests(reference);
+```
+
+That is all a document needs that names its server, its tags and its security. The options say what a
+document does not:
+
+- **Examples.** The document's own are used first: `example` and `examples` of a parameter, a body, an
+  answer and a schema, then a schema's `default`. Where there is none, a value is made from the type.
+  A parameter is not made up: one the call must have reads `<its name>`, and any other is left out.
+  `readOpenApi`'s `examples` gives better ones by operation id, and goes over all of them.
+- **Names and groups.** `titles` by operation id, `groupOf` and `groupOrder`. Without them an
+  operation is called by its summary and listed under its first tag, in the order of `tags`.
+- **The address.** `createRequests`'s `base`: the address itself, or `{ env: "NAME" }` for examples
+  that read it from the environment. Without it the document's first server is used, or the variable
+  `API_URL` when that is relative or missing. Servers of a single path or operation are not read.
+- **Keys and sessions.** A key never appears in an example: each reads it from the environment
+  (`API_KEY`, `API_TOKEN`, `API_USER` and `API_PASSWORD`, or one named after its scheme when there are
+  several schemes). Bearer, basic, OAuth 2, OpenID Connect and API keys in a header, a query or a
+  cookie are written from the document; `auth` writes a scheme another way. A key in the query is
+  written as the variable holds it, so one with signs such as `+` has to be percent-encoded there.
+- **Headers** that the document does not list: `headers(operation)`.
+
+An operation whose body is not JSON, such as an upload or a form, has no example request: `samplesOf`
+gives an empty list and `otherBody` names the type. A GET with a body has none in JavaScript, whose
+`fetch` refuses to send it. A scheme that answers a challenge or signs each call (`digest`, mutual
+TLS) is named in `security` and left out of the examples, unless `auth` writes it. Fields and examples
+are worked out when they are first read, so a page pays only for its own operation. A `$ref` to another file is not followed, so bundle such a
+document first.
+
 ## MDX pages (optional)
 
 A site may write some pages in MDX: Markdown with React components. It is off until the host turns

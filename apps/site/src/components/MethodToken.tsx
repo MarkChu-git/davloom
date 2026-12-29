@@ -7,7 +7,10 @@ const COLORS = {
   PUT: "orange",
   PATCH: "orange",
   DELETE: "red",
-} as const satisfies Record<Method, "green" | "blue" | "orange" | "red">;
+  HEAD: "gray",
+  OPTIONS: "gray",
+  TRACE: "gray",
+} as const satisfies Record<Method, "green" | "blue" | "orange" | "red" | "gray">;
 
 /** The HTTP method of an operation, in the color the reference gives it everywhere. */
 export const MethodToken = ({ method }: { method: Method }) => (

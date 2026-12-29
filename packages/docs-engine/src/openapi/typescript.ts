@@ -1,0 +1,197 @@
+import {
+  isRecord,
+  isOnlySaid,
+  listOf,
+  normal,
+  recordOf,
+  refName,
+  textOf,
+  without,
+  type Schema,
+  type SchemaReader,
+} from "./schema";
+
+// The TypeScript type of a body or an answer, as Fumadocs' API page offers it to copy
+// ("TypeScript Definitions"): the schema as a type, and every named schema it points to as a type
+// of its own, each property with what the reference says about it as a doc comment.
+
+export interface TypeScriptOptions {
+  /** What a doc comment says for a description of the document, such as a translation of it. */
+  readonly describe?: (description: string) => string;
+}
+
+/** A property's name as TypeScript takes it: as it is when it can be, quoted otherwise. */
+const keyOf = (name: string): string =>
+  /^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name);
+
+/** A doc comment of the text, with nothing in it that ends the comment early. */
+const comment = (text: string, indent: string): string =>
+  `${indent}/** ${text.replaceAll("*/", "*\\/").replaceAll("\n", `\n${indent} * `)} */\n`;
+
+/** Names a type cannot have: TypeScript's own words in a module, and `Record`, which types use. */
+const RESERVED = new Set(
+  `any as await bigint boolean break case catch class const continue debugger default delete do else
+  enum export extends false finally for function if implements import in infer instanceof interface keyof let
+  never new null number object package private protected public readonly return static string super switch
+  symbol this throw true try typeof undefined unique unknown var void while with yield Record`.split(
+    /\s+/,
+  ),
+);
+
+/** A type that needs brackets to be a member of an array or of an intersection. */
+const bracketed = (type: string): string => (/[ |&]/.test(type) ? `(${type})` : type);
+const unique = (types: readonly string[]): string[] => [...new Set(types)];
+
+/** Writes types, and keeps the names of the schemas they point to, in the order they appear. */
+class Writer {
+  /** The name of each schema pointed to, by its `$ref`. */
+  readonly named = new Map<string, string>();
+  private readonly taken = new Set<string>();
+
+  constructor(
+    private readonly root: string,
+    private readonly describe: (description: string) => string,
+  ) {}
+
+  /** The name of the type of a `$ref`: the schema's own, made one TypeScript takes and none has. */
+  private nameOf(ref: string, isRoot: boolean): string {
+    const known = this.named.get(ref);
+    if (known !== undefined) return known;
+    const plain =
+      refName(ref)
+        .replace(/[^\w$]+/g, "_")
+        .replace(/^(?=\d)/, "_") || "_";
+    const base = RESERVED.has(plain) ? `${plain}_` : plain;
+    if (!isRoot) this.taken.add(this.root);
+    let name = base;
+    for (let count = 2; this.taken.has(name); count += 1) name = `${base}${count}`;
+    this.taken.add(name);
+    this.named.set(ref, name);
+    return name;
+  }
+
+  /** The type of a schema, an object's body indented by `indent`. */
+  type(schema: Schema, indent = "", isRoot = false): string {
+    const ref = textOf(schema["$ref"]);
+    if (ref !== undefined) {
+      const beside = without(schema, "$ref", "nullable");
+      if (!isOnlySaid(beside)) {
+        const type = this.type({ allOf: [{ $ref: ref }, beside] }, indent);
+        return schema["nullable"] === true ? `${bracketed(type)} | null` : type;
+      }
+      const name = this.nameOf(ref, isRoot);
+      return schema["nullable"] === true ? `${name} | null` : name;
+    }
+    const own = normal(schema);
+    const members = listOf(own["anyOf"]).map(recordOf);
+    const parts = listOf(own["allOf"]).map(recordOf);
+    if (members.length > 0 || parts.length > 0) {
+      const { anyOf: _anyOf, allOf: _allOf, ...rest } = own;
+      const union = unique(members.map((member) => this.type(member, indent))).join(" | ");
+      const all = [
+        ...parts.map((part) => {
+          const type = this.type(part, indent);
+          const { anyOf: any, enum: some } = normal(part);
+          return any === undefined && some === undefined ? type : bracketed(type);
+        }),
+        ...(rest["properties"] === undefined ? [] : [this.object(rest, indent)]),
+        ...(listOf(rest["enum"]).length === 0 ? [] : [bracketed(this.type(rest, indent))]),
+        ...(union === ""
+          ? []
+          : [parts.length > 0 || rest["properties"] !== undefined ? bracketed(union) : union]),
+      ];
+      const types = unique(all).filter((type) => type !== "unknown");
+      // Parts that only narrow a type, such as to a format, leave the type written beside them.
+      return types.length === 0 ? this.type(rest, indent) : types.join(" & ");
+    }
+    const values = listOf(own["enum"]);
+    if (values.length > 0) {
+      return unique(values.map((value) => JSON.stringify(value))).join(" | ");
+    }
+    switch (own["type"]) {
+      case "string":
+        return "string";
+      case "number":
+      case "integer":
+        return "number";
+      case "boolean":
+        return "boolean";
+      case "null":
+        return "null";
+      case "array": {
+        const tuple = listOf(own["prefixItems"]).map((item) => this.type(recordOf(item), indent));
+        if (tuple.length > 0) {
+          const more = own["items"] === false ? "" : ", ...unknown[]";
+          const rest = isRecord(own["items"])
+            ? `, ...${bracketed(this.type(own["items"], indent))}[]`
+            : more;
+          return `[${tuple.map((type) => `${bracketed(type)}?`).join(", ")}${rest}]`;
+        }
+        return `${bracketed(this.type(recordOf(own["items"]), indent))}[]`;
+      }
+      case "object":
+        return this.object(own, indent);
+      default:
+        return own["properties"] === undefined ? "unknown" : this.object(own, indent);
+    }
+  }
+
+  /** An object type: its properties, then the values of a map. */
+  private object(schema: Schema, indent: string): string {
+    const inner = `${indent}  `;
+    const required = listOf(schema["required"]).map(String);
+    const lines = Object.entries(recordOf(schema["properties"])).map(([name, value]) => {
+      const property = recordOf(value);
+      const optional = required.includes(name) ? "" : "?";
+      return `${this.said(property, inner)}${inner}${keyOf(name)}${optional}: ${this.type(property, inner)};\n`;
+    });
+    const more = schema["additionalProperties"];
+    // Beside named properties, the values of a map are `unknown`: an index signature's type must
+    // take in every property's type too.
+    if (isRecord(more)) {
+      const value = lines.length === 0 ? this.type(more, inner) : "unknown";
+      lines.push(`${inner}[key: string]: ${value};\n`);
+    }
+    if (lines.length > 0) return `{\n${lines.join("")}${indent}}`;
+    // JSON Schema lets an object have any other property unless the schema says it may not.
+    return more === false ? "Record<string, never>" : "Record<string, unknown>";
+  }
+
+  /** The doc comment of a schema's description, or nothing. */
+  said(schema: Schema, indent: string): string {
+    const text = textOf(schema["description"]) ?? "";
+    return text === "" ? "" : comment(this.describe(text), indent);
+  }
+}
+
+/**
+ * The TypeScript of a schema: `name` for its own type, unless it is a named schema, which keeps
+ * its name, and then every named schema it points to, directly or through another.
+ */
+export const typeScriptOf = (
+  reader: SchemaReader,
+  schema: Schema,
+  name: string,
+  { describe = (text) => text }: TypeScriptOptions = {},
+): string => {
+  const writer = new Writer(name, describe);
+  // A named schema keeps its name; one that asks more, or may be null, is a type of its own.
+  const isNamed = isOnlySaid(without(schema, "$ref"));
+  const root = writer.type(schema, "", isNamed);
+  const [first] = writer.named.values();
+  const declarations = first === root ? [] : [`export type ${name} = ${root};`];
+  // A Map lists what is added while it is read, so this ends once no schema names a new one.
+  for (const [ref, named] of writer.named) {
+    const target = reader.pointedTo(ref);
+    const type = writer.type(target);
+    // Only an object of its own is an interface; a union or a mix of objects is a type.
+    const own = normal(target);
+    const isInterface =
+      type.startsWith("{") &&
+      ["$ref", "anyOf", "allOf", "enum"].every((key) => own[key] === undefined);
+    declarations.push(
+      `${writer.said(target, "")}${isInterface ? `export interface ${named} ${type}` : `export type ${named} = ${type};`}`,
+    );
+  }
+  return `${declarations.join("\n\n")}\n`;
+};

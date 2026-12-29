@@ -1,21 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { Script } from "node:vm";
-import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { testWithTool } from "../../../../packages/docs-engine/src/openapi/tools.testing";
+import { callOf } from "./call.testing";
 import openApi from "./openapi.json";
-import {
-  SESSION_COOKIE,
-  curlOf,
-  goString,
-  jsUrl,
-  pythonValue,
-  requestOf,
-  requestSamples,
-  shellUrl,
-  type RequestLanguage,
-} from "./requests";
+import { SESSION_COOKIE, curlOf, requestSamples, type RequestLanguage } from "./requests";
 import { OPERATIONS, type Operation } from "./spec";
-import { testWithTool } from "./tools";
 
 const operation = (id: string): Operation => {
   const found = OPERATIONS.find((candidate) => candidate.id === id);
@@ -45,7 +35,7 @@ describe("the session cookie", () => {
   });
 });
 
-describe("requestOf", () => {
+describe("the call of an operation", () => {
   it.each([
     ["getHealth", "GET", "/api/health", false, false, false],
     ["postKeys", "POST", "/api/keys", true, true, true],
@@ -53,7 +43,7 @@ describe("requestOf", () => {
     ["patchKeysId", "PATCH", "/api/keys/<id>", true, true, true],
     ["getAudit", "GET", "/api/audit?limit=2", true, false, false],
   ])("%s is %s %s, session %s, write %s, body %s", (id, method, path, session, write, body) => {
-    const data = requestOf(operation(id));
+    const data = callOf(operation(id));
     expect(data).toMatchObject({ method, path, session, write });
     expect(data.body !== undefined).toBe(body);
   });
@@ -108,7 +98,7 @@ describe("the example request", () => {
   });
 
   it.each(EVERY)("of %s says the same call in every language", (_id, op) => {
-    const data = requestOf(op);
+    const data = callOf(op);
     const path = data.path.split("?")[0] ?? "";
     const samples = requestSamples(op);
     expect(samples.map((item) => item.label)).toEqual(["curl", "JavaScript", "Python", "Go"]);
@@ -130,7 +120,7 @@ describe("the example request", () => {
   });
 
   it.each(EVERY)("of %s carries the body the page shows", (_id, op) => {
-    const { body } = requestOf(op);
+    const { body } = callOf(op);
     if (body === undefined) return;
     const javascript = sample(op, "js");
     const json = javascript.slice(
@@ -163,88 +153,5 @@ describe("the example request", () => {
       expect(check("gofmt", ["-e"], code), op.id).toBe("");
       expect(spawnSync("gofmt", [], { input: code, encoding: "utf8" }).stdout, op.id).toBe(code);
     }
-  });
-});
-
-const json = fc.jsonValue({ maxDepth: 3 });
-
-describe("pythonValue", () => {
-  it.each([
-    [null, "None"],
-    [true, "True"],
-    [false, "False"],
-    [3, "3"],
-    ['a"b', '"a\\"b"'],
-    [[1, "x", null], '[1, "x", None]'],
-    [{}, "{}"],
-    [{ a: 1, b: [true] }, '{\n    "a": 1,\n    "b": [True],\n}'],
-  ])("writes %j as %s", (value, literal) => {
-    expect(pythonValue(value)).toBe(literal);
-  });
-
-  it.each([[undefined], [() => 1], [Symbol("s")]])("refuses %s, which is not JSON", (value) => {
-    expect(() => pythonValue(value)).toThrow("Not JSON");
-  });
-
-  withPython("writes any JSON value as a literal Python reads back as the same value", () => {
-    const values = fc.sample(json, 200);
-    const program = values
-      .map(
-        (value) =>
-          `assert ${pythonValue(value)} == json.loads(${JSON.stringify(JSON.stringify(value))})`,
-      )
-      .join("\n");
-    expect(check("python3", ["-c", "import json, sys\nexec(sys.stdin.read())"], program)).toBe("");
-  });
-});
-
-describe("goString", () => {
-  it.each([
-    ["{}", "`{}`"],
-    ['{"a": "b"}', '`{"a": "b"}`'],
-    ["a\nb\tc", "`a\nb\tc`"],
-    ["名字 😀", "`名字 😀`"],
-    ["a`b", '"a`b"'],
-    ["a\r\nb", '"a\\x0d\\x0ab"'],
-    ["a\u0000b", '"a\\x00b"'],
-    ["﻿a", '"\\ufeffa"'],
-    ["名\ud800", '"\\u540d\\ufffd"'],
-    ["😀\udc00", '"\\U0001f600\\ufffd"'],
-    ['"\\', '`"\\`'],
-  ])("writes %j as %s", (text, literal) => {
-    expect(goString(text)).toBe(literal);
-  });
-
-  it("uses a raw string for printable text without a backquote, as it is", () => {
-    fc.assert(
-      fc.property(fc.string(), (text) => {
-        const literal = goString(text);
-        expect(literal.startsWith("`")).toBe(!text.includes("`"));
-        if (literal.startsWith("`")) expect(literal.slice(1, -1)).toBe(text);
-      }),
-    );
-  });
-});
-
-describe("shellUrl", () => {
-  it.each([
-    ["/api/keys/<id>", '"$DAVLOOM_URL/api/keys/<id>"'],
-    ["/a b?x=1&y=2", '"$DAVLOOM_URL/a b?x=1&y=2"'],
-    ["/$HOME", `"$DAVLOOM_URL"'/$HOME'`],
-    ["/it's `x` \\ !", `"$DAVLOOM_URL"'/it'\\''s \`x\` \\ !'`],
-    ["name", `"$DAVLOOM_URL"'name'`],
-    ["", '"$DAVLOOM_URL"'],
-  ])("writes %j as %s", (path, word) => {
-    expect(shellUrl(path)).toBe(word);
-  });
-});
-
-describe("jsUrl", () => {
-  it.each([
-    ["/api/keys", "`${process.env.DAVLOOM_URL}/api/keys`"],
-    ["/a`b\\c${d}$e", "`${process.env.DAVLOOM_URL}/a\\`b\\\\c\\${d}$e`"],
-    ["/a\rb", "`${process.env.DAVLOOM_URL}/a\\rb`"],
-  ])("writes %j as %s", (path, literal) => {
-    expect(jsUrl(path)).toBe(literal);
   });
 });

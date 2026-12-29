@@ -13,7 +13,8 @@ const filesIn = (dir: string): string[] =>
   });
 
 const SOURCES = filesIn(SRC).filter((file) => /\.(?:ts|tsx|css)$/.test(file));
-const IS_TEST = /\.test\.tsx?$/;
+// A test, or a helper that only tests import.
+const IS_TEST = /\.(?:test|testing)\.tsx?$/;
 
 /** Every module a file names: static and dynamic imports, re-exports and CSS `@import`s. */
 const specifiersOf = (file: string): string[] => {

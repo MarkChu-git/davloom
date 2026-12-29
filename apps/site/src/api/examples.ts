@@ -1,16 +1,10 @@
+import type { OperationExample } from "@davloom/docs-engine/openapi";
+
 // What the examples of the API reference say, by operation id. A schema alone gives an example no
 // one can send: a name of "string", an access level that does not exist. These are values the
 // server takes and answers as it writes them, for one instance throughout, so an id in one answer
 // is the id the next page shows. examples.run.test.ts sends every request below to the real app
 // and compares each answer with what the server gave, so a change of the API fails there first.
-
-export interface OperationExample {
-  /** The query parameters the example request sends. */
-  readonly query?: Readonly<Record<string, string>>;
-  readonly body?: unknown;
-  /** The answer on success. */
-  readonly response: unknown;
-}
 
 const PASSWORD = "your long password";
 const OWNER_ID = "dRJ3TLBP1YAzXPYDx53sYfhsUHpWIS4v";
