@@ -598,6 +598,13 @@ const configured = (...values: unknown[]) => ({
   properties: { config: { enum: values } },
 });
 
+const choosing = (at: number, more: object = {}) => ({
+  type: "object",
+  required: ["x"],
+  properties: { x: { enum: [at] } },
+  ...more,
+});
+
 describe("exampleOf", () => {
   it("pairs only the members of two long unions whose properties agree", () => {
     const members = [
@@ -610,7 +617,30 @@ describe("exampleOf", () => {
   it("pairs members whose properties disagree where the value need not be an object", () => {
     expect(reader.exampleOf(disagreeing({ type: "string", enum: ["auto"] }))).toBe("auto");
     expect(reader.exampleOf(disagreeing({ enum: ["auto"] }))).toBe("auto");
-    expect(reader.fields(disagreeing({ type: ["object", "null"] }))).toHaveLength(1);
+    const nullish = disagreeing({ type: ["object", "null"] });
+    expect(reader.fields(nullish)).toEqual([]);
+    expect(reader.exampleOf(nullish)).toBeNull();
+    // An object that fits both goes before what is no object.
+    const mixed = {
+      allOf: [
+        { anyOf: [choosing(1, { nullable: true }), choosing(2)] },
+        { anyOf: [choosing(2), choosing(3, { nullable: true })] },
+      ],
+    };
+    expect(reader.exampleOf(mixed)).toEqual({ x: 2 });
+    expect(reader.fields(mixed).map(({ values }) => values)).toEqual([["2"]]);
+  });
+
+  it("pairs only members of two unions that name one type", () => {
+    const numbers = [0, 1, 2, 3, 4].map((minimum) => ({ type: "number", minimum }));
+    const strings = [0, 1, 2, 3, 4, 5].map((minLength) => ({ type: "string", minLength }));
+    const long = { allOf: [{ anyOf: strings }, { anyOf: [...numbers, { type: "string" }] }] };
+    expect(reader.exampleOf(long)).toBe("string");
+    const whole = { allOf: [{ anyOf: [{ type: "integer" }] }, { anyOf: [...numbers] }] };
+    expect(reader.exampleOf(whole)).toBe(0);
+    const nullish = { type: "string", nullable: true };
+    const either = { allOf: [{ anyOf: [nullish] }, { anyOf: [{ type: ["number", "null"] }] }] };
+    expect(reader.exampleOf(either)).not.toBeUndefined();
   });
 
   it("knows listed values again that are lists or objects", () => {
@@ -722,6 +752,8 @@ describe("exampleOf", () => {
     [{ type: "integer", minimum: -5, maximum: 5 }, 0],
     [{ type: "integer", exclusiveMinimum: -0.5 }, 0],
     [{ type: "integer", exclusiveMinimum: 1.5 }, 2],
+    [{ type: "integer", exclusiveMinimum: 2 ** 53 }, 2 ** 53 + 2],
+    [{ type: "integer", exclusiveMaximum: -(2 ** 53) }, -(2 ** 53) - 2],
     [{ type: "integer", maximum: -1.5 }, -2],
     [{ type: "integer", minimum: 3, exclusiveMinimum: 1 }, 3],
     [{ type: "number", exclusiveMinimum: -0.25, maximum: 0.1 }, 0],

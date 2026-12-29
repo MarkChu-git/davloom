@@ -28,14 +28,14 @@ describe("inCi", () => {
 });
 
 describe("onPath", () => {
-  const directory = mkdtempSync(join(tmpdir(), "davloom-tools-"));
+  const directory = mkdtempSync(join(tmpdir(), "docs-tools-"));
   afterAll(() => rmSync(directory, { recursive: true, force: true }));
-  writeFileSync(join(directory, "davloom-tool"), "");
+  writeFileSync(join(directory, "docs-tool"), "");
 
   it.each([
-    ["davloom-tool", `${delimiter}${directory}`, true],
-    ["davloom-missing", directory, false],
-    ["davloom-tool", "", false],
+    ["docs-tool", `${delimiter}${directory}`, true],
+    ["docs-missing", directory, false],
+    ["docs-tool", "", false],
   ])("finds %s on %j: %s", (tool, path, found) => {
     expect(onPath(tool, path)).toBe(found);
   });

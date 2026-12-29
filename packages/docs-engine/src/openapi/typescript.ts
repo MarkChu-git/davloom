@@ -186,6 +186,19 @@ class Writer {
     return members.some((member) => this.isOfOwner(member, true)) ? [] : members;
   }
 
+  /** Whether a schema says that its value is no object. */
+  private isPlain(schema: Schema, seen: readonly string[] = []): boolean {
+    const ref = textOf(schema["$ref"]);
+    if (ref !== undefined) {
+      return !seen.includes(ref) && this.isPlain(this.reader.pointedTo(ref), [...seen, ref]);
+    }
+    const own = normal(schema);
+    if (own["type"] !== undefined) return own["type"] !== "object";
+    const [values, members] = [listOf(own["enum"]), listOf(own["anyOf"]).map(recordOf)];
+    if (values.length > 0) return !values.some(isRecord);
+    return members.length > 0 && members.every((member) => this.isPlain(member, seen));
+  }
+
   /** The name of the type of a `$ref`: the schema's own, made one TypeScript takes and none has. */
   private nameOf(ref: string, isRoot: boolean): string {
     const known = this.named.get(ref);
@@ -220,8 +233,21 @@ class Writer {
     if (unionsOf(schema).some(([, members]) => members.every(isNull))) return "null";
     const notNull = this.notNull(schema);
     if (notNull !== undefined) return `${this.type(notNull, indent)} | null`;
+    // Two unions that both hold are written as they stand, not as the pairs an example is made of.
+    if (unionsOf(schema).length > 1) {
+      const parts = [...listOf(schema["allOf"]), { oneOf: schema["oneOf"] }];
+      return this.type({ ...without(schema, "oneOf"), allOf: parts }, indent);
+    }
     const own = normal(schema);
     const members = this.membersOf(own);
+    // Properties ask nothing of a value that is no object, so its type stands beside theirs.
+    const isOnlyUnion = ["type", "enum", "allOf"].every((key) => own[key] === undefined);
+    const plain = members.filter((member) => this.isPlain(member));
+    if (isOnlyUnion && own["properties"] !== undefined && plain.length > 0) {
+      const mixed = members.filter((member) => !plain.includes(member));
+      const rest = mixed.length === 0 ? [] : [{ ...own, anyOf: mixed }];
+      return unique([...plain, ...rest].map((part) => this.type(part, indent))).join(" | ");
+    }
     const parts = listOf(own["allOf"]).map(recordOf);
     if (own["anyOf"] !== undefined || parts.length > 0) {
       const { anyOf: _anyOf, allOf: _allOf, ...rest } = own;

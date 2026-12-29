@@ -55,7 +55,20 @@ describe("typeScriptOf", () => {
     [{ allOf: [{}] }, "export type T = unknown;"],
     [
       { properties: { a: {} }, anyOf: [{ type: "null" }, { type: "string" }] },
-      "export type T = {\n  a?: unknown;\n} & string | null;",
+      "export type T = string | null;",
+    ],
+    // Properties ask nothing of a value that is no object.
+    [
+      {
+        properties: { a: {} },
+        anyOf: [{ type: ["string", "null"] }, { type: "object", properties: { b: {} } }],
+      },
+      "export type T = string | null | {\n  a?: unknown;\n} & ({\n  b?: unknown;\n});",
+    ],
+    // Two unions that both hold keep every pair of their members.
+    [
+      { anyOf: [{ enum: [1] }, { enum: [2] }], oneOf: [{ enum: [2] }, { enum: [3] }] },
+      "export type T = (2 | 3) & (1 | 2);",
     ],
     [
       {

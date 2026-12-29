@@ -180,17 +180,32 @@ const isOtherToo = (schema: Schema): boolean =>
   namedTypes(schema).some((type) => type !== undefined && type !== "object") ||
   listedOf(schema).some((value) => !isRecord(value));
 
-/**
- * Whether no value fits both schemas, as far as the values they list say, for the value itself or
- * for a property that it must have.
- */
-const isApart = (a: Json, b: Json): boolean => {
-  const [some, others] = [listedOf(a), listedOf(b)];
-  if (some.length > 0 && others.length > 0 && sharedOf(some, others).length === 0) return true;
-  const [one, other] = [recordOf(a), recordOf(b)];
-  // Properties ask nothing of a value that is no object, so they count where it has to be one, or
-  // where neither schema speaks of another value.
-  if (![one, other].some(isOnlyObject) && [one, other].some(isOtherToo)) return false;
+/** Whether two schemas name types of which no value has both; a whole number is a number too. */
+const areTypesApart = (one: Schema, other: Schema): boolean => {
+  const [mine, its] = [one, other].map((schema) => {
+    const types = namedTypes(schema);
+    if (types.includes(undefined)) return undefined;
+    const known = [...types, ...(schema["nullable"] === true ? ["null"] : [])];
+    return known.includes("number") ? [...known, "integer"] : known;
+  });
+  return mine !== undefined && its !== undefined && !mine.some((type) => its.includes(type));
+};
+
+/** What a schema leaves a value that is no object. */
+const notObject = (schema: Schema): Schema => {
+  const { nullable, properties: _properties, required: _required, ...rest } = schema;
+  const types = namedTypes(schema).filter((type) => type !== undefined && type !== "object");
+  const known = nullable === true ? [...types, "null"] : types;
+  const values = listOf(schema["enum"]).filter((value) => !isRecord(value));
+  return {
+    ...rest,
+    ...(known.length > 0 ? { type: known } : {}),
+    ...(values.length > 0 ? { enum: values } : {}),
+  };
+};
+
+/** Whether no object fits both schemas, as far as the values say that a property must have. */
+const areObjectsApart = (one: Schema, other: Schema): boolean => {
   const [mine, its] = [recordOf(one["properties"]), recordOf(other["properties"])];
   return [...listOf(one["required"]), ...listOf(other["required"])]
     .map(String)
@@ -200,15 +215,28 @@ const isApart = (a: Json, b: Json): boolean => {
     );
 };
 
+/** Whether no value fits both schemas, as far as their types and the values they list say. */
+const isApart = (a: Json, b: Json): boolean => {
+  const [some, others] = [listedOf(a), listedOf(b)];
+  if (some.length > 0 && others.length > 0 && sharedOf(some, others).length === 0) return true;
+  const pair = [recordOf(a), recordOf(b)] as const;
+  if (areTypesApart(...pair)) return true;
+  // Properties ask nothing of a value that is no object, so they count where it has to be one, or
+  // where neither schema speaks of another value.
+  return (pair.some(isOnlyObject) || !pair.some(isOtherToo)) && areObjectsApart(...pair);
+};
+
 /**
  * Two unions that both hold, as one: each member of the one with each of the other. Of long ones,
- * each member with only the first of the other union that fits it, so none is lost.
+ * each member with only the first of the other union that fits it, so none is lost. Two that only a
+ * value that is no object fits come last, and without their properties.
  */
 const MAX_MEMBERS = 32;
 type Pair = readonly [Json, Json];
 const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] => {
   const [ones, others] = [new Set<Json>(), new Set<Json>()];
   const [all, kept]: [Pair[], Pair[]] = [[], []];
+  const last = new Set<Pair>();
   for (const one of a) {
     for (const other of b) {
       const isNew = !ones.has(one) || !others.has(other);
@@ -220,11 +248,18 @@ const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] => 
       if (isApart(one, other)) continue;
       ones.add(one);
       others.add(other);
-      if (all.length <= MAX_MEMBERS) all.push([one, other]);
-      if (isNew) kept.push([one, other]);
+      const isObject = !areObjectsApart(recordOf(one), recordOf(other));
+      const pair: Pair = isObject
+        ? [one, other]
+        : [notObject(recordOf(one)), notObject(recordOf(other))];
+      if (!isObject) last.add(pair);
+      if (all.length <= MAX_MEMBERS) all.push(pair);
+      if (isNew) kept.push(pair);
     }
   }
-  return (all.length <= MAX_MEMBERS ? all : kept).map((pair) => ({ allOf: pair }));
+  return (all.length <= MAX_MEMBERS ? all : kept)
+    .toSorted((pair, next) => Number(last.has(pair)) - Number(last.has(next)))
+    .map((pair) => ({ allOf: pair }));
 };
 
 /**
@@ -312,13 +347,21 @@ const limitOf = (schema: Schema, name: string, exclusive: string, sign: 1 | -1):
   );
 };
 
+/** The number a step away, or the next one there is where a step is lost in a very large number. */
+const stepFrom = (at: number, by: number): number => {
+  if (!Number.isFinite(at)) return at;
+  let step = by;
+  while (at + step === at) step *= 2;
+  return at + step;
+};
+
 /** A number as near to 0 as the schema's limits let it be, by a half where a limit is open. */
 const numberOf = (schema: Schema): number => {
   const least = limitOf(schema, "minimum", "exclusiveMinimum", 1);
   const most = limitOf(schema, "maximum", "exclusiveMaximum", -1);
   if (schema["type"] === "integer") {
-    const low = least.isOpen ? Math.floor(least.at) + 1 : Math.ceil(least.at);
-    const high = most.isOpen ? Math.ceil(most.at) - 1 : Math.floor(most.at);
+    const low = least.isOpen ? stepFrom(Math.floor(least.at), 1) : Math.ceil(least.at);
+    const high = most.isOpen ? stepFrom(Math.ceil(most.at), -1) : Math.floor(most.at);
     return low > 0 ? low : Math.min(high, 0) + 0;
   }
   const isAbove = least.at < 0 || (least.at === 0 && !least.isOpen);
@@ -326,10 +369,8 @@ const numberOf = (schema: Schema): number => {
   if (isAbove && isBelow) return 0;
   const [near, far, by] = isAbove ? [most, least, -0.5] : [least, most, 0.5];
   if (!near.isOpen || !Number.isFinite(near.at)) return near.at;
-  // A half is lost in a very large number, which takes a larger step.
-  let step = by;
-  while (near.at + step === near.at) step *= 2;
-  if (Math.abs(far.at - near.at) > Math.abs(step)) return near.at + step;
+  const next = stepFrom(near.at, by);
+  if (Math.abs(far.at - near.at) > Math.abs(next - near.at)) return next;
   // Halfway to the other limit where a step would go past it, or that limit when none is between.
   const middle = (near.at + far.at) / 2;
   return middle === near.at ? far.at : middle;

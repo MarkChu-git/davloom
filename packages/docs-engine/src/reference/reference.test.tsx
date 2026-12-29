@@ -128,7 +128,10 @@ describe("the page of an operation", () => {
 
   it.each([
     ["# \n\n## Rights", 3],
+    ["# \r\n\r\n## Rights", 3],
     ["-     # code\n\n## Rights", 2],
+    ["-     - # Title\n\n## Rights", 3],
+    ["-     > # quoted code\n\n## Rights", 2],
     ["## Rights", 2],
   ])("draws no second title for %j", (description, level) => {
     const made = readOpenApi({ paths: { "/x": { get: { operationId: "x", description } } } });

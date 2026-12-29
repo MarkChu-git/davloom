@@ -181,9 +181,10 @@ const CopyTypeScript = ({
 const unnested = (line: string): string => {
   let rest = line;
   for (;;) {
-    const [mark] = /^ {0,3}(?:> ?|[-*+] |\d{1,9}[.)] )/.exec(rest) ?? [];
+    // A list may stand any number of spaces in; a quote that far in is code.
+    const [mark] = /^(?: *(?:[-*+]|\d{1,9}[.)]) | {0,3}> ?)/.exec(rest) ?? [];
     // A heading of no words is drawn too, and is given one here to be counted.
-    if (mark === undefined) return /^ {0,3}# [ #]*$/.test(rest) ? "# -" : rest;
+    if (mark === undefined) return /^ {0,3}# [ #]*\r?$/.test(rest) ? "# -" : rest;
     rest = rest.slice(mark.length);
   }
 };
