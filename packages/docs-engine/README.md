@@ -19,7 +19,7 @@ its router.
 reference, the search and the files for search engines and models, in about 350 lines. Start from a
 copy of it. What a host needs besides its content:
 
-- **The packages**: React 19 and `@astryxdesign/core` at the version this package names, with an
+- **The packages**: React 19.2 or later and `@astryxdesign/core` at the version this package names, with an
   Astryx theme such as `@astryxdesign/theme-neutral`.
 - **Vite.** The formulas' stylesheet is imported in a way only Vite reads, so a host that renders on
   the server sets `ssr: { noExternal: ["@davloom/docs-engine"] }`. StyleX is not needed: the package
