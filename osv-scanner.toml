@@ -26,3 +26,33 @@ reason = "minimatch 10.2.6 comes only from @stryker-mutator/core 10.1.1, the npm
 id = "GHSA-37g9-w4hg-h9qr"
 effectiveUntil = 2027-03-05
 reason = "ws 8.21.0 is the exact version that Miniflare 5.20261116.0-beta, the version the latest Wrangler pins, asks for, and no newer ws can be installed beside it. ws serves only the local Miniflare, Lighthouse and test processes of development and CI; the deployed Worker and the Bun image never load it. Remove the exception once the Wrangler that Miniflare comes from pins ws 8.23.0 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+effectiveUntil = 2027-03-29
+reason = "domutils 3.2.2, the newest 3.x, comes only from htmlparser2 10.1.0, which linkedom 0.18.15, the npm latest, asks for in @astryxdesign/cli. The CLI runs in development and CI on the repository's own files, never in Davloom, so no untrusted document reaches it. Remove the exception once linkedom allows htmlparser2 12 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+effectiveUntil = 2027-03-29
+reason = "domutils 3.2.2, the newest 3.x, comes only from htmlparser2 10.1.0, which linkedom 0.18.15, the npm latest, asks for in @astryxdesign/cli. The CLI runs in development and CI on the repository's own files, never in Davloom, so no untrusted document reaches it. Remove the exception once linkedom allows htmlparser2 12 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+effectiveUntil = 2027-03-29
+reason = "domutils 3.2.2, the newest 3.x, comes only from htmlparser2 10.1.0, which linkedom 0.18.15, the npm latest, asks for in @astryxdesign/cli. The CLI runs in development and CI on the repository's own files, never in Davloom, so no untrusted document reaches it. Remove the exception once linkedom allows htmlparser2 12 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+effectiveUntil = 2027-03-29
+reason = "domutils 3.2.2, the newest 3.x, comes only from htmlparser2 10.1.0, which linkedom 0.18.15, the npm latest, asks for in @astryxdesign/cli. The CLI runs in development and CI on the repository's own files, never in Davloom, so no untrusted document reaches it. Remove the exception once linkedom allows htmlparser2 12 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+effectiveUntil = 2027-03-29
+reason = "domutils 3.2.2, the newest 3.x, comes only from htmlparser2 10.1.0, which linkedom 0.18.15, the npm latest, asks for in @astryxdesign/cli. The CLI runs in development and CI on the repository's own files, never in Davloom, so no untrusted document reaches it. Remove the exception once linkedom allows htmlparser2 12 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-qx47-vpjg-465w"
+effectiveUntil = 2027-03-29
+reason = "domutils 3.2.2, the newest 3.x, comes only from htmlparser2 10.1.0, which linkedom 0.18.15, the npm latest, asks for in @astryxdesign/cli. The CLI runs in development and CI on the repository's own files, never in Davloom, so no untrusted document reaches it. Remove the exception once linkedom allows htmlparser2 12 or later."
