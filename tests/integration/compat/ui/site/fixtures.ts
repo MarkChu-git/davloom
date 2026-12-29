@@ -19,11 +19,14 @@ const afterHydration = (page: Page) => {
   const reload = page.reload.bind(page);
   const ready = () => page.waitForSelector("html[data-hydrated]", { state: "attached" });
   page.goto = async (url, options) => {
-    // Firefox drops a navigation that starts while the one before it is still settling; the person
-    // would just load the page again.
+    // Firefox drops a navigation that starts while the one before it is still settling, and says
+    // NS_BINDING_ABORTED or NS_ERROR_FAILURE; the person would just load the page again. A page
+    // that cannot be had fails the second time too.
     const response = await goto(url, options).catch((error: unknown) => {
       if (
-        !/NS_BINDING_ABORTED|<unknown error>|interrupted by another navigation/.test(String(error))
+        !/NS_BINDING_ABORTED|NS_ERROR_FAILURE|<unknown error>|interrupted by another navigation/.test(
+          String(error),
+        )
       )
         throw error;
       return goto(url, options);
