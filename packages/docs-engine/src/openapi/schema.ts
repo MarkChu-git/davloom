@@ -145,10 +145,23 @@ const both = (a: Schema, b: Schema): Schema => {
 const listedOf = (schema: Json): readonly Json[] =>
   "const" in recordOf(schema) ? [recordOf(schema)["const"]] : listOf(recordOf(schema)["enum"]);
 
-/** Whether no value fits both schemas, as far as the values they list say. */
+/**
+ * Whether no value fits both schemas, as far as the values they list say, for the value itself or
+ * for a property that it must have.
+ */
 const isApart = (a: Json, b: Json): boolean => {
   const [some, others] = [listedOf(a), listedOf(b)];
-  return some.length > 0 && others.length > 0 && !some.some((value) => others.includes(value));
+  if (some.length > 0 && others.length > 0 && !some.some((value) => others.includes(value))) {
+    return true;
+  }
+  const [one, other] = [recordOf(a), recordOf(b)];
+  const [mine, its] = [recordOf(one["properties"]), recordOf(other["properties"])];
+  return [...listOf(one["required"]), ...listOf(other["required"])]
+    .map(String)
+    .some(
+      (name) =>
+        Object.hasOwn(mine, name) && Object.hasOwn(its, name) && isApart(mine[name], its[name]),
+    );
 };
 
 /**
@@ -156,21 +169,26 @@ const isApart = (a: Json, b: Json): boolean => {
  * each member with only the first of the other union that fits it, so none is lost.
  */
 const MAX_MEMBERS = 32;
+type Pair = readonly [Json, Json];
 const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] => {
-  const pairs = a.flatMap((one) =>
-    b.filter((other) => !isApart(one, other)).map((other) => [one, other] as const),
-  );
   const [ones, others] = [new Set<Json>(), new Set<Json>()];
-  const kept =
-    pairs.length <= MAX_MEMBERS
-      ? pairs
-      : pairs.filter(([one, other]) => {
-          const isNew = !ones.has(one) || !others.has(other);
-          ones.add(one);
-          others.add(other);
-          return isNew;
-        });
-  return kept.map((pair) => ({ allOf: pair }));
+  const [all, kept]: [Pair[], Pair[]] = [[], []];
+  for (const one of a) {
+    for (const other of b) {
+      const isNew = !ones.has(one) || !others.has(other);
+      // Past the limit only a pair with a member not seen yet counts, and often none is left.
+      if (all.length > MAX_MEMBERS && !isNew) {
+        if (others.size === b.length) break;
+        continue;
+      }
+      if (isApart(one, other)) continue;
+      ones.add(one);
+      others.add(other);
+      if (all.length <= MAX_MEMBERS) all.push([one, other]);
+      if (isNew) kept.push([one, other]);
+    }
+  }
+  return (all.length <= MAX_MEMBERS ? all : kept).map((pair) => ({ allOf: pair }));
 };
 
 /**
@@ -271,9 +289,14 @@ const numberOf = (schema: Schema): number => {
   const isBelow = most.at > 0 || (most.at === 0 && !most.isOpen);
   if (isAbove && isBelow) return 0;
   const [near, far, by] = isAbove ? [most, least, -0.5] : [least, most, 0.5];
-  if (!near.isOpen) return near.at;
-  // Halfway to the other limit where a half would go past it.
-  return Math.abs(far.at - near.at) > 0.5 ? near.at + by : (near.at + far.at) / 2;
+  if (!near.isOpen || !Number.isFinite(near.at)) return near.at;
+  // A half is lost in a very large number, which takes a larger step.
+  let step = by;
+  while (near.at + step === near.at) step *= 2;
+  if (Math.abs(far.at - near.at) > Math.abs(step)) return near.at + step;
+  // Halfway to the other limit where a step would go past it, or that limit when none is between.
+  const middle = (near.at + far.at) / 2;
+  return middle === near.at ? far.at : middle;
 };
 
 const stringOf = (schema: Schema): string => {

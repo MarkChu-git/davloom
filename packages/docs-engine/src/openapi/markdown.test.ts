@@ -4,7 +4,7 @@ import type { ReferenceHost } from "./host";
 import { accessText, operationMarkdown } from "./markdown";
 import { PETSTORE } from "./petstore.testing";
 import { readOpenApi, type Operation } from "./reference";
-import { createRequests, type RequestOptions } from "./requests";
+import { createRequests, type RequestHeader, type RequestOptions } from "./requests";
 
 const en = engineTranslator("en");
 const zh = engineTranslator("zh-CN");
@@ -23,6 +23,13 @@ const operation = (id: string, { reference } = host): Operation => {
   const found = reference.operations.find((candidate) => candidate.id === id);
   if (found === undefined) throw new Error(`No operation ${id}`);
   return found;
+};
+
+const saidWith = (...value: RequestHeader[1]) => {
+  const { requests } = hostOf(PETSTORE, {
+    auth: { token: { in: "header", name: "X-Token", value } },
+  });
+  return accessText(requests, operation("getPet"), en);
 };
 
 const headings = (id: string) =>
@@ -135,6 +142,14 @@ describe("an operation as Markdown", () => {
     }
   });
 
+  it("leaves the statuses out only where every refusal has the body", () => {
+    const titleWith = (responses: object) =>
+      /^## (Body of .*)$/m.exec(textWith({ "200": body("done"), ...responses }))?.[1];
+    const empty = { content: { "application/json": { schema: { type: "object" } } } };
+    expect(titleWith({ "400": body("no"), "401": body("no") })).toBe("Body of a refusal (object)");
+    expect(titleWith({ "400": body("no"), "401": empty })).toBe("Body of a refusal (400) (object)");
+  });
+
   it("says a description that is the summary once", () => {
     const made = hostOf(one({ description: "Get it\n" }));
     expect(operationMarkdown(made, operation("get", made), en).match(/Get it/g)).toHaveLength(1);
@@ -206,6 +221,29 @@ describe("what a call must send", () => {
     });
     const said = accessText(requests, operation("getPet", { ...host, reference }), en);
     expect(said).toBe("Send your access token in the header `X-Token`, after the word `Key`.");
+  });
+
+  it("reads all that a host puts before the key", () => {
+    expect(saidWith("Be", "arer ", { env: "KEY" })).toContain("after the word `Bearer`");
+    for (const value of [[{ env: "KEY" }], ["", { env: "KEY" }]]) {
+      expect(saidWith(...value)).toBe("Send your API key in the header `X-Token`.");
+    }
+  });
+
+  it.each([
+    ["https://a.example", "Send the cookie `__Secure-sid`, which holds"],
+    ["http://a.example", "Send the cookie `sid`, which holds"],
+    [{ env: "URL" }, "On an `https://` address its name is `__Secure-sid`."],
+  ])("names the cookie that a call to %j sends", (base, said) => {
+    const sid = { in: "cookie", name: "sid", value: { env: "SID" }, securePrefix: "__Secure-" };
+    const made = hostOf(
+      one(
+        { security: [{ sid: [] }] },
+        { securitySchemes: { sid: { type: "apiKey", in: "cookie", name: "sid" } } },
+      ),
+      { base, auth: { sid: { ...sid, in: "cookie" } } },
+    );
+    expect(accessText(made.requests, operation("get", made), en)).toContain(said);
   });
 
   it("joins the sentences as Chinese does", () => {

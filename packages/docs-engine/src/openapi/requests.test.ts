@@ -586,6 +586,7 @@ describe("the call of an operation", () => {
     expect(jsonQuery({ type: "boolean" }, "true")).toBe("filter=true");
     expect(jsonQuery({ type: "string" }, "5")).toBe('filter="5"');
     expect(jsonQuery({ type: "string" }, '"abc"')).toBe('filter="abc"');
+    expect(jsonQuery({ type: "string" }, ' "abc"\n')).toBe('filter="abc"');
     expect(jsonQuery({ type: "integer" }, "1234567890123456789")).toBe(
       "filter=1234567890123456789",
     );

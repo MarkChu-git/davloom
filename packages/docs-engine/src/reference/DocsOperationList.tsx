@@ -26,7 +26,7 @@ export const DocsOperationList = ({ host }: { host: ReferenceHost }) => {
           const { title, summary } = textOf(operation);
           return (
             <ListItem
-              key={operation.id}
+              key={operation.slug}
               label={title}
               // The path sits under the summary, not beside it: a row of a phone has no room
               // for a method, a title and a path side by side. A node, not a string, so the

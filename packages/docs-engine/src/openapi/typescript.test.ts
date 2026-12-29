@@ -255,6 +255,48 @@ describe("the TypeScript of a document", () => {
     expect(typeOf("Kid")).toContain(`export type Base = ${pet} | null;`);
   });
 
+  it("ends for a union of nothing but null", () => {
+    const only = { properties: { a: {} }, nullable: true };
+    for (const key of ["anyOf", "oneOf"]) {
+      expect(typeScriptOf(reader, { ...only, [key]: [{ type: "null" }] }, "T")).toBe(
+        "export type T = null;\n",
+      );
+    }
+  });
+
+  it("looks up a long chain of names once, and finds the loop at its end", () => {
+    const chain = (end: object) =>
+      readOpenApi({
+        components: {
+          schemas: Object.fromEntries(
+            Array.from({ length: 500 }, (_, at) => [
+              `A${at}`,
+              at === 499 ? end : named(`A${at + 1}`),
+            ]),
+          ),
+        },
+      }).reader;
+    const straight = chain({ type: "string" });
+    let count = 0;
+    const counted = {
+      ...straight,
+      pointedTo: (ref: string) => {
+        count += 1;
+        return straight.pointedTo(ref);
+      },
+    };
+    expect(typeScriptOf(counted, named("A0"), "T")).toContain("export type A499 = string;");
+    expect(count).toBeLessThan(3000);
+    const looped = typeScriptOf(
+      chain({ anyOf: [named("A498"), { type: "string" }] }),
+      named("A0"),
+      "T",
+    );
+    expect(looped).toContain("export type A0 = A1;");
+    expect(looped).toContain("export type A498 = A499;");
+    expect(looped).toContain("export type A499 = unknown;");
+  });
+
   it("is what the compiler accepts, and the examples have the types", () => {
     const cases = reference.operations.flatMap(({ id, body, responses }) => [
       ...(body === undefined ? [] : [{ name: `${id}Body`, ...body }]),

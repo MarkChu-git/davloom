@@ -16,7 +16,7 @@ export const operationSidebarEntries = (
     items: group.operations.map((operation) => ({
       label: (host.textOf?.(operation) ?? operation).title,
       href: host.hrefOf(operation),
-      isCurrent: operation.id === current?.id,
+      isCurrent: operation.slug === current?.slug,
       endContent: <MethodToken method={operation.method} />,
     })),
   }));

@@ -90,6 +90,8 @@ export interface RequestAccess {
   readonly scheme: string;
   /** How the examples satisfy it; `undefined` for one they cannot write, such as a digest. */
   readonly auth: RequestAuth | undefined;
+  /** The name of its cookie; two, plain and secure, where that depends on an address not known. */
+  readonly cookieNames?: readonly string[];
 }
 
 export interface Requests {
@@ -437,7 +439,14 @@ export const createRequests = (
   );
 
   const accessOf = ({ security }: Operation): readonly RequestAccess[] =>
-    security.map((scheme) => ({ scheme, auth: written.get(scheme) }));
+    security.map((scheme) => {
+      const auth = written.get(scheme);
+      if (auth?.in !== "cookie") return { scheme, auth };
+      const { name, securePrefix = "" } = auth;
+      const secure = `${securePrefix}${name}`;
+      const known = typeof base === "string" ? [isHttps(base) ? secure : name] : [name, secure];
+      return { scheme, auth, cookieNames: [...new Set(known)] };
+    });
 
   const requestOf = (operation: Operation): RequestData => {
     const auth = accessOf(operation).flatMap((access) => access.auth ?? []);

@@ -21,15 +21,28 @@ const FULL_WIDTH: typeof MARKS = {
 };
 const marksOf = ({ locale }: EngineTranslator) => (/^zh\b/i.test(locale) ? FULL_WIDTH : MARKS);
 
-const accessSentence = ({ scheme, auth }: RequestAccess, t: EngineTranslator): string => {
+const accessSentence = (
+  { scheme, auth, cookieNames = [] }: RequestAccess,
+  t: EngineTranslator,
+): string => {
   if (auth === undefined) return t("ref.access.other", { name: scheme });
   if (auth.in === "basic") return t("ref.access.basic");
-  const [first] = auth.in === "header" ? auth.value : [];
+  if (auth.in === "cookie") {
+    const [name = auth.name, secure] = cookieNames;
+    return secure === undefined
+      ? t("ref.access.cookie", { name })
+      : t("ref.access.cookieSecure", { name, secure });
+  }
+  // What comes before the key in the header, such as `Bearer`.
+  let word = "";
+  for (const part of auth.in === "header" ? auth.value : []) {
+    if (typeof part !== "string") break;
+    word += part;
+  }
+  word = word.trim();
   // The examples write the header in lower case; people know it by its capital.
   const name = auth.name === "authorization" ? "Authorization" : auth.name;
-  return typeof first === "string"
-    ? t("ref.access.token", { name, word: first.trim() })
-    : t(`ref.access.${auth.in}`, { name });
+  return word === "" ? t(`ref.access.${auth.in}`, { name }) : t("ref.access.token", { name, word });
 };
 
 /**
@@ -133,11 +146,10 @@ export const operationMarkdown = (
     ...operation.responses
       .filter((response) => !isRefusal(operation, response))
       .flatMap(({ status, fields }) => section(t("ref.answerFields", { status }), fields)),
-    ...refusals.flatMap(({ statuses, response: { type, fields } }) => {
-      const heading =
-        refusals.length === 1
-          ? t("ref.refusalBody")
-          : t("ref.refusalBodyOf", { status: statuses.join(marks.list) });
+    ...refusals.flatMap(({ statuses, isOfAll, response: { type, fields } }) => {
+      const heading = isOfAll
+        ? t("ref.refusalBody")
+        : t("ref.refusalBodyOf", { status: statuses.join(marks.list) });
       return section(`${heading}${inBrackets(type ?? "JSON")}`, fields);
     }),
     ...(curl === undefined ? [] : [`## ${t("ref.request")}`, fence("bash", curl.code)]),

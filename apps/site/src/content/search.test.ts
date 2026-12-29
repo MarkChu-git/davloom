@@ -297,7 +297,8 @@ describe("the words as typed come first, on the site's own index", () => {
         // What follows the words as typed is only what they do not find.
         if (typed.length === 30) expect(found).toHaveLength(30);
       }
-    });
+      // More than a thousand searches take longer than the usual limit on a busy machine.
+    }, 30_000);
   }
 
   it("never lists more than 30, and adds a typo's results only after the words as typed", () => {

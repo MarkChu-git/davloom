@@ -177,14 +177,26 @@ const CopyTypeScript = ({
   );
 };
 
+/** A line without the marks of the quotes and the lists it is in, whose headings are the page's too. */
+const unnested = (line: string): string => {
+  let rest = line;
+  for (;;) {
+    const [mark] = /^ {0,3}(?:>|[-*+] |\d{1,9}[.)] ) ?/.exec(rest) ?? [];
+    if (mark === undefined) return rest;
+    rest = rest.slice(mark.length);
+  }
+};
+
+/** Whether a description has a heading of the level of the page's title. */
+const hasTitle = (text: string): boolean =>
+  headingsOf(text.split("\n").map(unnested).join("\n")).some(({ level }) => level === 1);
+
 /**
  * What a document says of an operation. The page's title is the one heading of level 1, so a
  * description that has its own at that level starts one below; `##` is a level below already.
  */
 const Description = ({ text }: { text: string }) => (
-  <Markdown headingLevelStart={headingsOf(text).some(({ level }) => level === 1) ? 2 : 1}>
-    {text}
-  </Markdown>
+  <Markdown headingLevelStart={hasTitle(text) ? 2 : 1}>{text}</Markdown>
 );
 
 /** An answer: its status and what it means, and its fields, unless it is a refusal. */
@@ -385,10 +397,10 @@ export const DocsOperation = ({
             </Text>
           )}
         </VStack>
-        {refusals.map(({ statuses, response }, index) => (
+        {refusals.map(({ statuses, isOfAll, response }, index) => (
           <VStack gap={3} key={statuses[0]}>
             <Heading level={2}>
-              {refusals.length === 1
+              {isOfAll
                 ? t("ref.refusalBody")
                 : t("ref.refusalBodyOf", {
                     status: new Intl.ListFormat(t.locale).format(statuses),
@@ -399,7 +411,7 @@ export const DocsOperation = ({
             </Text>
             <FieldList
               fields={response.fields}
-              idPrefix={index === 0 ? "refusal" : `refusal-${statuses[0]}`}
+              idPrefix={index === 0 ? "refusal" : `refusals-${statuses[0]}`}
               describe={describe}
             />
           </VStack>

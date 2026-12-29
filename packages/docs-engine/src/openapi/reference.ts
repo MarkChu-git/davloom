@@ -173,7 +173,7 @@ const jsonOf = (example: Json, isText: () => boolean): string => {
   if (typeof example === "string") {
     try {
       const value: Json = JSON.parse(example);
-      if (typeof value === "string") return example;
+      if (typeof value === "string") return example.trim();
       if (!isText()) {
         return typeof value === "object" && value !== null ? JSON.stringify(value) : example.trim();
       }
@@ -470,20 +470,27 @@ export const isRefusal = ({ responses }: Operation, response: Response): boolean
 /** A body an operation refuses with, and every status that has it. */
 export interface Refusal {
   readonly statuses: readonly string[];
+  /** Whether every refusal of the operation has it, so that a page need not say which do. */
+  readonly isOfAll: boolean;
   readonly response: Response;
 }
 
 /** The bodies an operation refuses with, each once, in the order of their first status. */
 export const refusalsOf = (operation: Operation): readonly Refusal[] => {
   const found = new Map<string, { statuses: string[]; response: Response }>();
-  for (const response of operation.responses) {
-    if (!isRefusal(operation, response) || response.fields.length === 0) continue;
+  const refused = operation.responses.filter((response) => isRefusal(operation, response));
+  for (const response of refused) {
+    if (response.fields.length === 0) continue;
     const key = JSON.stringify([response.type, response.schema]);
     const known = found.get(key);
     if (known === undefined) found.set(key, { statuses: [response.status], response });
     else known.statuses.push(response.status);
   }
-  return [...found.values()];
+  return [...found.values()].map(({ statuses, response }) => ({
+    statuses,
+    response,
+    isOfAll: statuses.length === refused.length,
+  }));
 };
 
 /** The first refusal that has fields. */

@@ -578,7 +578,20 @@ const holds = (next: object) => {
   return own.exampleOf({ $ref: "#/List" });
 };
 
+const sixOf = (of: (at: number) => object) => ({
+  anyOf: Array.from({ length: 6 }, (_, at) => of(at)),
+});
+const just = (value: number) => ({ type: "integer", enum: [value] });
+
 describe("exampleOf", () => {
+  it("pairs only the members of two long unions whose properties agree", () => {
+    const members = [
+      sixOf((at) => ({ required: ["kind"], properties: { kind: just(at), value: just(at) } })),
+      sixOf((at) => ({ required: ["value"], properties: { value: just(5 - at) } })),
+    ];
+    expect(reader.exampleOf({ allOf: members })).toEqual({ kind: 0, value: 0 });
+  });
+
   it.each([
     [{ type: "string" }, "string"],
     [{ type: "string", format: "date-time" }, "2026-11-16T12:00:00Z"],
@@ -680,6 +693,10 @@ describe("exampleOf", () => {
     [{ type: "integer", minimum: 3, exclusiveMinimum: 1 }, 3],
     [{ type: "number", exclusiveMinimum: -0.25, maximum: 0.1 }, 0],
     [{ type: "number", exclusiveMinimum: 0, maximum: 0.1 }, 0.05],
+    // Where a half is less than the numbers are apart.
+    [{ type: "number", exclusiveMinimum: 2 ** 51, maximum: 2 ** 51 + 0.5 }, 2 ** 51 + 0.5],
+    [{ type: "number", exclusiveMinimum: 2 ** 60 }, 2 ** 60 + 256],
+    [{ type: "number", exclusiveMaximum: -(2 ** 60) }, -(2 ** 60) - 256],
     [{ type: "number", exclusiveMinimum: 0, exclusiveMaximum: 0.5 }, 0.25],
     [{ type: "number", exclusiveMaximum: 0 }, -0.5],
     [{ type: "number", minimum: 0.2 }, 0.2],

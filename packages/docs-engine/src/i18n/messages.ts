@@ -92,6 +92,8 @@ export const en = {
   "ref.access.header": "Send your API key in the header `{name}`.",
   "ref.access.query": "Send your API key in the query parameter `{name}`.",
   "ref.access.cookie": "Send the cookie `{name}`, which holds your API key or your session.",
+  "ref.access.cookieSecure":
+    "Send the cookie `{name}`, which holds your API key or your session. On an `https://` address its name is `{secure}`.",
   "ref.access.token": "Send your access token in the header `{name}`, after the word `{word}`.",
   "ref.access.basic": "Send your user name and password with HTTP basic authentication.",
   "ref.access.other":
@@ -213,6 +215,8 @@ export const zhCN: EngineMessages = {
   "ref.access.header": "请在请求头 `{name}` 中带上你的 API 密钥。",
   "ref.access.query": "请在查询参数 `{name}` 中带上你的 API 密钥。",
   "ref.access.cookie": "请带上名为 `{name}` 的 Cookie，其中是你的 API 密钥或会话。",
+  "ref.access.cookieSecure":
+    "请带上名为 `{name}` 的 Cookie，其中是你的 API 密钥或会话。地址以 `https://` 开头时，它的名字是 `{secure}`。",
   "ref.access.token": "请在请求头 `{name}` 中带上你的访问令牌，写在 `{word}` 之后。",
   "ref.access.basic": "请用 HTTP 基本身份验证发送你的用户名和密码。",
   "ref.access.other": "这个操作需要通过 `{name}` 验证身份，具体用法请查看这套 API 自己的说明。",

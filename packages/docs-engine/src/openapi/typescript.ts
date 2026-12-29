@@ -42,6 +42,19 @@ const RESERVED = new Set(
 const bracketed = (type: string): string => (/[ |&]/.test(type) ? `(${type})` : type);
 const unique = (types: readonly string[]): string[] => [...new Set(types)];
 
+/** The named schemas a schema is made of: all it points to that no list or object stands around. */
+const madeOf = (schema: Schema): string[] => [
+  ...[textOf(schema["$ref"])].filter((ref) => ref !== undefined),
+  ...["allOf", "anyOf", "oneOf"].flatMap((key) =>
+    listOf(schema[key]).flatMap((part) => madeOf(recordOf(part))),
+  ),
+];
+
+/** The members a schema gives a choice of. */
+const choicesOf = (schema: Schema): readonly Schema[] =>
+  [...listOf(schema["anyOf"]), ...listOf(schema["oneOf"])].map(recordOf);
+const isNull = (schema: Schema): boolean => schema["type"] === "null";
+
 /** Writes types, and keeps the names of the schemas they point to, in the order they appear. */
 class Writer {
   /** The name of each schema pointed to, by its `$ref`. */
@@ -74,6 +87,41 @@ class Writer {
     return this.owned(ref, () => this.type(this.reader.pointedTo(ref)));
   }
 
+  /** Whether each named schema seen is made of itself, or of one that is. */
+  private readonly looping = new Map<string, boolean>();
+
+  /** Whether a named schema can lead back to one it is made of; most cannot, and need no search. */
+  private isLooping(ref: string): boolean {
+    if (this.looping.has(ref)) return this.looping.get(ref) === true;
+    const links = new Map<string, readonly string[]>();
+    const queue = [ref];
+    for (const name of queue) {
+      if (links.has(name) || this.looping.has(name)) continue;
+      const next = [...new Set(madeOf(this.reader.pointedTo(name)))];
+      links.set(name, next);
+      queue.push(...next);
+    }
+    // Takes away the schemas that are made of nothing left, until only those in or before a loop are.
+    const makes = new Map<string, string[]>();
+    const left = new Map<string, number>();
+    for (const [name, next] of links) {
+      const open = next.filter((one) => this.looping.get(one) !== false);
+      left.set(name, open.length);
+      for (const one of open) makes.set(one, [...(makes.get(one) ?? []), name]);
+    }
+    const straight = [...left].filter(([, count]) => count === 0).map(([name]) => name);
+    for (const name of straight) {
+      this.looping.set(name, false);
+      for (const made of makes.get(name) ?? []) {
+        const count = (left.get(made) ?? 0) - 1;
+        left.set(made, count);
+        if (count === 0) straight.push(made);
+      }
+    }
+    for (const name of links.keys()) if (!this.looping.has(name)) this.looping.set(name, true);
+    return this.looping.get(ref) === true;
+  }
+
   /** Whether a schema is made of the owner: through `$ref` and `allOf`, and unions if so asked. */
   private isOfOwner(schema: Schema, unions: boolean): boolean {
     const { owner, reader } = this;
@@ -82,7 +130,7 @@ class Writer {
     const leadsBack = (part: Schema): boolean => {
       const next = textOf(part["$ref"]);
       if (next === owner) return true;
-      if (next !== undefined && !seen.has(next)) {
+      if (next !== undefined && !seen.has(next) && this.isLooping(next)) {
         seen.add(next);
         if (leadsBack(reader.pointedTo(next))) return true;
       }
@@ -100,7 +148,7 @@ class Writer {
   private notNull(schema: Schema): Schema | undefined {
     const key = schema["oneOf"] === undefined ? "anyOf" : "oneOf";
     const members = listOf(schema[key]).map(recordOf);
-    const others = members.filter((member) => member["type"] !== "null");
+    const others = members.filter((member) => !isNull(member));
     const types = listOf(schema["type"]).map(String);
     const isMixed = members.length > 0 || schema["allOf"] !== undefined;
     const isOnlyUnion = ["type", "enum", "allOf"].every((other) => schema[other] === undefined);
@@ -119,8 +167,9 @@ class Writer {
 
   /**
    * The members of a union that can stand in the owner's type. The owner itself adds nothing to
-   * it but the `null` it may be there. Where another member is made of the owner, as the kinds of a base that lists them are, the
-   * whole union is left out: the base says less then, and nothing that is wrong.
+   * it but the `null` it may be there. Where another member is made of the owner, as the kinds of a
+   * base that lists them are, the whole union is left out: the base says less then, and nothing
+   * that is wrong.
    */
   private membersOf(own: Schema): readonly Schema[] {
     const members = listOf(own["anyOf"])
@@ -162,6 +211,8 @@ class Writer {
       const name = this.nameOf(ref, isRoot);
       return schema["nullable"] === true ? `${name} | null` : name;
     }
+    const choices = choicesOf(schema);
+    if (choices.length > 0 && choices.every(isNull)) return "null";
     const notNull = this.notNull(schema);
     if (notNull !== undefined) return `${this.type(notNull, indent)} | null`;
     const own = normal(schema);

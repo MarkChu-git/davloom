@@ -116,6 +116,27 @@ describe("the page of an operation", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Long" })).toBeDefined();
   });
 
+  it.each(["> # Rights", "- # Rights", "1. > # Rights"])(
+    "puts a heading in a quote or a list under the title: %s",
+    (description) => {
+      const made = readOpenApi({ paths: { "/x": { get: { operationId: "x", description } } } });
+      show("x", { host: { ...host, reference: made, requests: createRequests(made) } });
+      expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+      expect(screen.getByRole("heading", { level: 2, name: "Rights" })).toBeDefined();
+    },
+  );
+
+  it("tells operations of the same id apart", () => {
+    const made = readOpenApi({
+      paths: { "/x": { get: {} }, "/y": { post: { operationId: "get/x" } } },
+    });
+    const entries = operationSidebarEntries(
+      { ...host, reference: made },
+      made.operations[1],
+    ).flatMap(({ items }) => items.map((item) => "isCurrent" in item && item.isCurrent));
+    expect(entries).toEqual([false, true]);
+  });
+
   it("keeps the level of a description's headings that are under the title already", () => {
     const description = "Words.\n\n```sh\n# a comment\n```\n\n## Rights\n\n### More";
     const paths = { "/x": { get: { operationId: "x", description } } };
@@ -140,7 +161,7 @@ describe("the page of an operation", () => {
       "Body of a refusal (403 and 404)",
       "Body of a refusal (422)",
     ]);
-    for (const id of ["response-200-done", "refusal-basic", "refusal-422-invalid"]) {
+    for (const id of ["response-200-done", "refusal-basic", "refusals-422-invalid"]) {
       expect(document.getElementById(id), id).not.toBeNull();
     }
   });
