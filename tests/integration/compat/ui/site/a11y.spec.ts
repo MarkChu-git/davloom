@@ -241,6 +241,20 @@ test.describe("the keyboard", () => {
       .toBe(true);
   });
 
+  test("goes on from the section that a followed link names, not from the top of its page", async ({
+    page,
+  }) => {
+    const target = "/docs/deployment/cloudflare#deploy-with-the-button";
+    await page.goto("/docs/quickstart");
+    await page.getByRole("main").locator(`a[href="${target}"]`).first().click();
+    await expect(page).toHaveURL(target);
+    await expect(page.locator("#deploy-with-the-button")).toBeInViewport();
+    // The page as a whole would be a place before the section, back at its top.
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("role"))).not.toBe(
+      "main",
+    );
+  });
+
   test("has no positive tabindex", async ({ page }) => {
     for (const entry of SAMPLE) {
       await page.goto(entry.path);

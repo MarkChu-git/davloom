@@ -567,6 +567,15 @@ describe("the focus when the page changes", () => {
     expect(document.activeElement).toBe(focused);
   });
 
+  it("is on nothing when the address names a part of the page, which the browser goes on from", () => {
+    const { rerender } = render(page("/guide/start"));
+    link().focus();
+    window.location.hash = "#part";
+    rerender(page("/guide/next"));
+    window.history.replaceState(null, "", window.location.pathname);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("is not taken when the page first shows, nor from a page with nothing focused", () => {
     const { rerender } = render(page("/guide/start"));
     expect(document.activeElement).toBe(document.body);
