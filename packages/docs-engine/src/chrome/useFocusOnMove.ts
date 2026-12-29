@@ -2,16 +2,32 @@ import { useEffect, useRef } from "react";
 import { decoded } from "./useSettledFragment";
 
 /**
- * Makes the next Tab go on from an element that itself takes no focus, such as a heading: the
- * browser starts from the last place that had the focus, so the element has it for a moment.
+ * Puts the focus on an element that itself takes none, such as a heading, until it moves on: the
+ * next Tab goes on from there, and a screen reader says where the reader is. It stays there and is
+ * not let go at once, because WebKit then starts at the top of the page. The page is already
+ * scrolled to the element, so it has no outline, as Astryx's main region has none.
  */
 const goOnFrom = (element: HTMLElement): void => {
-  const isFocusable = element.hasAttribute("tabindex");
-  if (!isFocusable) element.setAttribute("tabindex", "-1");
+  if (element.tabIndex < 0) {
+    const hadIndex = element.hasAttribute("tabindex");
+    const { outline } = element.style;
+    if (!hadIndex) element.setAttribute("tabindex", "-1");
+    element.style.outline = "none";
+    const leave = () => {
+      // Going to another window leaves the element the page's focused one, to come back to.
+      if (document.activeElement === element) return;
+      element.removeEventListener("blur", leave);
+      if (!hadIndex) element.removeAttribute("tabindex");
+      element.style.outline = outline;
+      if (element.getAttribute("style") === "") element.removeAttribute("style");
+    };
+    element.addEventListener("blur", leave);
+  }
   element.focus({ preventScroll: true });
-  element.blur();
-  if (!isFocusable) element.removeAttribute("tabindex");
 };
+
+/** The id the browser's address names, or an empty one. */
+const fragment = (): string => decoded(window.location.hash.replace(/^#/, ""));
 
 /**
  * Goes on from the part of the page with this id, now and when the page that has it is drawn: the
@@ -23,6 +39,8 @@ const goOnFromPart = (main: HTMLElement, id: string): (() => void) => {
   const look = () => {
     const part = document.getElementById(id);
     if (part === last || part === null || document.activeElement !== document.body) return;
+    // The reader has gone to another part of the page since.
+    if (fragment() !== id) return;
     last = part;
     goOnFrom(part);
   };
@@ -55,12 +73,17 @@ export const useFocusOnMove = (pathname: string): void => {
       const main = document.querySelector<HTMLElement>("[role=main]");
       if (isOver || main === null) return;
       const focused = document.activeElement;
-      const link = focused?.closest<HTMLElement>("a[href]") ?? undefined;
-      const id = decoded(window.location.hash.replace(/^#/, ""));
+      if (!(focused instanceof HTMLElement)) return;
+      const id = fragment();
+      // A followed link, or what a move before this one gave the focus: the page or a part of it.
+      const isMoving =
+        focused === main ||
+        focused.closest("a[href]") !== null ||
+        (main.contains(focused) && focused.tabIndex < 0);
       if (id !== "") {
-        (focused === main ? main : link)?.blur();
+        if (isMoving) focused.blur();
         stop = goOnFromPart(main, id);
-      } else if (link !== undefined) main.focus({ preventScroll: true });
+      } else if (isMoving) main.focus({ preventScroll: true });
     });
     return () => {
       isOver = true;

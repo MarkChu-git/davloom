@@ -599,12 +599,40 @@ describe("the focus when the page changes", () => {
     link().focus();
     const ids = partsFocused();
     await moveTo(rerender, "/guide/next", `#${encodeURIComponent("选项卡")}`);
-    expect(ids).toEqual(["选项卡"]);
+    expect(document.activeElement).toBe(old);
     old.remove();
     const part = addPart("选项卡");
-    await waitFor(() => expect(ids).toEqual(["选项卡", "选项卡"]));
-    expect(document.activeElement).toBe(document.body);
-    expect(part.hasAttribute("tabindex")).toBe(false);
+    await waitFor(() => expect(document.activeElement).toBe(part));
+    expect(ids).toEqual(["选项卡", "选项卡"]);
+    // Once the reader goes on, the heading is as it was.
+    button().focus();
+    expect(part.outerHTML).toBe('<h2 id="选项卡"></h2>');
+  });
+
+  it.each([
+    ["the page", "", main],
+    ["another part", "#other", () => document.getElementById("other")],
+  ])("goes from a part to %s, although the page keeps the element", async (_name, hash, to) => {
+    const { rerender } = render(page("/guide/start"));
+    const part = addPart("part");
+    link().focus();
+    await moveTo(rerender, "/guide/next", "#part");
+    expect(document.activeElement).toBe(part);
+    addPart("other");
+    await moveTo(rerender, "/guide/start", hash);
+    expect(document.activeElement).toBe(to());
+    expect(part.outerHTML).toBe('<h2 id="part"></h2>');
+  });
+
+  it("keeps the focus on the part when the reader goes to another window and back", async () => {
+    const { rerender } = render(page("/guide/start"));
+    const part = addPart("part");
+    link().focus();
+    await moveTo(rerender, "/guide/next", "#part");
+    // The browser sends the event and leaves the element the page's focused one.
+    fireEvent.blur(part);
+    expect(part.getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement).toBe(part);
   });
 
   it("leaves the focus where the reader put it while the page was loading", async () => {
@@ -617,6 +645,16 @@ describe("the focus when the page changes", () => {
     await act(async () => undefined);
     expect(ids).toEqual([]);
     expect(document.activeElement).toBe(button());
+  });
+
+  it("waits no longer for a part once the reader has gone to another one of the page", async () => {
+    const { rerender } = render(page("/guide/start"));
+    await moveTo(rerender, "/guide/next", "#part");
+    window.history.replaceState(null, "", "#other");
+    const ids = partsFocused();
+    addPart("part");
+    await act(async () => undefined);
+    expect(ids).toEqual([]);
   });
 
   it("waits no longer for a part after the next move", async () => {
