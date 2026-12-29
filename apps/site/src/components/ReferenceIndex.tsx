@@ -11,8 +11,6 @@ import { useT } from "../i18n/context";
 import { withLocale, type Locale } from "../i18n/locale";
 import { codeTag, linkTo } from "../i18n/tags";
 import { RichText } from "../i18n/RichText";
-import { referenceNavigation } from "./Sidebars";
-import { SiteShell } from "./SiteShell";
 
 const styles = stylex.create({
   // The same frame as a page of the documentation and an operation, so the text starts at the same
@@ -50,39 +48,37 @@ export const ReferenceIndex = () => {
   const { locale } = t;
   const tags = { code: codeTag };
   return (
-    <SiteShell navigation={referenceNavigation(undefined, locale)} section="reference">
-      <VStack xstyle={styles.page}>
-        <VStack gap={8} xstyle={styles.column}>
-          <VStack gap={4}>
-            <Text type="supporting" color="accent">
-              {t("nav.apiReference")}
-            </Text>
-            <Heading level={1}>{t("ref.title")}</Heading>
-            <Text color="secondary">
-              <RichText text={t("ref.intro")} tags={tags} />
-            </Text>
-          </VStack>
-          <VStack gap={3}>
-            <Heading level={2} id="authentication">
-              {t("ref.authTitle")}
-            </Heading>
-            <Text color="secondary">
-              <RichText text={t("ref.authBody")} tags={tags} />
-            </Text>
-            <CodeBlock code={signIn(locale)} language={shell} width="100%" />
-            <Text color="secondary">
-              <RichText
-                text={t("ref.authMore")}
-                tags={{
-                  ...tags,
-                  link: linkTo(withLocale("/docs/api", locale)),
-                }}
-              />
-            </Text>
-          </VStack>
-          <DocsOperationList host={referenceHost(locale)} />
+    <VStack xstyle={styles.page}>
+      <VStack gap={8} xstyle={styles.column}>
+        <VStack gap={4}>
+          <Text type="supporting" color="accent">
+            {t("nav.apiReference")}
+          </Text>
+          <Heading level={1}>{t("ref.title")}</Heading>
+          <Text color="secondary">
+            <RichText text={t("ref.intro")} tags={tags} />
+          </Text>
         </VStack>
+        <VStack gap={3}>
+          <Heading level={2} id="authentication">
+            {t("ref.authTitle")}
+          </Heading>
+          <Text color="secondary">
+            <RichText text={t("ref.authBody")} tags={tags} />
+          </Text>
+          <CodeBlock code={signIn(locale)} language={shell} width="100%" />
+          <Text color="secondary">
+            <RichText
+              text={t("ref.authMore")}
+              tags={{
+                ...tags,
+                link: linkTo(withLocale("/docs/api", locale)),
+              }}
+            />
+          </Text>
+        </VStack>
+        <DocsOperationList host={referenceHost(locale)} />
       </VStack>
-    </SiteShell>
+    </VStack>
   );
 };

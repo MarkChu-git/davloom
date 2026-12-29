@@ -13,6 +13,8 @@ import { Route as Char123LocaleChar125RouteRouteImport } from './routes/{-$local
 import { Route as Char123LocaleChar125IndexRouteImport } from './routes/{-$locale}/index'
 import { Route as Char123LocaleChar125SplatRouteImport } from './routes/{-$locale}/$'
 import { Route as Char123LocaleChar125404RouteImport } from './routes/{-$locale}/404'
+import { Route as Char123LocaleChar125DocsRouteRouteImport } from './routes/{-$locale}/docs/route'
+import { Route as Char123LocaleChar125ReferenceRouteRouteImport } from './routes/{-$locale}/reference/route'
 import { Route as Char123LocaleChar125DocsIndexRouteImport } from './routes/{-$locale}/docs/index'
 import { Route as Char123LocaleChar125DocsSplatRouteImport } from './routes/{-$locale}/docs/$'
 import { Route as Char123LocaleChar125DocsGraphRouteImport } from './routes/{-$locale}/docs/graph'
@@ -42,39 +44,53 @@ const Char123LocaleChar125404Route = Char123LocaleChar125404RouteImport.update({
   path: '/404',
   getParentRoute: () => Char123LocaleChar125RouteRoute,
 } as any)
+const Char123LocaleChar125DocsRouteRoute =
+  Char123LocaleChar125DocsRouteRouteImport.update({
+    id: '/docs',
+    path: '/docs',
+    getParentRoute: () => Char123LocaleChar125RouteRoute,
+  } as any)
+const Char123LocaleChar125ReferenceRouteRoute =
+  Char123LocaleChar125ReferenceRouteRouteImport.update({
+    id: '/reference',
+    path: '/reference',
+    getParentRoute: () => Char123LocaleChar125RouteRoute,
+  } as any)
 const Char123LocaleChar125DocsIndexRoute =
   Char123LocaleChar125DocsIndexRouteImport.update({
-    id: '/docs/',
-    path: '/docs/',
-    getParentRoute: () => Char123LocaleChar125RouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => Char123LocaleChar125DocsRouteRoute,
   } as any)
 const Char123LocaleChar125DocsSplatRoute =
   Char123LocaleChar125DocsSplatRouteImport.update({
-    id: '/docs/$',
-    path: '/docs/$',
-    getParentRoute: () => Char123LocaleChar125RouteRoute,
+    id: '/$',
+    path: '/$',
+    getParentRoute: () => Char123LocaleChar125DocsRouteRoute,
   } as any)
 const Char123LocaleChar125DocsGraphRoute =
   Char123LocaleChar125DocsGraphRouteImport.update({
-    id: '/docs/graph',
-    path: '/docs/graph',
-    getParentRoute: () => Char123LocaleChar125RouteRoute,
+    id: '/graph',
+    path: '/graph',
+    getParentRoute: () => Char123LocaleChar125DocsRouteRoute,
   } as any)
 const Char123LocaleChar125ReferenceIndexRoute =
   Char123LocaleChar125ReferenceIndexRouteImport.update({
-    id: '/reference/',
-    path: '/reference/',
-    getParentRoute: () => Char123LocaleChar125RouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => Char123LocaleChar125ReferenceRouteRoute,
   } as any)
 const Char123LocaleChar125ReferenceSplatRoute =
   Char123LocaleChar125ReferenceSplatRouteImport.update({
-    id: '/reference/$',
-    path: '/reference/$',
-    getParentRoute: () => Char123LocaleChar125RouteRoute,
+    id: '/$',
+    path: '/$',
+    getParentRoute: () => Char123LocaleChar125ReferenceRouteRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
   '/{-$locale}': typeof Char123LocaleChar125RouteRouteWithChildren
+  '/{-$locale}/docs': typeof Char123LocaleChar125DocsRouteRouteWithChildren
+  '/{-$locale}/reference': typeof Char123LocaleChar125ReferenceRouteRouteWithChildren
   '/{-$locale}/$': typeof Char123LocaleChar125SplatRoute
   '/{-$locale}/404': typeof Char123LocaleChar125404Route
   '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
@@ -97,6 +113,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/{-$locale}': typeof Char123LocaleChar125RouteRouteWithChildren
+  '/{-$locale}/docs': typeof Char123LocaleChar125DocsRouteRouteWithChildren
+  '/{-$locale}/reference': typeof Char123LocaleChar125ReferenceRouteRouteWithChildren
   '/{-$locale}/$': typeof Char123LocaleChar125SplatRoute
   '/{-$locale}/404': typeof Char123LocaleChar125404Route
   '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
@@ -110,6 +128,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/{-$locale}'
+    | '/{-$locale}/docs'
+    | '/{-$locale}/reference'
     | '/{-$locale}/$'
     | '/{-$locale}/404'
     | '/{-$locale}/'
@@ -131,6 +151,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/{-$locale}'
+    | '/{-$locale}/docs'
+    | '/{-$locale}/reference'
     | '/{-$locale}/$'
     | '/{-$locale}/404'
     | '/{-$locale}/'
@@ -175,67 +197,111 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char123LocaleChar125404RouteImport
       parentRoute: typeof Char123LocaleChar125RouteRoute
     }
+    '/{-$locale}/docs': {
+      id: '/{-$locale}/docs'
+      path: '/docs'
+      fullPath: '/{-$locale}/docs'
+      preLoaderRoute: typeof Char123LocaleChar125DocsRouteRouteImport
+      parentRoute: typeof Char123LocaleChar125RouteRoute
+    }
+    '/{-$locale}/reference': {
+      id: '/{-$locale}/reference'
+      path: '/reference'
+      fullPath: '/{-$locale}/reference'
+      preLoaderRoute: typeof Char123LocaleChar125ReferenceRouteRouteImport
+      parentRoute: typeof Char123LocaleChar125RouteRoute
+    }
     '/{-$locale}/docs/': {
       id: '/{-$locale}/docs/'
-      path: '/docs'
+      path: '/'
       fullPath: '/{-$locale}/docs/'
       preLoaderRoute: typeof Char123LocaleChar125DocsIndexRouteImport
-      parentRoute: typeof Char123LocaleChar125RouteRoute
+      parentRoute: typeof Char123LocaleChar125DocsRouteRoute
     }
     '/{-$locale}/docs/$': {
       id: '/{-$locale}/docs/$'
-      path: '/docs/$'
+      path: '/$'
       fullPath: '/{-$locale}/docs/$'
       preLoaderRoute: typeof Char123LocaleChar125DocsSplatRouteImport
-      parentRoute: typeof Char123LocaleChar125RouteRoute
+      parentRoute: typeof Char123LocaleChar125DocsRouteRoute
     }
     '/{-$locale}/docs/graph': {
       id: '/{-$locale}/docs/graph'
-      path: '/docs/graph'
+      path: '/graph'
       fullPath: '/{-$locale}/docs/graph'
       preLoaderRoute: typeof Char123LocaleChar125DocsGraphRouteImport
-      parentRoute: typeof Char123LocaleChar125RouteRoute
+      parentRoute: typeof Char123LocaleChar125DocsRouteRoute
     }
     '/{-$locale}/reference/': {
       id: '/{-$locale}/reference/'
-      path: '/reference'
+      path: '/'
       fullPath: '/{-$locale}/reference/'
       preLoaderRoute: typeof Char123LocaleChar125ReferenceIndexRouteImport
-      parentRoute: typeof Char123LocaleChar125RouteRoute
+      parentRoute: typeof Char123LocaleChar125ReferenceRouteRoute
     }
     '/{-$locale}/reference/$': {
       id: '/{-$locale}/reference/$'
-      path: '/reference/$'
+      path: '/$'
       fullPath: '/{-$locale}/reference/$'
       preLoaderRoute: typeof Char123LocaleChar125ReferenceSplatRouteImport
-      parentRoute: typeof Char123LocaleChar125RouteRoute
+      parentRoute: typeof Char123LocaleChar125ReferenceRouteRoute
     }
   }
 }
 
+interface Char123LocaleChar125DocsRouteRouteChildren {
+  Char123LocaleChar125DocsSplatRoute: typeof Char123LocaleChar125DocsSplatRoute
+  Char123LocaleChar125DocsGraphRoute: typeof Char123LocaleChar125DocsGraphRoute
+  Char123LocaleChar125DocsIndexRoute: typeof Char123LocaleChar125DocsIndexRoute
+}
+
+const Char123LocaleChar125DocsRouteRouteChildren: Char123LocaleChar125DocsRouteRouteChildren =
+  {
+    Char123LocaleChar125DocsSplatRoute: Char123LocaleChar125DocsSplatRoute,
+    Char123LocaleChar125DocsGraphRoute: Char123LocaleChar125DocsGraphRoute,
+    Char123LocaleChar125DocsIndexRoute: Char123LocaleChar125DocsIndexRoute,
+  }
+
+const Char123LocaleChar125DocsRouteRouteWithChildren =
+  Char123LocaleChar125DocsRouteRoute._addFileChildren(
+    Char123LocaleChar125DocsRouteRouteChildren,
+  )
+
+interface Char123LocaleChar125ReferenceRouteRouteChildren {
+  Char123LocaleChar125ReferenceSplatRoute: typeof Char123LocaleChar125ReferenceSplatRoute
+  Char123LocaleChar125ReferenceIndexRoute: typeof Char123LocaleChar125ReferenceIndexRoute
+}
+
+const Char123LocaleChar125ReferenceRouteRouteChildren: Char123LocaleChar125ReferenceRouteRouteChildren =
+  {
+    Char123LocaleChar125ReferenceSplatRoute:
+      Char123LocaleChar125ReferenceSplatRoute,
+    Char123LocaleChar125ReferenceIndexRoute:
+      Char123LocaleChar125ReferenceIndexRoute,
+  }
+
+const Char123LocaleChar125ReferenceRouteRouteWithChildren =
+  Char123LocaleChar125ReferenceRouteRoute._addFileChildren(
+    Char123LocaleChar125ReferenceRouteRouteChildren,
+  )
+
 interface Char123LocaleChar125RouteRouteChildren {
+  Char123LocaleChar125DocsRouteRoute: typeof Char123LocaleChar125DocsRouteRouteWithChildren
+  Char123LocaleChar125ReferenceRouteRoute: typeof Char123LocaleChar125ReferenceRouteRouteWithChildren
   Char123LocaleChar125SplatRoute: typeof Char123LocaleChar125SplatRoute
   Char123LocaleChar125404Route: typeof Char123LocaleChar125404Route
   Char123LocaleChar125IndexRoute: typeof Char123LocaleChar125IndexRoute
-  Char123LocaleChar125DocsSplatRoute: typeof Char123LocaleChar125DocsSplatRoute
-  Char123LocaleChar125DocsGraphRoute: typeof Char123LocaleChar125DocsGraphRoute
-  Char123LocaleChar125ReferenceSplatRoute: typeof Char123LocaleChar125ReferenceSplatRoute
-  Char123LocaleChar125DocsIndexRoute: typeof Char123LocaleChar125DocsIndexRoute
-  Char123LocaleChar125ReferenceIndexRoute: typeof Char123LocaleChar125ReferenceIndexRoute
 }
 
 const Char123LocaleChar125RouteRouteChildren: Char123LocaleChar125RouteRouteChildren =
   {
+    Char123LocaleChar125DocsRouteRoute:
+      Char123LocaleChar125DocsRouteRouteWithChildren,
+    Char123LocaleChar125ReferenceRouteRoute:
+      Char123LocaleChar125ReferenceRouteRouteWithChildren,
     Char123LocaleChar125SplatRoute: Char123LocaleChar125SplatRoute,
     Char123LocaleChar125404Route: Char123LocaleChar125404Route,
     Char123LocaleChar125IndexRoute: Char123LocaleChar125IndexRoute,
-    Char123LocaleChar125DocsSplatRoute: Char123LocaleChar125DocsSplatRoute,
-    Char123LocaleChar125DocsGraphRoute: Char123LocaleChar125DocsGraphRoute,
-    Char123LocaleChar125ReferenceSplatRoute:
-      Char123LocaleChar125ReferenceSplatRoute,
-    Char123LocaleChar125DocsIndexRoute: Char123LocaleChar125DocsIndexRoute,
-    Char123LocaleChar125ReferenceIndexRoute:
-      Char123LocaleChar125ReferenceIndexRoute,
   }
 
 const Char123LocaleChar125RouteRouteWithChildren =

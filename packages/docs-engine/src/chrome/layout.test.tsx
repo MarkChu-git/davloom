@@ -532,3 +532,194 @@ describe("the sidebar's folders, separators and links", () => {
     await waitFor(() => expect(within(side()).queryAllByRole("link")).toHaveLength(0));
   });
 });
+
+describe("the focus when the page changes", () => {
+  const navigation: DocsNavigation = {
+    label: "Guide",
+    entries: [
+      { label: "Start", href: "/guide/start", isCurrent: false },
+      { label: "Next", href: "/guide/next", isCurrent: false },
+    ],
+  };
+  const page = (pathname: string) => inHost(shell({ navigation }), makeHost({ pathname }));
+  // The menu of a phone lists the same links after the sidebar.
+  const link = () => screen.getAllByRole("link", { name: "Next" })[0]!;
+  const button = () => screen.getByRole("button", { name: /dark|light/i });
+  const main = () => screen.getByRole("main");
+  const nothing = () => document.body;
+
+  afterEach(() => window.history.replaceState(null, "", window.location.pathname));
+
+  // As TanStack Router does it: the page has the new path first, the browser's address follows in a
+  // microtask that was queued before the page was drawn.
+  const moveTo = async (rerender: (ui: ReactNode) => void, pathname: string, hash: string) => {
+    queueMicrotask(() => window.history.replaceState(null, "", hash === "" ? "?" : hash));
+    await act(async () => rerender(page(pathname)));
+  };
+
+  it.each([
+    ["a followed link", link, "/guide/next", "", main],
+    ["the page", main, "/guide/next", "", main],
+    ["a button", button, "/guide/next", "", button],
+    ["nothing", nothing, "/guide/next", "", nothing],
+    ["a followed link, to a part of the page", link, "/guide/next", "#part", nothing],
+    ["the page, to a part of the page", main, "/guide/next", "#part", nothing],
+    ["a button, to a part of the page", button, "/guide/next", "#part", button],
+    ["nothing, to a part of the page", nothing, "/guide/next", "#part", nothing],
+    ["a link, when the page stays", link, "/guide/start", "", link],
+    ["the page, when it stays", main, "/guide/start", "#part", main],
+  ] as const)("moves on from %s", async (_name, from, pathname, hash, to) => {
+    const { rerender } = render(page("/guide/start"));
+    from().focus();
+    expect(document.activeElement).toBe(from());
+    const focus = vi.spyOn(main(), "focus");
+    await moveTo(rerender, pathname, hash);
+    expect(document.activeElement).toBe(to());
+    for (const call of focus.mock.calls) expect(call).toEqual([{ preventScroll: true }]);
+  });
+
+  // What had the focus last, which the browser goes on from.
+  const partsFocused = () => {
+    const ids: string[] = [];
+    document.addEventListener("focusin", (event) => {
+      if (event.target instanceof HTMLElement && event.target.id !== "") ids.push(event.target.id);
+    });
+    return ids;
+  };
+  const addPart = (id: string) => {
+    const part = document.createElement("h2");
+    part.id = id;
+    main().append(part);
+    return part;
+  };
+
+  it("goes on from the part the address names, once the page that has it is drawn", async () => {
+    const { rerender } = render(page("/guide/start"));
+    const old = addPart("选项卡");
+    link().focus();
+    const ids = partsFocused();
+    await moveTo(rerender, "/guide/next", `#${encodeURIComponent("选项卡")}`);
+    expect(document.activeElement).toBe(old);
+    old.remove();
+    const part = addPart("选项卡");
+    await waitFor(() => expect(document.activeElement).toBe(part));
+    expect(ids).toEqual(["选项卡", "选项卡"]);
+    // Once the reader goes on, the heading is as it was.
+    button().focus();
+    expect(part.outerHTML).toBe('<h2 id="选项卡"></h2>');
+  });
+
+  it.each([
+    ["the page", "", main],
+    ["another part", "#other", () => document.getElementById("other")],
+  ])("goes from a part to %s, although the page keeps the element", async (_name, hash, to) => {
+    const { rerender } = render(page("/guide/start"));
+    const part = addPart("part");
+    link().focus();
+    await moveTo(rerender, "/guide/next", "#part");
+    expect(document.activeElement).toBe(part);
+    addPart("other");
+    await moveTo(rerender, "/guide/start", hash);
+    expect(document.activeElement).toBe(to());
+    expect(part.outerHTML).toBe('<h2 id="part"></h2>');
+  });
+
+  it("keeps the focus on the part when the reader goes to another window and back", async () => {
+    const { rerender } = render(page("/guide/start"));
+    const part = addPart("part");
+    link().focus();
+    await moveTo(rerender, "/guide/next", "#part");
+    // The browser sends the event and leaves the element the page's focused one.
+    fireEvent.blur(part);
+    expect(part.getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement).toBe(part);
+  });
+
+  it("leaves the focus where the reader put it while the page was loading", async () => {
+    const { rerender } = render(page("/guide/start"));
+    link().focus();
+    await moveTo(rerender, "/guide/next", "#part");
+    button().focus();
+    const ids = partsFocused();
+    addPart("part");
+    await act(async () => undefined);
+    expect(ids).toEqual([]);
+    expect(document.activeElement).toBe(button());
+  });
+
+  it("waits no longer for a part once the reader has gone to another one of the page", async () => {
+    const { rerender } = render(page("/guide/start"));
+    await moveTo(rerender, "/guide/next", "#part");
+    window.history.replaceState(null, "", "#other");
+    const ids = partsFocused();
+    addPart("part");
+    await act(async () => undefined);
+    expect(ids).toEqual([]);
+  });
+
+  it.each(["PageDown", "Shift", "Escape", "Tab"])(
+    "still gives a part drawn late the focus after %s was pressed while the page loads",
+    async (key) => {
+      const { rerender } = render(page("/guide/start"));
+      link().focus();
+      await moveTo(rerender, "/guide/next", "#part");
+      fireEvent.keyDown(document.body, { key });
+      fireEvent.pointerDown(document.body);
+      const part = addPart("part");
+      await waitFor(() => expect(document.activeElement).toBe(part));
+    },
+  );
+
+  it.each(["outline-color: red;", "outline: red solid 2px;", "outline-style: dotted !important;"])(
+    "gives a part its own style back: %s",
+    async (style) => {
+      const { rerender } = render(page("/guide/start"));
+      const part = addPart("part");
+      part.setAttribute("style", style);
+      // The browser may write the same declarations in another order.
+      const declarations = () => part.style.cssText.split("; ").map((one) => one.replace(";", ""));
+      const before = declarations().toSorted();
+      link().focus();
+      await moveTo(rerender, "/guide/next", "#part");
+      expect(part.style.getPropertyValue("outline-style")).toBe("none");
+      button().focus();
+      expect(declarations().toSorted()).toEqual(before);
+      expect(part.hasAttribute("tabindex")).toBe(false);
+    },
+  );
+
+  it("leaves a part as it was when it cannot take the focus", async () => {
+    const { rerender } = render(page("/guide/start"));
+    const part = addPart("part");
+    // As the browser does for one in a closed accordion.
+    part.focus = () => undefined;
+    link().focus();
+    await moveTo(rerender, "/guide/next", "#part");
+    expect(part.outerHTML).toBe('<h2 id="part"></h2>');
+  });
+
+  it("leaves the focus in a control of the page that Tab does not reach", async () => {
+    const { rerender } = render(page("/guide/start"));
+    const field = document.createElement("textarea");
+    field.tabIndex = -1;
+    main().append(field);
+    field.focus();
+    await moveTo(rerender, "/guide/next", "");
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("waits no longer for a part after the next move", async () => {
+    const { rerender } = render(page("/guide/start"));
+    await moveTo(rerender, "/guide/next", "#part");
+    await moveTo(rerender, "/guide/start", "");
+    const ids = partsFocused();
+    addPart("part");
+    await act(async () => undefined);
+    expect(ids).toEqual([]);
+  });
+
+  it("is not taken when the page first shows", () => {
+    render(page("/guide/start"));
+    expect(document.activeElement).toBe(document.body);
+  });
+});

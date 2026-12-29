@@ -45,7 +45,7 @@ server {
 | `sitemap.xml`   | Search engines: every page, in each language.                                     |
 | `robots.txt`    | Search engines: that they may read the site, and where the sitemap is.            |
 | `llms.txt`      | Assistants: the pages with a line on each.                                        |
-| `llms-full.txt` | Assistants: the text of every page of `content/` in one file.                     |
+| `llms-full.txt` | Assistants: the text of every page you list, in the first language, in one file.  |
 | `docs/start.md` | Anyone: the Markdown of a page, at the address of the page with `.md` at its end. |
 
 They use the `origin` of `src/site.ts`, so set it to the address of the site before you publish.

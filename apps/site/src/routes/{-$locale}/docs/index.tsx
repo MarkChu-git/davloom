@@ -18,6 +18,7 @@ export const Route = createFileRoute("/{-$locale}/docs/")({
         signal: abortController.signal,
       });
     }
+    return first;
   },
   head: ({ params }) => {
     const locale = localeOfSegment(params.locale) ?? DEFAULT_LOCALE;

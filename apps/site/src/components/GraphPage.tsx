@@ -8,8 +8,6 @@ import * as stylex from "@stylexjs/stylex";
 import { docsGraph } from "../content/graph";
 import { useT } from "../i18n/context";
 import { withLocale } from "../i18n/locale";
-import { docsNavigation } from "./Sidebars";
-import { SiteShell } from "./SiteShell";
 
 const styles = stylex.create({
   // The frame of a page of the documentation, so the text starts at the same edge; the map takes
@@ -35,23 +33,21 @@ export const GraphPage = () => {
   const { locale } = t;
   const graph = docsGraph(locale);
   return (
-    <SiteShell navigation={docsNavigation("graph", locale)} section="docs">
-      <VStack xstyle={styles.page}>
-        <VStack gap={8} xstyle={styles.column}>
-          <VStack gap={4} xstyle={styles.text}>
-            <Breadcrumbs variant="supporting" label={t("doc.breadcrumb")}>
-              <BreadcrumbItem href={withLocale("/docs", locale)}>{t("nav.docs")}</BreadcrumbItem>
-              <BreadcrumbItem isCurrent>{t("graph.title")}</BreadcrumbItem>
-            </Breadcrumbs>
-            <Heading level={1}>{t("graph.title")}</Heading>
-            <Text color="secondary">{t("graph.intro")}</Text>
-          </VStack>
-          <DocsGraphView graph={graph} />
-          <VStack xstyle={styles.text}>
-            <DocsGraphIndex graph={graph} />
-          </VStack>
+    <VStack xstyle={styles.page}>
+      <VStack gap={8} xstyle={styles.column}>
+        <VStack gap={4} xstyle={styles.text}>
+          <Breadcrumbs variant="supporting" label={t("doc.breadcrumb")}>
+            <BreadcrumbItem href={withLocale("/docs", locale)}>{t("nav.docs")}</BreadcrumbItem>
+            <BreadcrumbItem isCurrent>{t("graph.title")}</BreadcrumbItem>
+          </Breadcrumbs>
+          <Heading level={1}>{t("graph.title")}</Heading>
+          <Text color="secondary">{t("graph.intro")}</Text>
+        </VStack>
+        <DocsGraphView graph={graph} />
+        <VStack xstyle={styles.text}>
+          <DocsGraphIndex graph={graph} />
         </VStack>
       </VStack>
-    </SiteShell>
+    </VStack>
   );
 };

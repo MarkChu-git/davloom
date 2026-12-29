@@ -2,7 +2,8 @@ import { useEffect, useEffectEvent } from "react";
 import { useEngineT } from "../i18n/context";
 import { useDocsChrome } from "./host";
 
-const decoded = (fragment: string): string => {
+/** A fragment as its element's id has it; one that is not well encoded stays as it is. */
+export const decoded = (fragment: string): string => {
   try {
     return decodeURIComponent(fragment);
   } catch {

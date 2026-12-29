@@ -82,8 +82,11 @@ export const MESSAGES: Partial<Record<Locale, Partial<Record<EngineMessageKey, s
 ```
 
 ```tsx title="src/Frame.tsx"
+// In place of the line that imports WORDS alone.
+import { MESSAGES, WORDS } from "./words";
+
 <DocsEngineProvider locale={locale} messages={MESSAGES[locale]}>
 ```
 
-A text you leave out stays in English. The package lists them, with the English, as `en` in
+A text you leave out is in English, or in Chinese for `zh-CN`, which the engine has too. The package lists every text, with the English, as `en` in
 `@davloom/docs-engine/messages`.
