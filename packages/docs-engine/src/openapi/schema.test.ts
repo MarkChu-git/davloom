@@ -416,6 +416,20 @@ describe("fields", () => {
     expect(fields({ oneOf: [kind(9, "Kinds"), kind(2, "Kinds")] })[0]?.values).toEqual(["9", "2"]);
   });
 
+  it.each([2, 5, 6, 40])("asks one of each of two unions of %i members", (count) => {
+    const { fields, exampleOf } = reads({});
+    const union = (letter: string) => ({
+      anyOf: Array.from({ length: count }, (_, index) => ({
+        type: "object",
+        required: [`${letter}${index}`],
+        properties: { [`${letter}${index}`]: { type: "string" } },
+      })),
+    });
+    const schema = { allOf: [union("a"), union("b")] };
+    expect(exampleOf(schema)).toEqual({ a0: "string", b0: "string" });
+    expect(fields(schema)).toHaveLength(2 * count);
+  });
+
   it("reads every member of a long union", () => {
     const { fields } = reads({});
     const values = Array.from({ length: 1000 }, (_, index) => index);
@@ -660,6 +674,16 @@ describe("exampleOf", () => {
     [{ type: "integer", maximum: -5 }, -5],
     [{ type: "integer", exclusiveMaximum: 0 }, -1],
     [{ type: "integer", minimum: -5, maximum: 5 }, 0],
+    [{ type: "integer", exclusiveMinimum: -0.5 }, 0],
+    [{ type: "integer", exclusiveMinimum: 1.5 }, 2],
+    [{ type: "integer", maximum: -1.5 }, -2],
+    [{ type: "integer", minimum: 3, exclusiveMinimum: 1 }, 3],
+    [{ type: "number", exclusiveMinimum: -0.25, maximum: 0.1 }, 0],
+    [{ type: "number", exclusiveMinimum: 0, maximum: 0.1 }, 0.05],
+    [{ type: "number", exclusiveMinimum: 0, exclusiveMaximum: 0.5 }, 0.25],
+    [{ type: "number", exclusiveMaximum: 0 }, -0.5],
+    [{ type: "number", minimum: 0.2 }, 0.2],
+    [{ type: "number", maximum: -0.2 }, -0.2],
     [{ type: "string", maxLength: 3 }, "str"],
     [{ type: "string", minLength: 8 }, "stringst"],
     [{ type: "string", minLength: 2 }, "string"],

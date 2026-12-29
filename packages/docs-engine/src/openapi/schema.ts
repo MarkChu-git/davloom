@@ -151,14 +151,27 @@ const isApart = (a: Json, b: Json): boolean => {
   return some.length > 0 && others.length > 0 && !some.some((value) => others.includes(value));
 };
 
-/** Two unions that both hold, as one: each member of the one with each of the other. */
+/**
+ * Two unions that both hold, as one: each member of the one with each of the other. Of long ones,
+ * each member with only the first of the other union that fits it, so none is lost.
+ */
 const MAX_MEMBERS = 32;
-const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] =>
-  a.length * b.length > MAX_MEMBERS
-    ? [...a, ...b]
-    : a.flatMap((one) =>
-        b.filter((other) => !isApart(one, other)).map((other) => ({ allOf: [one, other] })),
-      );
+const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] => {
+  const pairs = a.flatMap((one) =>
+    b.filter((other) => !isApart(one, other)).map((other) => [one, other] as const),
+  );
+  const [ones, others] = [new Set<Json>(), new Set<Json>()];
+  const kept =
+    pairs.length <= MAX_MEMBERS
+      ? pairs
+      : pairs.filter(([one, other]) => {
+          const isNew = !ones.has(one) || !others.has(other);
+          ones.add(one);
+          others.add(other);
+          return isNew;
+        });
+  return kept.map((pair) => ({ allOf: pair }));
+};
 
 /**
  * The parts of an `allOf` as one schema, the last part being what is written beside it. An example
@@ -220,21 +233,47 @@ const shownBy = (schema: Schema): Json =>
     listOf(schema["enum"])[0],
   ].find((value) => value !== undefined);
 
-/** A number as near to 0 as the schema's limits let it be. */
+/** One end of the numbers a schema allows. */
+interface Limit {
+  readonly at: number;
+  /** Whether the number itself is not allowed. */
+  readonly isOpen: boolean;
+}
+
+/** The stricter of a schema's limits on one side, `sign` being 1 for the least and -1 for the most. */
+const limitOf = (schema: Schema, name: string, exclusive: string, sign: 1 | -1): Limit => {
+  const own = schema[name];
+  const open = schema[exclusive];
+  // 3.1 writes the limit itself in the second; 3.0 says there of the first that it is exclusive.
+  const limits: Limit[] = [
+    ...(typeof own === "number" ? [{ at: own, isOpen: open === true }] : []),
+    ...(typeof open === "number" ? [{ at: open, isOpen: true }] : []),
+  ];
+  return limits.reduce(
+    (known, next) => {
+      const by = (next.at - known.at) * sign;
+      return by > 0 || (by === 0 && next.isOpen) ? next : known;
+    },
+    { at: -sign * Infinity, isOpen: false },
+  );
+};
+
+/** A number as near to 0 as the schema's limits let it be, by a half where a limit is open. */
 const numberOf = (schema: Schema): number => {
-  const step = schema["type"] === "integer" ? 1 : 0.5;
-  const limit = (name: string, exclusive: string, by: number): number | undefined => {
-    const own = schema[name];
-    const open = schema[exclusive];
-    // 3.1 writes the limit itself there; 3.0 says of the other limit that it is exclusive.
-    if (typeof open === "number") return open + by;
-    if (typeof own !== "number") return undefined;
-    return open === true ? own + by : own;
-  };
-  const least = limit("minimum", "exclusiveMinimum", step);
-  const most = limit("maximum", "exclusiveMaximum", -step);
-  if (least !== undefined && least > 0) return least;
-  return most !== undefined && most < 0 ? most : 0;
+  const least = limitOf(schema, "minimum", "exclusiveMinimum", 1);
+  const most = limitOf(schema, "maximum", "exclusiveMaximum", -1);
+  if (schema["type"] === "integer") {
+    const low = least.isOpen ? Math.floor(least.at) + 1 : Math.ceil(least.at);
+    const high = most.isOpen ? Math.ceil(most.at) - 1 : Math.floor(most.at);
+    return low > 0 ? low : Math.min(high, 0) + 0;
+  }
+  const isAbove = least.at < 0 || (least.at === 0 && !least.isOpen);
+  const isBelow = most.at > 0 || (most.at === 0 && !most.isOpen);
+  if (isAbove && isBelow) return 0;
+  const [near, far, by] = isAbove ? [most, least, -0.5] : [least, most, 0.5];
+  if (!near.isOpen) return near.at;
+  // Halfway to the other limit where a half would go past it.
+  return Math.abs(far.at - near.at) > 0.5 ? near.at + by : (near.at + far.at) / 2;
 };
 
 const stringOf = (schema: Schema): string => {

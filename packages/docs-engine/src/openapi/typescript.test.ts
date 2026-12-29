@@ -13,6 +13,8 @@ const reference = readOpenApi(PETSTORE);
 const { reader } = reference;
 const PET = { $ref: "#/components/schemas/Pet" };
 
+const named = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+
 describe("typeScriptOf", () => {
   it.each([
     [{ type: "string" }, "export type T = string;"],
@@ -178,6 +180,26 @@ export interface Animal {
 describe("the TypeScript of a document", () => {
   const directory = mkdtempSync(join(tmpdir(), "docs-engine-typescript-"));
   afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+  it("gives a schema that is only itself a type the compiler takes", () => {
+    const { reader: loops } = readOpenApi({
+      components: {
+        schemas: {
+          Loop: named("Loop"),
+          One: named("Two"),
+          Two: { anyOf: [{ type: "string" }, named("One")] },
+          // These are types: a list and an object of themselves.
+          List: { type: "array", items: named("List") },
+          Node: { type: "object", properties: { next: named("Node") } },
+        },
+      },
+    });
+    const typeOf = (name: string) => typeScriptOf(loops, named(name), "T").trim();
+    expect(typeOf("Loop")).toBe("export type Loop = unknown;");
+    expect(typeOf("Two")).toContain("export type Two = unknown;");
+    expect(typeOf("List")).toBe("export type List = List[];");
+    expect(typeOf("Node")).toBe("export interface Node {\n  next?: Node;\n}");
+  });
 
   it("is what the compiler accepts, and the examples have the types", () => {
     const cases = reference.operations.flatMap(({ id, body, responses }) => [

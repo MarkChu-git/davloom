@@ -7,9 +7,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { colorVars, radiusVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Fragment } from "react";
-import type { Field } from "../api/spec";
-import { useT } from "../i18n/context";
-import { apiText } from "../i18n/messages/api";
+import { useEngineT } from "../i18n/context";
+import type { Field } from "../openapi";
 
 const styles = stylex.create({
   nested: {
@@ -55,9 +54,16 @@ const idPart = (name: string): string =>
 /** The id of a field's row: the list's own prefix and the names down to the field, joined by `-`. */
 export const fieldId = (prefix: string, name: string): string => `${prefix}-${idPart(name)}`;
 
-const FieldRow = ({ field, id }: { field: Field; id: string | undefined }) => {
-  const t = useT();
-  const { locale } = t;
+const FieldRow = ({
+  field,
+  id,
+  describe,
+}: {
+  field: Field;
+  id: string | undefined;
+  describe: (text: string) => string;
+}) => {
+  const t = useEngineT();
   return (
     <VStack gap={2} id={id} xstyle={styles.row}>
       <HStack gap={2} wrap="wrap" align="center">
@@ -82,7 +88,7 @@ const FieldRow = ({ field, id }: { field: Field; id: string | undefined }) => {
       </HStack>
       {field.description === undefined ? null : (
         <Text color="secondary" display="block">
-          <Markdown display="inline">{apiText(field.description, locale)}</Markdown>
+          <Markdown display="inline">{describe(field.description)}</Markdown>
         </Text>
       )}
       {field.values.length === 0 ? null : (
@@ -97,7 +103,7 @@ const FieldRow = ({ field, id }: { field: Field; id: string | undefined }) => {
       )}
       {field.children.length === 0 ? null : (
         <VStack xstyle={styles.nested}>
-          <FieldList fields={field.children} idPrefix={id} />
+          <FieldList fields={field.children} idPrefix={id} describe={describe} />
         </VStack>
       )}
     </VStack>
@@ -107,14 +113,17 @@ const FieldRow = ({ field, id }: { field: Field; id: string | undefined }) => {
 /**
  * The fields of a body, an answer or a query as rows: name, type, whether required, what it says.
  * With `idPrefix`, each row has an id of its own and a `#` link to it, so an address can point to
- * one field; without it the rows have neither, as before.
+ * one field; without it the rows have neither. `describe` gives a description in the language of the
+ * page; by default it is shown as the document has it.
  */
 export const FieldList = ({
   fields,
   idPrefix,
+  describe = (text) => text,
 }: {
   fields: readonly Field[];
-  idPrefix?: string;
+  idPrefix?: string | undefined;
+  describe?: ((text: string) => string) | undefined;
 }) => (
   <VStack gap={3}>
     {fields.map((field, index) => (
@@ -123,6 +132,7 @@ export const FieldList = ({
         <FieldRow
           field={field}
           id={idPrefix === undefined ? undefined : fieldId(idPrefix, field.name)}
+          describe={describe}
         />
       </Fragment>
     ))}

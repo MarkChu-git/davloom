@@ -1,4 +1,4 @@
-import { encoded } from "./literals";
+import { JSON_TYPE, encoded } from "./literals";
 import { parameterExample, type Place } from "./parameters";
 import {
   createSchemaReader,
@@ -49,6 +49,8 @@ export interface Operation {
   readonly method: Method;
   readonly path: string;
   readonly summary: string;
+  /** What the document says at length, in Markdown, when it says more than the summary. */
+  readonly description: string | undefined;
   /** A short name for the sidebar, the page's heading and the search. */
   readonly title: string;
   readonly group: string;
@@ -143,8 +145,6 @@ const withoutSlashes = (text: string, start: boolean): string => {
   if (start) while (from < to && text.charAt(from) === "/") from += 1;
   return text.slice(from, to);
 };
-
-const JSON_TYPE = /^application\/(?:[\w.+-]+\+)?json(?:\s*;.*)?$/i;
 
 /**
  * An example of a JSON body as the value it is. Some documents write it as the text of the JSON
@@ -285,6 +285,11 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
             parameter["required"] === true,
           );
           const own = resolve(schema);
+          // One described by a media type may have its JSON as a text, as a body may.
+          const exampleValue = (given: Json) =>
+            parameter["content"] === undefined
+              ? given
+              : valueOf(given, () => reader.isText(schema));
           return {
             field: {
               ...field,
@@ -293,13 +298,15 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
             example: parameterExample(
               parameter,
               place,
-              givenExample(parameter, resolve) ??
-                json?.example ??
-                listOf(own["examples"])[0] ??
-                own["example"] ??
-                // A default is what the call means without the parameter, so only one it must
-                // have is written with it.
-                (field.required ? own["default"] : undefined),
+              exampleValue(
+                givenExample(parameter, resolve) ??
+                  json?.example ??
+                  listOf(own["examples"])[0] ??
+                  own["example"] ??
+                  // A default is what the call means without the parameter, so only one it must
+                  // have is written with it.
+                  (field.required ? own["default"] : undefined),
+              ),
             ),
           };
         });
@@ -326,6 +333,7 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
       method,
       path,
       summary,
+      description: textOf(operation["description"]),
       title: title ?? summary,
       group: groupOf({ id, path, tags: listOf(operation["tags"]).map(String) }),
       isPublic: security.length === 0,

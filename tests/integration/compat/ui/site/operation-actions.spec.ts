@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 import { COPY, LOCALES, type Locale } from "./site";
 import { operationMarkdown } from "../../../../../apps/site/src/api/markdown";
 import { MAP_KEY, OPERATIONS, referencePath } from "../../../../../apps/site/src/api/spec";
-import { typeScriptOf } from "../../../../../apps/site/src/api/typescript";
+import { typeScriptOf } from "../../../../../apps/site/src/api/typescript.testing";
 
 // What a reader can do with an operation of the API besides reading it: copy the page as Markdown
 // in its language, ask an assistant to read it, and copy the TypeScript type of its body and its

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { OPERATIONS } from "./spec";
-import { typeScriptOf } from "./typescript";
+import { typeScriptOf } from "./typescript.testing";
 
 describe("typeScriptOf", () => {
   it("names a named schema by its own name, then each schema it points to once", () => {

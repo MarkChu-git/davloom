@@ -67,6 +67,36 @@ export const en = {
   "pager.previous": "Previous",
   "pager.next": "Next",
   "pager.link": "{direction}: {label}",
+  "ref.required": "required",
+  "ref.oneOf": "One of:",
+  "ref.fieldLink": "Link to the field {name}",
+  "ref.pathParameters": "Path parameters",
+  "ref.queryParameters": "Query parameters",
+  "ref.headerParameters": "Header parameters",
+  "ref.cookieParameters": "Cookie parameters",
+  "ref.requestBody": "Request body",
+  "ref.bodyAsJson": "JSON body of type {type}",
+  "ref.bodyOther": "Body of type {type}",
+  "ref.responses": "Responses",
+  "ref.response": "Example response ({status})",
+  "ref.request": "Example request",
+  "ref.answerFields": "Fields of the answer ({status})",
+  "ref.refusalBody": "Body of a refusal",
+  "ref.copyBodyType": "Copy the request body's TypeScript type",
+  "ref.copyResponseType": "Copy the response's TypeScript type",
+  "ref.typeCopied": "TypeScript type copied",
+  "ref.deprecated":
+    "Deprecated: this operation may be removed in a later version of the API, so do not use it in new code.",
+  "ref.public": "No key or sign-in needed.",
+  "ref.access.header": "Send your API key in the header `{name}`.",
+  "ref.access.query": "Send your API key in the query parameter `{name}`.",
+  "ref.access.cookie": "Send the cookie `{name}`, which holds your API key or your session.",
+  "ref.access.token": "Send your access token in the header `{name}`, after the word `{word}`.",
+  "ref.access.basic":
+    "Send your user name and password with basic authentication, as the examples do.",
+  "ref.access.other":
+    "This operation needs the access method `{name}`. The API's own instructions explain how to use it.",
+  "ref.variables": "The examples read {names} from environment variables, so set those first.",
   "graph.title": "Links between pages",
   "graph.intro":
     "Each dot is a page of the documentation and each line is a link from one page to another. Point at a dot, or press Tab to reach the map and move with the arrow keys, to light up that page's links; click it or press Enter to open the page. Below the map, every page is listed with the pages it links to and the pages that link to it.",
@@ -93,6 +123,14 @@ export type EngineMessageKey = keyof typeof en;
 
 /** The engine's messages in one language: every key, with a text. */
 export type EngineMessages = Readonly<Record<EngineMessageKey, string>>;
+
+/** The words of one language, as the engine's blocks ask for them. */
+export interface EngineTranslator {
+  /** The language the blocks are in: the one the host gave `DocsEngineProvider`. */
+  readonly locale: string;
+  /** A message, with each `{name}` in it replaced by the value of that name. */
+  (key: EngineMessageKey, values?: Readonly<Record<string, string | number>>): string;
+}
 
 /** The same keys in Simplified Chinese. */
 export const zhCN: EngineMessages = {
@@ -151,6 +189,33 @@ export const zhCN: EngineMessages = {
   "pager.previous": "上一页",
   "pager.next": "下一页",
   "pager.link": "{direction}：{label}",
+  "ref.required": "必填",
+  "ref.oneOf": "可取值：",
+  "ref.fieldLink": "链接到字段 {name}",
+  "ref.pathParameters": "路径参数",
+  "ref.queryParameters": "查询参数",
+  "ref.headerParameters": "请求头参数",
+  "ref.cookieParameters": "Cookie 参数",
+  "ref.requestBody": "请求体",
+  "ref.bodyAsJson": "JSON 请求体，类型为 {type}",
+  "ref.bodyOther": "请求体类型为 {type}",
+  "ref.responses": "响应",
+  "ref.response": "响应示例（{status}）",
+  "ref.request": "请求示例",
+  "ref.answerFields": "响应字段（{status}）",
+  "ref.refusalBody": "请求被拒绝时返回的内容",
+  "ref.copyBodyType": "复制请求体的 TypeScript 类型",
+  "ref.copyResponseType": "复制响应的 TypeScript 类型",
+  "ref.typeCopied": "已复制 TypeScript 类型",
+  "ref.deprecated": "已弃用：API 的后续版本可能会移除这个操作，请不要在新代码中使用。",
+  "ref.public": "无需密钥，也无需登录。",
+  "ref.access.header": "请在请求头 `{name}` 中带上你的 API 密钥。",
+  "ref.access.query": "请在查询参数 `{name}` 中带上你的 API 密钥。",
+  "ref.access.cookie": "请带上名为 `{name}` 的 Cookie，其中是你的 API 密钥或会话。",
+  "ref.access.token": "请在请求头 `{name}` 中带上你的访问令牌，写在 `{word}` 之后。",
+  "ref.access.basic": "请用基本身份验证发送你的用户名和密码，写法见示例。",
+  "ref.access.other": "这个操作需要通过 `{name}` 验证身份，具体用法请查看这套 API 自己的说明。",
+  "ref.variables": "示例会从环境变量读取 {names}，运行前请先设置好。",
   "graph.title": "页面之间的链接",
   "graph.intro":
     "图中每个圆点是文档的一个页面，每条线表示一个页面链接到另一个页面。将指针移到圆点上，或按 Tab 键进入关系图后用方向键移动，即可突出显示该页面的链接；点击圆点或按 Enter 键即可打开该页面。关系图下方列出了每个页面链接到的页面，以及链接到它的页面。",

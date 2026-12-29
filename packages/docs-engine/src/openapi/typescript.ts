@@ -165,6 +165,26 @@ class Writer {
 }
 
 /**
+ * Whether a named schema is, or may be, itself, with nothing around it: `Loop: { $ref: Loop }`. A
+ * list or an object of itself is a type; this is none.
+ */
+const isItself = (reader: SchemaReader, ref: string): boolean => {
+  const seen = new Set<string>();
+  const leadsBack = (schema: Schema): boolean => {
+    const next = textOf(schema["$ref"]);
+    if (next === ref) return true;
+    if (next !== undefined && !seen.has(next)) {
+      seen.add(next);
+      if (leadsBack(reader.pointedTo(next))) return true;
+    }
+    return ["allOf", "anyOf", "oneOf"].some((key) =>
+      listOf(schema[key]).some((part) => leadsBack(recordOf(part))),
+    );
+  };
+  return leadsBack(reader.pointedTo(ref));
+};
+
+/**
  * The TypeScript of a schema: `name` for its own type, unless it is a named schema, which keeps
  * its name, and then every named schema it points to, directly or through another.
  */
@@ -183,7 +203,7 @@ export const typeScriptOf = (
   // A Map lists what is added while it is read, so this ends once no schema names a new one.
   for (const [ref, named] of writer.named) {
     const target = reader.pointedTo(ref);
-    const type = writer.type(target);
+    const type = isItself(reader, ref) ? "unknown" : writer.type(target);
     // Only an object of its own is an interface; a union or a mix of objects is a type.
     const own = normal(target);
     const isInterface =

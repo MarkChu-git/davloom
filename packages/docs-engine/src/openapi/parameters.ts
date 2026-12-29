@@ -1,5 +1,5 @@
-import { encoded } from "./literals";
-import { isRecord, textOf, type Json, type Schema } from "./schema";
+import { JSON_TYPE, encoded } from "./literals";
+import { isRecord, recordOf, textOf, type Json, type Schema } from "./schema";
 
 // The example of a parameter as a request carries it. A list or an object goes into an address in
 // one of the ways OpenAPI names (`style` and `explode`), and as JSON only where the document
@@ -53,7 +53,11 @@ export const parameterExample = (
 
   const isList = Array.isArray(value);
   if (style === "content" || (!isList && !isRecord(value))) {
-    const text = write(value);
+    // A text that the document says is JSON has its quotes.
+    const isJson =
+      style === "content" &&
+      Object.keys(recordOf(parameter["content"])).some((type) => JSON_TYPE.test(type));
+    const text = write(isJson ? JSON.stringify(value) : value);
     if (style === "label") return `.${text}`;
     return style === "matrix" ? `;${key}=${text}` : named(text);
   }

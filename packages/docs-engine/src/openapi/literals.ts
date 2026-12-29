@@ -29,6 +29,9 @@ const joined = (text: Text): Text => {
 export const withBase = (text: Text, base: string | Env): Text =>
   joined(text.map((part) => (typeof part === "object" && "base" in part ? base : part)));
 
+/** A media type that is JSON, such as `application/json` or `application/problem+json`. */
+export const JSON_TYPE = /^application\/(?:[\w.+-]+\+)?json(?:\s*;.*)?$/i;
+
 /** Every line after the first moved right by `by`. */
 export const indentRest = (text: string, by: string): string => text.replaceAll("\n", `\n${by}`);
 

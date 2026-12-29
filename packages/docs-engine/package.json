@@ -24,6 +24,7 @@
     "./messages": "./src/i18n/messages.ts",
     "./openapi": "./src/openapi/index.ts",
     "./page": "./src/page/index.ts",
+    "./reference": "./src/reference/index.ts",
     "./search": "./src/search/index.ts",
     "./seo": "./src/seo/index.ts",
     "./site": "./src/site/index.ts",

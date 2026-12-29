@@ -1,13 +1,13 @@
 import { createContext, use, useMemo, type ReactNode } from "react";
-import { ENGINE_CATALOGS, en, type EngineMessageKey, type EngineMessages } from "./messages";
+import {
+  ENGINE_CATALOGS,
+  en,
+  type EngineMessageKey,
+  type EngineMessages,
+  type EngineTranslator,
+} from "./messages";
 
-/** The words of one language, as the engine's blocks ask for them. */
-export interface EngineTranslator {
-  /** The language the blocks are in: the one the host gave `DocsEngineProvider`. */
-  readonly locale: string;
-  /** A message, with each `{name}` in it replaced by the value of that name. */
-  (key: EngineMessageKey, values?: Readonly<Record<string, string | number>>): string;
-}
+export type { EngineTranslator } from "./messages";
 
 interface EngineSetup {
   readonly locale: string;

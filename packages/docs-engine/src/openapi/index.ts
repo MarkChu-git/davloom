@@ -2,8 +2,10 @@
 // example of each request in four languages and of each answer, and the TypeScript of its types.
 // No component is here, so a build can import it to list the addresses to prerender.
 
+export type { OperationText, ReferenceHost } from "./host";
 export { BASE } from "./literals";
 export type { Env, Text } from "./literals";
+export { accessText, operationMarkdown } from "./markdown";
 export { readOpenApi, refusalOf, slugOf, successOf } from "./reference";
 export type {
   Method,
@@ -17,6 +19,7 @@ export type {
 } from "./reference";
 export { createRequests } from "./requests";
 export type {
+  RequestAccess,
   RequestAuth,
   RequestData,
   RequestHeader,

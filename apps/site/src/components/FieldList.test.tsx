@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { MAP_KEY, OPERATIONS, refusalOf, type Field } from "../api/spec";
-import { fieldId } from "./FieldList";
+import { fieldId } from "@davloom/docs-engine/reference";
 
 /** The id of a field down a path of names, as nested lists build it. */
 const idOf = (prefix: string, path: readonly string[]): string =>

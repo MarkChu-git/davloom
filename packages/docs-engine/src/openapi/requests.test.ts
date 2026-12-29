@@ -355,6 +355,18 @@ const way = (name: string) =>
 
 const key = (name: string) => ({ type: "apiKey", in: "header", name });
 
+const jsonParameter = (schema: object, example: string) => ({
+  name: "filter",
+  in: "query",
+  content: { "application/json": { schema, example } },
+});
+
+const jsonQuery = (schema: object, example: string) => {
+  const parameters = [jsonParameter(schema, example)];
+  const read = readOpenApi({ paths: { "/x": { get: { operationId: "x", parameters } } } });
+  return decodeURIComponent(operation("x", read).exampleQuery["filter"] ?? "");
+};
+
 const withBody = (method: string, schema: object, required: boolean) => {
   const read = readOpenApi({
     servers: [{ url: "https://a.example" }],
@@ -554,6 +566,23 @@ describe("the call of an operation", () => {
     );
     expect(codeOf(made, op, "python")).not.toContain("import os");
     expect(codeOf(made, op, "go")).toContain('req.Header.Add("Cookie", "theme=d%24rk")');
+  });
+
+  it("sends a list of a cookie whole, whose name a dictionary of Python would hold once", () => {
+    const parameters = [{ name: "n", in: "cookie", example: [1, 2] }];
+    const read = readOpenApi({ paths: { "/x": { get: { operationId: "x", parameters } } } });
+    const made = createRequests(read, { base: "https://a.example" });
+    const python = codeOf(made, operation("x", read), "python");
+    expect(python).toContain(
+      'headers={"cookie": "; ".join(f"{name}={value}" for name, value in [("n", "1"), ("n", "2")])}',
+    );
+    expect(python).not.toContain("cookies=");
+    expect(codeOf(made, operation("x", read), "js")).toContain("cookie: `n=1; n=2`,");
+  });
+
+  it("reads the JSON of a parameter that is given as its text", () => {
+    expect(jsonQuery({ type: "object" }, '{ "a": 1 }')).toBe('filter={"a":1}');
+    expect(jsonQuery({ type: "string" }, '{ "a": 1 }')).toBe(String.raw`filter="{ \"a\": 1 }"`);
   });
 
   it("names two cookies apart", () => {
