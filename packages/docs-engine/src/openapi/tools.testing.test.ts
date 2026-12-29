@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { guarded, inCi, onPath, testWithTool, toolDecision } from "./tools";
+import { guarded, inCi, onPath, testWithTool, toolDecision } from "./tools.testing";
 
 describe("toolDecision", () => {
   it.each([

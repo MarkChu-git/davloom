@@ -8,46 +8,6 @@ import { OPERATIONS } from "./spec";
 import { typeScriptOf } from "./typescript";
 
 describe("typeScriptOf", () => {
-  it.each([
-    [{ type: "string" }, "export type T = string;"],
-    [{ type: "integer" }, "export type T = number;"],
-    [{ type: "boolean" }, "export type T = boolean;"],
-    [{}, "export type T = unknown;"],
-    [{ type: "string", enum: ["a", "b"] }, 'export type T = "a" | "b";'],
-    [{ anyOf: [{ type: "string" }, { type: "null" }] }, "export type T = string | null;"],
-    [{ anyOf: [{ type: "string" }, { type: "string" }] }, "export type T = string;"],
-    [{ type: "array", items: { type: "number" } }, "export type T = number[];"],
-    [
-      { type: "array", items: { anyOf: [{ type: "string" }, { type: "number" }] } },
-      "export type T = (string | number)[];",
-    ],
-    [{ type: "object" }, "export type T = Record<string, unknown>;"],
-    [{ type: "object", additionalProperties: false }, "export type T = Record<string, never>;"],
-    [{ type: "object", additionalProperties: true }, "export type T = Record<string, unknown>;"],
-    [
-      { type: "object", additionalProperties: { type: "number" } },
-      "export type T = {\n  [key: string]: number;\n};",
-    ],
-    [
-      {
-        type: "object",
-        properties: { a: { type: "string", description: "Say a." }, "b-c": { type: "number" } },
-        required: ["a"],
-        additionalProperties: { type: "number" },
-      },
-      'export type T = {\n  /** Say a. */\n  a: string;\n  "b-c"?: number;\n  [key: string]: unknown;\n};',
-    ],
-    [
-      {
-        type: "object",
-        properties: { a: { type: "string", description: "Ends */ here\nand on" } },
-      },
-      "export type T = {\n  /** Ends *\\/ here\n   * and on */\n  a?: string;\n};",
-    ],
-  ])("writes %j", (schema, code) => {
-    expect(typeScriptOf(schema, "T")).toBe(`${code}\n`);
-  });
-
   it("names a named schema by its own name, then each schema it points to once", () => {
     const code = typeScriptOf({ $ref: "#/components/schemas/Backend" }, "T");
     expect(code.startsWith("export interface Backend {\n")).toBe(true);

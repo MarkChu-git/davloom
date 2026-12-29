@@ -1,0 +1,345 @@
+import {
+  createSchemaReader,
+  givenExample,
+  isRecord,
+  listOf,
+  recordOf,
+  textOf,
+  type Field,
+  type Json,
+  type Schema,
+  type SchemaReader,
+} from "./schema";
+
+// An OpenAPI document (3.0 or 3.1) as the data of an API reference: its operations, in groups,
+// each with its fields and an example of its request and its answer. Pure functions and no
+// component, so a build can import the addresses to prerender.
+
+const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE"] as const;
+export type Method = (typeof METHODS)[number];
+
+export interface Response {
+  /** The status as the document writes it: `200`, `4XX` or `default`. */
+  readonly status: string;
+  readonly description: string;
+  readonly type: string | undefined;
+  readonly fields: readonly Field[];
+  readonly example: unknown;
+  /** The schema of the answer's JSON body, when it has one. */
+  readonly schema: Schema | undefined;
+}
+
+export interface RequestBody {
+  /** `application/json`, or another type that is JSON. */
+  readonly mediaType: string;
+  readonly type: string;
+  readonly fields: readonly Field[];
+  readonly example: unknown;
+  readonly schema: Schema;
+}
+
+export interface Operation {
+  readonly id: string;
+  /** The operation's address below the reference: its id in lower case, words joined by `-`. */
+  readonly slug: string;
+  readonly method: Method;
+  readonly path: string;
+  readonly summary: string;
+  /** A short name for the sidebar, the page's heading and the search. */
+  readonly title: string;
+  readonly group: string;
+  /** True for an operation anyone may call. */
+  readonly isPublic: boolean;
+  /** The security schemes a call must satisfy together, by name; the first choice if there are more. */
+  readonly security: readonly string[];
+  readonly isDeprecated: boolean;
+  readonly pathParameters: readonly Field[];
+  readonly queryParameters: readonly Field[];
+  readonly headerParameters: readonly Field[];
+  /** The values the example gives the parameters, by name. */
+  readonly examplePath: Readonly<Record<string, string>>;
+  readonly exampleQuery: Readonly<Record<string, string>>;
+  readonly exampleHeaders: Readonly<Record<string, string>>;
+  /** The JSON body, when the operation takes one. */
+  readonly body: RequestBody | undefined;
+  /** The media type of a body that is not JSON, of which no example is made. */
+  readonly otherBody: string | undefined;
+  readonly responses: readonly Response[];
+}
+
+/** An example of an operation the host gives, in place of the document's own. */
+export interface OperationExample {
+  /** The query parameters the example request sends. */
+  readonly query?: Readonly<Record<string, string>>;
+  readonly body?: unknown;
+  /** The answer on success. */
+  readonly response?: unknown;
+}
+
+export interface OperationGroup {
+  readonly title: string;
+  readonly operations: readonly Operation[];
+}
+
+export interface OpenApiOptions {
+  /** Examples by operation id. Without one, the document's own is shown, or one made from the types. */
+  readonly examples?: Readonly<Record<string, OperationExample>>;
+  /** Short titles by operation id; an operation without one is called by its summary. */
+  readonly titles?: Readonly<Record<string, string>>;
+  /** The group an operation is listed in. By default its first tag, or `Other`. */
+  readonly groupOf?: (operation: {
+    readonly id: string;
+    readonly path: string;
+    readonly tags: readonly string[];
+  }) => string;
+  /** The groups in order; others follow. By default the order of the document's `tags`. */
+  readonly groupOrder?: readonly string[];
+  /** Operations the document calls public that do need the document's security, by id. */
+  readonly needSecurity?: readonly string[];
+}
+
+/** An API reference: what its pages, its sidebar and its search read. */
+export interface OpenApiReference {
+  /** Every operation, in the order of the document. */
+  readonly operations: readonly Operation[];
+  readonly groups: readonly OperationGroup[];
+  readonly securitySchemes: Readonly<Record<string, Schema>>;
+  /** The address of the first server, its variables at their defaults; none for a relative one. */
+  readonly serverUrl: string | undefined;
+  readonly reader: SchemaReader;
+  /** The operation at an address, with or without slashes around it. */
+  readonly operationBySlug: (slug: string) => Operation | undefined;
+  /** The operation before and after one, in the order of the sidebar. */
+  readonly neighbours: (operation: Operation) => {
+    readonly previous: Operation | undefined;
+    readonly next: Operation | undefined;
+  };
+}
+
+const OTHER = "Other";
+
+/** `post-keys`, `patch-keys-id`: an operation's id as an address. */
+export const slugOf = (id: string): string =>
+  id
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "");
+
+const JSON_TYPE = /^application\/(?:[\w.+-]+\+)?json(?:\s*;.*)?$/i;
+
+const parameterText = (value: Json): string | undefined => {
+  if (value === undefined || value === null) return undefined;
+  return typeof value === "string" ? value : JSON.stringify(value);
+};
+
+const choices = (list: Json) => listOf(list).map((choice) => Object.keys(recordOf(choice)));
+
+export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenApiReference => {
+  const root = recordOf(document);
+  const reader = createSchemaReader(root);
+  const { resolve } = reader;
+  const { examples = {}, titles = {}, needSecurity = [] } = options;
+  const groupOf = options.groupOf ?? (({ tags }) => tags[0] ?? OTHER);
+  const groupOrder =
+    options.groupOrder ??
+    listOf(root["tags"]).flatMap((tag) => textOf(recordOf(tag)["name"]) ?? []);
+
+  /** The JSON body in a `content`: its schema, and the example written beside it. */
+  const jsonIn = (
+    content: Json,
+  ): { mediaType: string; schema: Schema; example: Json } | undefined => {
+    const found = Object.entries(recordOf(content)).find(([type]) => JSON_TYPE.test(type));
+    const media = recordOf(found?.[1]);
+    const schema = recordOf(media["schema"]);
+    const example = givenExample(media, resolve);
+    return Object.keys(schema).length === 0 && example === undefined
+      ? undefined
+      : { mediaType: found?.[0] ?? "", schema, example };
+  };
+
+  const responseOf = (status: string, value: Json, example?: OperationExample): Response => {
+    const response = resolve(recordOf(value));
+    const json = jsonIn(response["content"]);
+    const given =
+      status.startsWith("2") && example?.response !== undefined ? example.response : json?.example;
+    return {
+      status,
+      description: textOf(response["description"]) ?? "",
+      type: json === undefined ? undefined : reader.typeOf(json.schema),
+      fields: json === undefined ? [] : reader.fields(json.schema, "writeOnly"),
+      example:
+        json === undefined ? undefined : (given ?? reader.exampleOf(json.schema, "writeOnly")),
+      schema: json?.schema,
+    };
+  };
+
+  /** The first way the document lists to be allowed in: the names of its schemes, or none. */
+  const securityOf = (id: string, own: Json): readonly string[] => {
+    const shared = choices(root["security"]);
+    const wanted = own === undefined ? shared : choices(own);
+    // An empty choice among them means that a call without any is taken too.
+    const isOpen = wanted.length === 0 || wanted.some((names) => names.length === 0);
+    if (!isOpen) return wanted[0] ?? [];
+    return needSecurity.includes(id) ? (shared.find((names) => names.length > 0) ?? []) : [];
+  };
+
+  const operationOf = (path: string, method: Method, item: Schema, value: Json): Operation => {
+    const operation = recordOf(value);
+    const id = textOf(operation["operationId"]) ?? `${method.toLowerCase()}${path}`;
+    const example = Object.hasOwn(examples, id) ? examples[id] : undefined;
+    const title = Object.hasOwn(titles, id) ? titles[id] : undefined;
+    const summary = textOf(operation["summary"]) ?? id;
+    // The path's parameters hold for every method, unless the method says otherwise of one.
+    const parameters = new Map<string, Schema>();
+    for (const given of [...listOf(item["parameters"]), ...listOf(operation["parameters"])]) {
+      const parameter = resolve(recordOf(given));
+      parameters.set(`${String(parameter["in"])} ${String(parameter["name"])}`, parameter);
+    }
+    const inPlace = (place: string) => {
+      const found = [...parameters.values()]
+        .filter((parameter) => parameter["in"] === place)
+        .map((parameter) => {
+          const json = jsonIn(parameter["content"]);
+          const schema = recordOf(parameter["schema"] ?? json?.schema);
+          const field = reader.field(
+            textOf(parameter["name"]) ?? "",
+            schema,
+            parameter["required"] === true,
+          );
+          const own = resolve(schema);
+          return {
+            field: {
+              ...field,
+              description: textOf(parameter["description"]) ?? field.description,
+            },
+            example: parameterText(
+              givenExample(parameter, resolve) ??
+                json?.example ??
+                listOf(own["examples"])[0] ??
+                own["example"],
+            ),
+          };
+        });
+      return {
+        fields: found.map(({ field }) => field),
+        examples: Object.fromEntries(
+          found.flatMap(({ field, example: text }) =>
+            text === undefined ? [] : [[field.name, text]],
+          ),
+        ),
+      };
+    };
+    const inPath = inPlace("path");
+    const inQuery = inPlace("query");
+    const inHeader = inPlace("header");
+    const { content } = resolve(recordOf(operation["requestBody"]));
+    const json = jsonIn(content);
+    const security = securityOf(id, operation["security"]);
+    return {
+      id,
+      slug: slugOf(id),
+      method,
+      path,
+      summary,
+      title: title ?? summary,
+      group: groupOf({ id, path, tags: listOf(operation["tags"]).map(String) }),
+      isPublic: security.length === 0,
+      security,
+      isDeprecated: operation["deprecated"] === true,
+      pathParameters: inPath.fields,
+      queryParameters: inQuery.fields,
+      headerParameters: inHeader.fields,
+      examplePath: inPath.examples,
+      exampleQuery: example?.query ?? inQuery.examples,
+      exampleHeaders: inHeader.examples,
+      body:
+        json === undefined
+          ? undefined
+          : {
+              mediaType: json.mediaType,
+              type: reader.typeOf(json.schema),
+              fields: reader.fields(json.schema, "readOnly"),
+              example: example?.body ?? json.example ?? reader.exampleOf(json.schema, "readOnly"),
+              schema: json.schema,
+            },
+      otherBody: json === undefined ? Object.keys(recordOf(content))[0] : undefined,
+      responses: Object.entries(recordOf(operation["responses"])).map(([status, response]) =>
+        responseOf(status, response, example),
+      ),
+    };
+  };
+
+  const taken = new Set<string>();
+  /** The operation with an address no other has: a second one of the same gets a number. */
+  const addressed = (operation: Operation): Operation => {
+    // An id of nothing but signs has no letters for an address.
+    const base = operation.slug === "" ? "operation" : operation.slug;
+    let slug = base;
+    for (let count = 2; taken.has(slug); count += 1) slug = `${base}-${count}`;
+    taken.add(slug);
+    return slug === operation.slug ? operation : { ...operation, slug };
+  };
+
+  const operations = Object.entries(recordOf(root["paths"])).flatMap(([path, value]) => {
+    const item = resolve(recordOf(value));
+    return METHODS.flatMap((method) => {
+      const operation = item[method.toLowerCase()];
+      return isRecord(operation) ? [addressed(operationOf(path, method, item, operation))] : [];
+    });
+  });
+
+  const rankOf = (title: string): number => {
+    const index = groupOrder.indexOf(title);
+    return index === -1 ? groupOrder.length : index;
+  };
+  const groups = [...new Set(operations.map((operation) => operation.group))]
+    .toSorted((a, b) => rankOf(a) - rankOf(b))
+    .map((title) => ({
+      title,
+      operations: operations.filter((operation) => operation.group === title),
+    }));
+  const ordered = groups.flatMap((group) => group.operations);
+
+  const server = recordOf(listOf(root["servers"])[0]);
+  const url = textOf(server["url"])?.replace(
+    /\{([^}]+)\}/g,
+    (whole, name: string) =>
+      parameterText(recordOf(recordOf(server["variables"])[name])["default"]) ?? whole,
+  );
+
+  return {
+    operations,
+    groups,
+    securitySchemes: Object.fromEntries(
+      Object.entries(recordOf(recordOf(root["components"])["securitySchemes"])).map(
+        ([name, scheme]) => [name, resolve(recordOf(scheme))],
+      ),
+    ),
+    serverUrl: url !== undefined && /^https?:\/\//i.test(url) ? url.replace(/\/+$/, "") : undefined,
+    reader,
+    operationBySlug: (slug) => {
+      const address = slug.replace(/^\/+|\/+$/g, "");
+      return operations.find((operation) => operation.slug === address);
+    },
+    neighbours: (operation) => {
+      const index = ordered.findIndex((candidate) => candidate.id === operation.id);
+      return index === -1
+        ? { previous: undefined, next: undefined }
+        : { previous: ordered[index - 1], next: ordered[index + 1] };
+    },
+  };
+};
+
+/**
+ * The answer of a refusal, the same body for every status an operation refuses with: the first
+ * answer outside 2xx that has fields.
+ */
+export const refusalOf = (operation: Operation): Response | undefined =>
+  operation.responses.find(
+    (response) => !response.status.startsWith("2") && response.fields.length > 0,
+  );
+
+/** The first successful answer of an operation, the one the example response shows. */
+export const successOf = (operation: Operation): Response | undefined =>
+  operation.responses.find((response) => response.status.startsWith("2"));

@@ -186,12 +186,13 @@ Fumadocs' MIT license, quoted in full in the section on the search above.
 
 ## Fumadocs: the example request in several languages
 
-The example request of each operation of the API reference (`src/api/requests.ts`) follows the
+The example request of each operation of an API reference in `@davloom/docs-engine`
+(`src/openapi/requests.ts` and `literals.ts`, with the site's settings in `src/api/requests.ts`) follows the
 code usage generators of Fumadocs 16.20.1 (`fumadocs-openapi`, `src/requests/generators/`
 `javascript.ts`, `python.ts`, `go.ts` and `curl.ts`): one description of the call written as a
 `fetch()` call, a `requests.request()` call and a Go `http.NewRequest()`, and `pythonValue` follows
-`generatePythonObject` of `python.ts`. Davloom writes its own address, session cookie and origin
-header into each, and shows them on tabs whose choice is kept across pages, in the place of
+`generatePythonObject` of `python.ts`. The engine writes the
+address, the keys and the headers its host describes into each, and the site shows them on tabs whose choice is kept across pages, in the place of
 Fumadocs' usage tabs. No Fumadocs package, component or style is bundled; the ported logic is used
 under Fumadocs' MIT license, quoted in full in the section on the search above.
 

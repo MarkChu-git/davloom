@@ -3,27 +3,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Script } from "node:vm";
-import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  SECURE_PREFIX,
-  SESSION_COOKIE,
-  goQuoted,
-  goString,
-  jsUrl,
-  pythonString,
-  requestOf,
-  requestSamples,
-  shellSingle,
-  shellUrl,
-  type RequestLanguage,
-} from "./requests";
+import { needTool, testWithTool } from "../../../../packages/docs-engine/src/openapi/tools.testing";
+import { callOf } from "./call.testing";
+import { SECURE_PREFIX, SESSION_COOKIE, requestSamples, type RequestLanguage } from "./requests";
 import { OPERATIONS, type Operation } from "./spec";
-import { needTool, testWithTool } from "./tools";
 
 // The example requests run: each language's code is executed with an https:// and an http://
 // address, the network replaced by a stand-in that records the request, and what it would have
-// sent is checked. The literals each generator writes are read back by the language itself.
+// sent is checked. The engine's own tests read back the literals each generator writes.
 
 const work = mkdtempSync(join(tmpdir(), "davloom-requests-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -68,7 +56,7 @@ interface Sent {
 
 /** What every language must have sent for an operation, at an address. */
 const expected = (op: Operation, base: string, cookieName: string): Sent => {
-  const data = requestOf(op);
+  const data = callOf(op);
   return {
     method: data.method,
     url: `${base}${data.path}`,
@@ -119,7 +107,6 @@ describe("the JavaScript example, run", () => {
 });
 
 const withPython = testWithTool("python3");
-const withShell = testWithTool("sh");
 const GO = needTool("go");
 const withGo = testWithTool("go", GO);
 
@@ -193,75 +180,6 @@ func (echo) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 `;
 
-// Strings with what each language treats specially: quotes, `$`, backquotes, backslashes, `${`,
-// `!`, line ends, control characters, non-ASCII text and lone surrogates.
-const tricky = fc.string({
-  unit: fc.oneof(
-    fc.constantFrom(
-      "'",
-      '"',
-      "$",
-      "`",
-      "\\",
-      "${",
-      "!",
-      "\n",
-      "\r",
-      "\t",
-      "\u0000",
-      "\u007f",
-      "é",
-      "名",
-      "😀",
-      "\ud800",
-      "\udc00",
-      " ",
-    ),
-    fc.string({ unit: "binary", minLength: 1, maxLength: 1 }),
-  ),
-  maxLength: 12,
-});
-const samples = fc.sample(tricky, 300);
-/** What UTF-8 sends for a text: a lone surrogate as U+FFFD. */
-const utf8Hex = (text: string): string => Buffer.from(text, "utf8").toString("hex");
-
-describe("the literals of the generators", () => {
-  withShell("in the shell, an address and a single-quoted word read back as written", () => {
-    // A shell word cannot hold NUL; everything else, a lone surrogate included, goes as UTF-8.
-    const words = samples.filter((text) => !text.includes("\u0000"));
-    const script = words
-      .map(
-        (text) =>
-          `printf '%s' ${shellUrl(text)} | od -An -v -tx1 | tr -d ' \\n'; echo; printf '%s' ${shellSingle(text)} | od -An -v -tx1 | tr -d ' \\n'; echo`,
-      )
-      .join("\n");
-    const lines = run("sh", ["-c", script], { env: { DAVLOOM_URL: "https://x" } }).split("\n");
-    words.forEach((text, index) => {
-      expect(lines[index * 2], JSON.stringify(text)).toBe(utf8Hex(`https://x${text}`));
-      expect(lines[index * 2 + 1], JSON.stringify(text)).toBe(utf8Hex(text));
-    });
-  });
-
-  it("in JavaScript, an address reads back as written", () => {
-    fc.assert(
-      fc.property(tricky, (text) => {
-        const value: unknown = new Script(jsUrl(text)).runInNewContext({
-          process: { env: { DAVLOOM_URL: "https://x" } },
-        });
-        expect(value).toBe(`https://x${text}`);
-      }),
-    );
-  });
-
-  withPython("in Python, a string reads back as written", () => {
-    const program = samples.map((text) => `print(json.dumps(${pythonString(text)}))`).join("\n");
-    const lines = run("python3", ["-c", `import json\n${program}`])
-      .trim()
-      .split("\n");
-    expect(lines.map((line) => parsed(line))).toEqual(samples);
-  });
-});
-
 const GO_EXAMPLES = ["deleteKeysId", "postKeys", "getHealth", "getAudit"] as const;
 
 /** An operation's Go example, sending through `echo` in the place of the network. */
@@ -271,15 +189,6 @@ const goExample = (op: Operation): string =>
     .replace("import (\n", 'import (\n\t"encoding/json"\n')
     .replace(/\t"strings"\n/, "")
     .replace("import (\n", 'import (\n\t"strings"\n')}\n${GO_ECHO}`;
-
-/** A program that prints, in hex, the bytes of each sample as both Go literals write it. */
-const goLiterals = (): string => {
-  const lines = samples.flatMap((text) => [
-    `\tfmt.Println(hex.EncodeToString([]byte(${goQuoted(text)})))`,
-    `\tfmt.Println(hex.EncodeToString([]byte(${goString(text)})))`,
-  ]);
-  return `package main\n\nimport (\n\t"encoding/hex"\n\t"fmt"\n)\n\nfunc main() {\n${lines.join("\n")}\n}\n`;
-};
 
 describe("in Go", () => {
   const programs = join(work, "go");
@@ -295,8 +204,6 @@ describe("in Go", () => {
       mkdirSync(join(programs, op.id), { recursive: true });
       writeFileSync(join(programs, op.id, "main.go"), goExample(op));
     }
-    mkdirSync(join(programs, "literals"), { recursive: true });
-    writeFileSync(join(programs, "literals", "main.go"), goLiterals());
     writeFileSync(join(programs, "go.mod"), "module examples\n\ngo 1.21\n");
     mkdirSync(binaries, { recursive: true });
     run("go", ["build", "-o", `${binaries}/`, "./..."], { cwd: programs });
@@ -322,13 +229,4 @@ describe("in Go", () => {
       }
     });
   }
-
-  withGo("a quoted string and a body read back as UTF-8 sends them", () => {
-    // An empty text prints an empty line, so only the last line end goes.
-    const out = run(join(binaries, "literals"), []).replace(/\n$/, "").split("\n");
-    samples.forEach((text, index) => {
-      expect(out[index * 2], JSON.stringify(text)).toBe(utf8Hex(text));
-      expect(out[index * 2 + 1], JSON.stringify(text)).toBe(utf8Hex(text));
-    });
-  });
 });

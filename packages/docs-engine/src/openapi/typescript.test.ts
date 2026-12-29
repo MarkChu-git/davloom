@@ -1,0 +1,173 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { PETSTORE } from "./petstore.testing";
+import { readOpenApi } from "./reference";
+import { createSchemaReader } from "./schema";
+import { typeScriptOf } from "./typescript";
+
+const reference = readOpenApi(PETSTORE);
+const { reader } = reference;
+const PET = { $ref: "#/components/schemas/Pet" };
+
+describe("typeScriptOf", () => {
+  it.each([
+    [{ type: "string" }, "export type T = string;"],
+    [{ type: "integer" }, "export type T = number;"],
+    [{ type: "boolean" }, "export type T = boolean;"],
+    [{}, "export type T = unknown;"],
+    [{ type: "string", enum: ["a", "b"] }, 'export type T = "a" | "b";'],
+    [{ anyOf: [{ type: "string" }, { type: "null" }] }, "export type T = string | null;"],
+    [{ anyOf: [{ type: "string" }, { type: "string" }] }, "export type T = string;"],
+    [{ type: "array", items: { type: "number" } }, "export type T = number[];"],
+    [
+      { type: "array", items: { anyOf: [{ type: "string" }, { type: "number" }] } },
+      "export type T = (string | number)[];",
+    ],
+    [{ type: ["string", "null"] }, "export type T = string | null;"],
+    [{ type: "string", nullable: true, enum: ["a", null] }, 'export type T = "a" | null;'],
+    [{ oneOf: [{ const: 1 }, { const: "b" }] }, 'export type T = 1 | "b";'],
+    [
+      { $ref: "#/components/schemas/No", nullable: true },
+      "export type T = No | null;\n\nexport type No = unknown;",
+    ],
+    [
+      { type: "array", prefixItems: [{ type: "string" }, { type: "number" }], items: false },
+      "export type T = [string?, number?];",
+    ],
+    [
+      { type: "array", prefixItems: [{ type: "string" }] },
+      "export type T = [string?, ...unknown[]];",
+    ],
+    [
+      { type: "array", prefixItems: [{ type: "string" }], items: { type: ["number", "null"] } },
+      "export type T = [string?, ...(number | null)[]];",
+    ],
+    [
+      { allOf: [{ enum: ["a", "b"] }, { type: "string" }, {}] },
+      'export type T = ("a" | "b") & string;',
+    ],
+    [{ allOf: [{}] }, "export type T = unknown;"],
+    [
+      { properties: { a: {} }, anyOf: [{ type: "null" }, { type: "string" }] },
+      "export type T = {\n  a?: unknown;\n} & (null | string);",
+    ],
+    [{ properties: { a: {} } }, "export type T = {\n  a?: unknown;\n};"],
+    [{ type: "null" }, "export type T = null;"],
+    [
+      { type: ["object", "null"], properties: { a: { type: "string" } }, required: ["a"] },
+      "export type T = {\n  a: string;\n} | null;",
+    ],
+    [
+      { nullable: true, allOf: [{ $ref: "#/components/schemas/No" }] },
+      "export type T = No | null;\n\nexport type No = unknown;",
+    ],
+    [{ type: "object" }, "export type T = Record<string, unknown>;"],
+    [{ type: "object", additionalProperties: false }, "export type T = Record<string, never>;"],
+    [{ type: "object", additionalProperties: true }, "export type T = Record<string, unknown>;"],
+    [
+      { type: "object", additionalProperties: { type: "number" } },
+      "export type T = {\n  [key: string]: number;\n};",
+    ],
+    [
+      {
+        type: "object",
+        properties: { a: { type: "string", description: "Say a." }, "b-c": { type: "number" } },
+        required: ["a"],
+        additionalProperties: { type: "number" },
+      },
+      'export type T = {\n  /** Say a. */\n  a: string;\n  "b-c"?: number;\n  [key: string]: unknown;\n};',
+    ],
+    [
+      {
+        type: "object",
+        properties: { a: { type: "string", description: "Ends */ here\nand on" } },
+      },
+      "export type T = {\n  /** Ends *\\/ here\n   * and on */\n  a?: string;\n};",
+    ],
+  ])("writes %j", (schema, code) => {
+    expect(typeScriptOf(reader, schema, "T")).toBe(`${code}\n`);
+  });
+
+  it("names a named schema by its own name, then each schema it points to once", () => {
+    expect(typeScriptOf(reader, PET, "T", { describe: (text) => text.toUpperCase() })).toBe(
+      `/** AN ANIMAL AT THE STORE. */
+export type Pet = Animal & {
+  id: number;
+  pin?: string;
+  kind?: "cat" | "dog";
+  weight?: number | null;
+  parent?: Pet;
+};
+
+export interface Animal {
+  /** WHAT IT IS CALLED. */
+  name: string;
+  born?: string | null;
+}
+`,
+    );
+  });
+
+  it("gives each schema a name TypeScript takes and no other has", () => {
+    const own = createSchemaReader({
+      components: {
+        schemas: {
+          "a-b": {},
+          a_b: {},
+          string: {},
+          package: {},
+          Record: {},
+          "2nd": {},
+          T: { type: "string" },
+        },
+      },
+    });
+    const list = ["a-b", "a_b", "string", "package", "Record", "2nd", "T"].map((name) => ({
+      $ref: `#/components/schemas/${name}`,
+    }));
+    const code = typeScriptOf(own, { anyOf: list }, "T");
+    expect(code).toContain(
+      "export type T = a_b | a_b2 | string_ | package_ | Record_ | _2nd | T2;",
+    );
+    expect(code).toContain("export type T2 = string;");
+  });
+});
+
+describe("the TypeScript of a document", () => {
+  const directory = mkdtempSync(join(tmpdir(), "docs-engine-typescript-"));
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+  it("is what the compiler accepts, and the examples have the types", () => {
+    const cases = reference.operations.flatMap(({ id, body, responses }) => [
+      ...(body === undefined ? [] : [{ name: `${id}Body`, ...body }]),
+      ...responses.flatMap(({ status, schema, example }) =>
+        schema === undefined ? [] : [{ name: `${id}${status}`, schema, example }],
+      ),
+    ]);
+    expect(cases.length).toBeGreaterThan(4);
+    const files = cases.map(({ name, schema, example }) => {
+      const file = join(directory, `${name}.ts`);
+      const code = typeScriptOf(reader, schema, "Root");
+      const root = /export \w+ (\w+)/.exec(code)?.[1];
+      // A request leaves out what is read only, so its example is a part of the type.
+      writeFileSync(
+        file,
+        `${code}\nexport const example: Partial<${root}> = ${JSON.stringify(example)};\n`,
+      );
+      return file;
+    });
+    const typescript = dirname(createRequire(import.meta.url).resolve("typescript/package.json"));
+    const flags = "--ignoreConfig --noEmit --strict --target es2022 --module esnext".split(" ");
+    const result = spawnSync(
+      process.execPath,
+      [join(typescript, "bin", "tsc"), ...flags, ...files],
+      { encoding: "utf8" },
+    );
+    expect(`${result.stdout}${result.stderr}`).toBe("");
+    expect(result.status).toBe(0);
+  }, 60_000);
+});

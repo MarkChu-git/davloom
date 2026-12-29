@@ -3,6 +3,7 @@
 // package.json (`./chrome`, `./page`, `./i18n`, `./messages`, `./headings`, `./code`, `./math`,
 // `./site`, `./content`, `./search`, `./seo`) are parts of this API that do not pull in the
 // renderer, for a host's modules that load before the first page of documentation does.
+// `./openapi`, the data of an API reference, is for a host that has one and is not in this entry.
 // `./build` is for Node and Bun only (the files a build writes) and is not in this entry.
 
 export * from "./chrome";

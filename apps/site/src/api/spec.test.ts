@@ -7,16 +7,11 @@ import {
   OPERATIONS,
   OPERATION_GROUPS,
   REFERENCE_PATHS,
-  exampleOf,
-  fields,
   groupOfPath,
   operationBySlug,
   operationNeighbours,
-  operationsOf,
   referencePath,
-  slugOf,
   successOf,
-  typeOf,
   type Field,
   type Operation,
 } from "./spec";
@@ -109,26 +104,9 @@ describe("the operations", () => {
     expect(operationNeighbours(last).next).toBeUndefined();
     expect(operationNeighbours(last).previous).toBe(ordered.at(-2));
   });
-
-  it("read a document with nothing in it", () => {
-    expect(operationsOf({})).toEqual([]);
-    expect(operationsOf(null)).toEqual([]);
-    const [bare] = operationsOf({ paths: { "/api/x": { get: {} } } });
-    expect(bare).toMatchObject({ id: "get/api/x", summary: "get/api/x", group: "Other" });
-    expect(bare?.responses).toEqual([]);
-    expect(bare?.isPublic).toBe(false);
-  });
 });
 
-describe("slugOf and groupOfPath", () => {
-  it.each([
-    ["postKeys", "post-keys"],
-    ["patchBackendsIdVerify", "patch-backends-id-verify"],
-    ["getOpenapiJson", "get-openapi-json"],
-  ])("writes %s as %s", (id, slug) => {
-    expect(slugOf(id)).toBe(slug);
-  });
-
+describe("groupOfPath", () => {
   it.each([
     ["/api/keys/{id}", "API Keys"],
     ["/api/mounts", "Storage"],
@@ -142,170 +120,28 @@ describe("slugOf and groupOfPath", () => {
   });
 });
 
-describe("typeOf", () => {
-  it.each([
-    [{ type: "string" }, "string"],
-    [{ type: "string", format: "date-time" }, "string<date-time>"],
-    [{ type: "array", items: { type: "number" } }, "number[]"],
-    [{ anyOf: [{ type: "string" }, { type: "null" }] }, "string | null"],
-    [{ anyOf: [{ type: "string" }, { type: "string" }] }, "string"],
-    [{ $ref: "#/components/schemas/ApiKey" }, "ApiKey"],
-    [{ type: "array", items: { $ref: "#/components/schemas/ApiKey" } }, "ApiKey[]"],
-    [{}, "any"],
-  ])("writes %j as %s", (schema, type) => {
-    expect(typeOf(schema)).toBe(type);
-  });
-});
-
-describe("fields", () => {
-  it("lists an object's properties, its required ones marked", () => {
-    const list = fields({
-      type: "object",
-      properties: { a: { type: "string", description: "Say a." }, b: { type: "number" } },
-      required: ["a"],
-    });
-    expect(list.map((field) => [field.name, field.type, field.required])).toEqual([
-      ["a", "string", true],
-      ["b", "number", false],
-    ]);
-    expect(list[0]?.description).toBe("Say a.");
-  });
-
-  it("lists the values of an enum and the children of a reference", () => {
-    const [access, nested] = fields({
-      type: "object",
-      properties: {
-        access: { type: "string", enum: ["read-only", "read-write"] },
-        key: { $ref: "#/components/schemas/ApiKey" },
-      },
-    });
-    expect(access?.values).toEqual(["read-only", "read-write"]);
-    expect(nested?.children.map((child) => child.name)).toContain("name");
-  });
-
-  it("lists the properties of the items of an array", () => {
-    const events = fields(recordFor("AuditPage")).find((field) => field.name === "events");
-    expect(events?.type).toBe("AuditEvent[]");
-    expect(events?.children.map((child) => child.name)).toContain("action");
-  });
-
-  it("reads an array answer as its items' fields", () => {
+describe("the fields of the API", () => {
+  it("read an array answer as its items' fields", () => {
     const answer = operation("getBackends").responses[0];
     expect(answer?.type).toBe("Backend[]");
     expect(answer?.fields.map((field) => field.name)).toContain("name");
   });
 
-  it("merges the objects of a union, and the values of a property they share", () => {
+  it("merge the objects of a union, and the values of a property they share", () => {
     const state = walk(operation("getBackends").responses[0]?.fields ?? []).find(
       (field) => field.name === "state",
     );
     expect(state?.values).toEqual(["answered", "failed", "not-opened"]);
   });
 
-  it("merges a union of objects, a property only some members have being optional", () => {
-    const list = fields({
-      anyOf: [
-        {
-          type: "object",
-          properties: { a: { type: "string" }, b: { type: "string" } },
-          required: ["a", "b"],
-        },
-        {
-          type: "object",
-          properties: { a: { type: "string" }, c: { type: "string" } },
-          required: ["a"],
-        },
-      ],
-    });
-    expect(list.map((field) => [field.name, field.required])).toEqual([
-      ["a", true],
-      ["b", false],
-      ["c", false],
-    ]);
-  });
-
-  it.each([
-    [{ type: "number" }, "number", []],
-    [{ anyOf: [{ type: "string" }, { type: "boolean" }] }, "string | boolean", []],
-    [
-      { type: "object", properties: { size: { type: "number" } }, required: ["size"] },
-      "object",
-      ["size"],
-    ],
-  ])("lists the values of a map of %j under %s", (values, type, children) => {
-    const list = fields({
-      type: "object",
-      properties: { name: { type: "string" } },
-      additionalProperties: values,
-    });
-    expect(list.map((field) => field.name)).toEqual(["name", MAP_KEY]);
-    const map = list[1];
-    expect([map?.type, map?.required, map?.children.map((child) => child.name)]).toEqual([
-      type,
-      false,
-      children,
-    ]);
-  });
-
-  it.each([[true], [false], [undefined]])(
-    "lists nothing more for additionalProperties %j, which names no values",
-    (more) => {
-      expect(fields({ type: "object", properties: { a: {} }, additionalProperties: more })).toEqual(
-        fields({ type: "object", properties: { a: {} } }),
-      );
-    },
-  );
-
   it.each([
     ["postRegistrationImport", "number"],
     ["getBackends", "string | boolean"],
-  ])("shows the maps of the API: %s's values are %s", (id, type) => {
+  ])("show the maps: %s's values are %s", (id, type) => {
     const map = walk(operation(id).responses[0]?.fields ?? []).find(
       (field) => field.name === MAP_KEY,
     );
     expect(map?.type).toBe(type);
-  });
-
-  it("stops descending below four levels", () => {
-    const nested = (levels: number): Record<string, unknown> =>
-      levels === 0 ? { type: "string" } : { type: "object", properties: { n: nested(levels - 1) } };
-    const depth = (list: readonly Field[]): number =>
-      list.length === 0 ? 0 : 1 + Math.max(...list.map((field) => depth(field.children)));
-    expect(depth(fields(nested(8)))).toBe(4);
-  });
-});
-
-const recordFor = (name: string): Record<string, unknown> => ({
-  $ref: `#/components/schemas/${name}`,
-});
-
-describe("exampleOf", () => {
-  it.each([
-    [{ type: "string" }, "string"],
-    [{ type: "string", format: "date-time" }, "2026-11-16T12:00:00Z"],
-    [{ type: "number" }, 0],
-    [{ type: "boolean" }, true],
-    [{ type: "string", enum: ["a", "b"] }, "a"],
-    [{ anyOf: [{ type: "null" }, { type: "string" }] }, "string"],
-    [{ type: "array", items: { type: "string" } }, ["string"]],
-    [{ type: "object", properties: { a: { type: "number" } } }, { a: 0 }],
-    [{ type: "null" }, null],
-    [{}, null],
-    [{ type: "string", examples: ["Laptop", "Phone"] }, "Laptop"],
-    [{ type: "string", example: "Laptop" }, "Laptop"],
-    [{ type: "string", examples: [] }, "string"],
-  ])("makes %j into %j", (schema, example) => {
-    expect(exampleOf(schema)).toEqual(example);
-  });
-
-  it("follows references and gives up on a structure deeper than four levels", () => {
-    expect(exampleOf(recordFor("CreatedKey"))).toEqual({ id: "string", key: "string" });
-    const deep = (n: number): Record<string, unknown> =>
-      n === 0 ? { type: "string" } : { type: "object", properties: { n: deep(n - 1) } };
-    expect(JSON.stringify(exampleOf(deep(8)))).toBe('{"n":{"n":{"n":{"n":{}}}}}');
-    const arrays = (n: number): Record<string, unknown> =>
-      n === 0 ? { type: "string" } : { type: "array", items: arrays(n - 1) };
-    expect(JSON.stringify(exampleOf(arrays(8)))).toBe("[[[[[]]]]]");
   });
 });
 
