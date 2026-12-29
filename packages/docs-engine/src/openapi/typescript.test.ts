@@ -121,6 +121,33 @@ export interface Animal {
     expect(code).toBe("export type Body = Body2 | null;\n\nexport type Body2 = string;\n");
   });
 
+  it.each([
+    ["beside a $ref", { $ref: "#/components/schemas/Named", enum: ["x"] }, 'Named & "x"'],
+    [
+      "beside a $ref that may be null",
+      { $ref: "#/components/schemas/Named", enum: ["x"], nullable: true },
+      '(Named & "x") | null',
+    ],
+    ["beside an allOf", { enum: ["x", "y"], allOf: [{ type: "string" }] }, 'string & ("x" | "y")'],
+    [
+      "beside parts that name no type",
+      { type: "string", anyOf: [{ minLength: 1 }, { format: "email" }] },
+      "string",
+    ],
+    ["as objects", { enum: [{ a: 1 }, { a: 2 }] }, '{"a":1} | {"a":2}'],
+  ])("keeps the values and the type written %s", (_where, schema, type) => {
+    const read = createSchemaReader({
+      components: {
+        schemas: { Named: { type: "string" }, Listed: { enum: [{ a: 1 }, { a: 2 }] } },
+      },
+    });
+    expect(typeScriptOf(read, schema, "Body")).toMatch(`export type Body = ${type};\n`);
+    // An interface takes no union.
+    expect(typeScriptOf(read, { $ref: "#/components/schemas/Listed" }, "Listed")).toBe(
+      'export type Listed = {"a":1} | {"a":2};\n',
+    );
+  });
+
   it("gives each schema a name TypeScript takes and no other has", () => {
     const own = createSchemaReader({
       components: {
@@ -135,12 +162,14 @@ export interface Animal {
         },
       },
     });
-    const list = ["a-b", "a_b", "string", "package", "Record", "2nd", "T"].map((name) => ({
-      $ref: `#/components/schemas/${name}`,
-    }));
+    const list = ["a-b", "a_b", "string", "package", "Record", "2nd", "T", "as", "keyof"].map(
+      (name) => ({
+        $ref: `#/components/schemas/${name}`,
+      }),
+    );
     const code = typeScriptOf(own, { anyOf: list }, "T");
     expect(code).toContain(
-      "export type T = a_b | a_b2 | string_ | package_ | Record_ | _2nd | T2;",
+      "export type T = a_b | a_b2 | string_ | package_ | Record_ | _2nd | T2 | as_ | keyof_;",
     );
     expect(code).toContain("export type T2 = string;");
   });

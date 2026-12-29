@@ -9,6 +9,7 @@ import {
   jsKey,
   jsString,
   jsText,
+  jsValue,
   pythonString,
   pythonText,
   pythonValue,
@@ -239,7 +240,7 @@ const javascript: Generator = (data, base) => {
   const options = [`method: ${jsString(data.method)},`];
   if (headers.length > 0) options.push(`headers: {\n    ${headers.join("\n    ")}\n  },`);
   if (data.body !== undefined) {
-    options.push(`body: JSON.stringify(${indentRest(JSON.stringify(data.body, null, 2), "  ")}),`);
+    options.push(`body: JSON.stringify(${indentRest(jsValue(data.body), "  ")}),`);
   }
   lines.push(
     `const response = await fetch(url, {\n  ${options.join("\n  ")}\n});`,
@@ -376,6 +377,17 @@ const GENERATORS = [
   { language: "go", label: "Go", highlight: "go", write: go },
 ] as const;
 
+/** Whether a GET may leave its body out, and the document says nothing of what it would hold. */
+const isNeedless = ({ method, body }: Operation): boolean =>
+  method === "GET" &&
+  body?.required === false &&
+  body.type === "any" &&
+  JSON.stringify(body.example) === "{}";
+
+/** The example of a parameter, or `<its name>` for the reader to fill in. */
+const shownOf = (examples: Readonly<Record<string, string>>, name: string): string =>
+  (Object.hasOwn(examples, name) ? examples[name] : undefined) ?? `<${name}>`;
+
 /** Whether an example sends a parameter: one it must have, or one there is an example of. */
 const isSent = (examples: Readonly<Record<string, string>>) => (field: Field) =>
   field.required || Object.hasOwn(examples, field.name);
@@ -422,22 +434,22 @@ export const createRequests = (
       if (way.in === "query") ask(`${encoded(way.name)}=`, ...way.value);
     }
     const path = operation.path.replace(/\{([^{}]+)\}/g, (_, name: string) =>
-      Object.hasOwn(operation.examplePath, name)
-        ? (operation.examplePath[name] ?? "")
-        : `<${name}>`,
+      shownOf(operation.examplePath, name),
     );
     const cookies = operation.cookieParameters
       .filter(isSent(operation.exampleCookies))
       .flatMap(({ name }) =>
-        (operation.exampleCookies[name] ?? `${encoded(name)}=<${name}>`).split("; "),
+        Object.hasOwn(operation.exampleCookies, name)
+          ? shownOf(operation.exampleCookies, name).split("; ").filter(Boolean)
+          : [`${encoded(name)}=<${name}>`],
       );
     const headers: RequestHeader[] = operation.headerParameters
       .filter(({ name }) => !NOT_PARAMETERS.has(name.toLowerCase()))
       .filter(isSent(operation.exampleHeaders))
-      .map(({ name }) => [name, [operation.exampleHeaders[name] ?? `<${name}>`]]);
+      .map(({ name }) => [name, [shownOf(operation.exampleHeaders, name)]]);
     headers.push(...(options.headers?.(operation) ?? []));
     // A HEAD asks for the head of an answer, and carries no body.
-    const sent = operation.method === "HEAD" ? undefined : operation.body;
+    const sent = operation.method === "HEAD" || isNeedless(operation) ? undefined : operation.body;
     if (sent !== undefined && !headers.some(([name]) => name.toLowerCase() === "content-type")) {
       headers.push(["content-type", [sent.mediaType]]);
     }

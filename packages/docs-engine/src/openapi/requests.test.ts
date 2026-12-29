@@ -373,6 +373,14 @@ const withBody = (method: string, schema: object) => {
 const codes = (method: string, schema: object) =>
   Object.fromEntries(withBody(method, schema).map(({ language, code }) => [language, code]));
 
+const sendsBody = (requestBody: object) => {
+  const read = readOpenApi({
+    servers: [{ url: "https://a.example" }],
+    paths: { "/x": { get: { operationId: "x", requestBody } } },
+  });
+  return codeOf(createRequests(read), operation("x", read), "curl").includes("-d ");
+};
+
 describe("the call of an operation", () => {
   it("reads the address from API_URL when the document names none", () => {
     expect(only({})).toBe('curl "$API_URL/x"');
@@ -459,12 +467,44 @@ describe("the call of an operation", () => {
       expect(made["curl"]).toMatch(/^curl -X GET 'https:\/\/a\.example\/x' [\s\S]*-d '/);
     });
 
+    it("leaves out of a GET a body it may do without and that nothing is said of", () => {
+      const content = { "application/json": {} };
+      expect(sendsBody({ content })).toBe(false);
+      expect(sendsBody({ content, required: true })).toBe(true);
+      expect(sendsBody({ content: { "application/json": { example: { q: 1 } } } })).toBe(true);
+    });
+
     it("sends none with a HEAD, and has no JavaScript for a TRACE", () => {
       const head = codes("head", { example: { q: 1 } });
       expect(head["curl"]).toBe("curl -I 'https://a.example/x'");
       expect(Object.values(head).join("")).not.toMatch(/content-type|"q"/i);
       expect(Object.keys(head)).toContain("js");
       expect(Object.keys(codes("trace", {}))).not.toContain("js");
+    });
+
+    it("keeps a field called __proto__ in JavaScript, and a header of a name objects have", () => {
+      const example: unknown = JSON.parse('{"__proto__": {"a": "\\"__proto__\\":"}, "b": 1}');
+      expect(codes("post", { example })["js"]).toContain(
+        '["__proto__"]: {\n      "a": "\\"__proto__\\":"\n    }',
+      );
+      const parameters = ["__proto__", "constructor"].flatMap((name) =>
+        ["header", "cookie"].map((place) => ({ name, in: place, required: true })),
+      );
+      const read = readOpenApi({
+        servers: [{ url: "https://a.example" }],
+        paths: { "/{constructor}": { get: { operationId: "x", parameters } } },
+      });
+      const op = operation("x", read);
+      expect(codeOf(createRequests(read), op, "curl")).toBe(
+        [
+          "curl 'https://a.example/<constructor>'",
+          "-b '__proto__=<__proto__>'",
+          "-b 'constructor=<constructor>'",
+          "-H '__proto__: <__proto__>'",
+          "-H 'constructor: <constructor>'",
+        ].join(" \\\n  "),
+      );
+      expect(codeOf(createRequests(read), op, "js")).toContain('["__proto__"]: "<__proto__>",');
     });
 
     it("sends a body of null in Python too, which json= would leave out", () => {
@@ -490,6 +530,7 @@ describe("the call of an operation", () => {
               { name: "tenant", in: "cookie", required: true },
               { name: "theme", in: "cookie", example: "d$rk" },
               { name: "left", in: "cookie" },
+              { name: "list", in: "cookie", example: [] },
             ],
           },
         },

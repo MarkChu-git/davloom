@@ -95,8 +95,15 @@ export const jsText = (text: Text): string => {
 };
 
 /** A property's name in an object literal: as it is when it can be, quoted otherwise. */
-export const jsKey = (name: string): string =>
-  /^[A-Za-z_$][\w$]*$/.test(name) ? name : jsString(name);
+export const jsKey = (name: string): string => {
+  // Written any other way, this name sets the object's prototype.
+  if (name === "__proto__") return '["__proto__"]';
+  return /^[A-Za-z_$][\w$]*$/.test(name) ? name : jsString(name);
+};
+
+/** A JSON value as a JavaScript literal: its JSON, over several lines. */
+export const jsValue = (value: unknown): string =>
+  JSON.stringify(value, null, 2).replace(/^( *)"__proto__":/gm, '$1["__proto__"]:');
 
 // --- Python ----------------------------------------------------------------------------------
 

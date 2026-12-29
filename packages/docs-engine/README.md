@@ -183,6 +183,7 @@ document does not:
 
 - **Examples.** The document's own are used first: `example` and `examples` of a parameter, a body, an
   answer and a schema, then a schema's `default`. Where there is none, a value is made from the type.
+  A parameter is not made up: one the call must have reads `<its name>`, and any other is left out.
   `readOpenApi`'s `examples` gives better ones by operation id, and goes over all of them.
 - **Names and groups.** `titles` by operation id, `groupOf` and `groupOrder`. Without them an
   operation is called by its summary and listed under its first tag, in the order of `tags`.
@@ -192,7 +193,8 @@ document does not:
 - **Keys and sessions.** A key never appears in an example: each reads it from the environment
   (`API_KEY`, `API_TOKEN`, `API_USER` and `API_PASSWORD`, or one named after its scheme when there are
   several schemes). Bearer, basic, OAuth 2, OpenID Connect and API keys in a header, a query or a
-  cookie are written from the document; `auth` writes a scheme another way.
+  cookie are written from the document; `auth` writes a scheme another way. A key in the query is
+  written as the variable holds it, so one with signs such as `+` has to be percent-encoded there.
 - **Headers** that the document does not list: `headers(operation)`.
 
 An operation whose body is not JSON, such as an upload or a form, has no example request: `samplesOf`

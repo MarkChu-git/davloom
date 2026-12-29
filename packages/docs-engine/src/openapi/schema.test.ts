@@ -5,6 +5,10 @@ import { MAP_KEY, createSchemaReader, type Field, type Schema } from "./schema";
 const reader = createSchemaReader(PETSTORE);
 const named = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 
+const withIds = (...ids: object[]) => ({
+  oneOf: ids.map((id) => ({ type: "object", properties: { id, name: { type: "string" } } })),
+});
+
 describe("typeOf", () => {
   it.each([
     [{ type: "string" }, "string"],
@@ -269,6 +273,180 @@ describe("fields", () => {
       ],
     };
     expect(fields(nested)[0]?.children.map(({ name }) => name)).toEqual(["a", "b"]);
+  });
+
+  it("asks what is written beside a $ref as well as what the $ref names", () => {
+    const { rows, exampleOf, fields } = reads({
+      A,
+      Alias: { ...named("A"), properties: { b: text } },
+    });
+    const beside = { ...named("A"), properties: { id: { type: "integer" } } };
+    expect(rows(beside)).toEqual([
+      ["a", "string", true],
+      ["id", "integer", false],
+    ]);
+    expect(exampleOf({ ...beside, nullable: true })).toEqual({ a: "string", id: 0 });
+    // Through another name too.
+    expect(exampleOf(named("Alias"))).toEqual({ a: "string", b: "string" });
+    // A description alone goes over the named schema's.
+    const said = { properties: { x: { ...named("A"), description: "Mine." } } };
+    expect(fields(said)[0]).toMatchObject({ type: "A", description: "Mine." });
+  });
+
+  it("ends on a $ref to itself", () => {
+    const { exampleOf, fields } = reads({
+      Loop: named("Loop"),
+      Round: { ...named("Round"), properties: { a: text } },
+    });
+    expect(exampleOf(named("Loop"))).toBeNull();
+    expect(exampleOf(named("Round"))).toEqual({ a: "string" });
+    expect(fields(named("Loop"))).toEqual([]);
+  });
+
+  it("fits a oneOf and an anyOf beside each other", () => {
+    const { exampleOf } = reads({});
+    const [a, b, c] = [{ const: "a" }, { const: "b" }, { enum: ["c", "d"] }];
+    expect(exampleOf({ oneOf: [a, b], anyOf: [c, b] })).toBe("b");
+    expect(exampleOf({ oneOf: [a, b] })).toBe("a");
+  });
+
+  it("reads a schema that many others share once", () => {
+    const levels = 60;
+    const { exampleOf } = reads(
+      Object.fromEntries([
+        ["L0", A],
+        ...Array.from({ length: levels }, (_, index) => {
+          const below = named(`L${index}`);
+          return [`L${index + 1}`, { allOf: [below, { ...below }] }];
+        }),
+      ]),
+    );
+    // Reading it once for each time it is named would be 2^60 times.
+    expect(exampleOf(named(`L${levels}`))).toEqual({ a: "string" });
+  });
+
+  it("keeps a property called __proto__", () => {
+    const { exampleOf, fields } = reads({});
+    const part: Schema = JSON.parse('{"properties": {"__proto__": {"type": "string"}}}');
+    for (const schema of [part, { allOf: [part, A] }]) {
+      expect(fields(schema)[0]?.name).toBe("__proto__");
+      expect(Object.keys(Object(exampleOf(schema)))[0]).toBe("__proto__");
+    }
+  });
+
+  it("lists the fields of every member of a union, however many and however deep", () => {
+    const { fields, exampleOf } = reads({
+      A,
+      B,
+      C,
+      AB: { oneOf: [named("A"), named("B")] },
+      Lists: {
+        oneOf: [
+          { type: "array", items: named("A") },
+          { type: "array", items: named("B") },
+        ],
+      },
+    });
+    const inside = (data: object) => {
+      const [field] = fields({ oneOf: [{ properties: { data } }, { properties: { data } }] });
+      return [
+        field?.type,
+        field?.children.map(({ name, required }) => `${name}${required ? "!" : ""}`),
+      ];
+    };
+    const each = (...data: object[]) => {
+      const [field] = fields({
+        oneOf: data.map((one) => ({ type: "object", properties: { data: one } })),
+      });
+      return [
+        field?.type,
+        field?.children.map(({ name, required }) => `${name}${required ? "!" : ""}`),
+      ];
+    };
+    expect(each(named("A"), named("B"), named("C"))).toEqual(["A | B | C", ["a", "b", "c"]]);
+    expect(each(A, B, C)).toEqual(["object", ["a", "b", "c"]]);
+    expect(inside({ oneOf: [named("AB"), named("C")] })).toEqual(["AB | C", ["a", "b", "c"]]);
+    expect(inside(named("Lists"))).toEqual(["Lists", ["a", "b"]]);
+    const both = { type: "object", required: ["a", "id"], properties: { a: text, id: text } };
+    expect(each(both, A, { allOf: [named("A")] })).toEqual(["object | A", ["a!", "id"]]);
+    expect(each(text, { type: ["string", "null"] }, { type: ["string", "null"] })).toEqual([
+      "string | null",
+      [],
+    ]);
+    // An example is of one member, and not a mix of them.
+    expect(exampleOf(named("AB"))).toEqual({ a: "string" });
+    expect(exampleOf({ properties: { x: text }, oneOf: [named("AB"), named("C")] })).toEqual({
+      x: "string",
+      a: "string",
+    });
+  });
+
+  it("leaves a property of a union out only when every member marks it", () => {
+    const { fields, exampleOf } = reads({});
+    const marked = { type: "string", readOnly: true };
+    const all = withIds(marked, { type: "integer", readOnly: true });
+    expect(fields(all, "readOnly").map(({ name }) => name)).toEqual(["name"]);
+    const some = withIds(marked, { type: "integer" });
+    expect(fields(some, "readOnly").map(({ name, type }) => [name, type])).toEqual([
+      ["id", "string | integer"],
+      ["name", "string"],
+    ]);
+    const enums = withIds({ type: "string", enum: ["a"] }, { type: "string", enum: ["b", "a"] });
+    expect(fields(enums)[0]?.values).toEqual(["a", "b"]);
+    expect(exampleOf(enums)).toEqual({ id: "a", name: "string" });
+  });
+
+  it("knows a schema built on the union it is a member of", () => {
+    const { rows, exampleOf } = reads({
+      Pet: { type: "object", properties: { name: text }, oneOf: [named("Cat"), named("Dog")] },
+      Cat: { allOf: [named("Pet"), { properties: { claws: text } }] },
+      Dog: { allOf: [named("Pet"), { properties: { bark: text } }] },
+    });
+    const namesIn = (schema: Schema) => rows(schema).map(([name]) => name);
+    expect(namesIn(named("Cat"))).toEqual(["name", "claws"]);
+    expect(namesIn(named("Pet"))).toEqual(["name", "claws", "bark"]);
+    expect(exampleOf(named("Dog"))).toEqual({ name: "string", bark: "string" });
+    expect(exampleOf(named("Pet"))).toEqual({ name: "string", claws: "string" });
+  });
+
+  it("ends on unions that name each other without end", () => {
+    const around = Array.from({ length: 12 }, (_, index) => named(`U${index}`));
+    const { fields, exampleOf } = reads({
+      A,
+      B,
+      F: { allOf: [{ oneOf: [named("F"), named("A")] }, { oneOf: [named("F"), named("B")] }] },
+      X: { oneOf: [{ allOf: [named("X"), { minLength: 1 }] }, text] },
+      ...Object.fromEntries(around.map((_, index) => [`U${index}`, { anyOf: around }])),
+      ...Object.fromEntries(
+        around.map((_, index) => [
+          `V${index}`,
+          {
+            anyOf: around.map((_one, other) => ({
+              allOf: [named(`V${other}`), { minLength: other }],
+            })),
+          },
+        ]),
+      ),
+    });
+    for (const name of ["F", "X", "U0", "V0"]) {
+      const schema = { allOf: [named(name)], description: "d" };
+      expect(fields({ properties: { v: schema } })[0]?.values).toEqual([]);
+      expect(fields(schema).length).toBeLessThan(3);
+    }
+    expect(exampleOf({ allOf: [named("F")], description: "d" })).toEqual({
+      a: "string",
+      b: "string",
+    });
+    expect(exampleOf({ allOf: [named("X")], description: "d" })).toBe("string");
+    expect(exampleOf(named("U0"))).toBeNull();
+    expect(exampleOf(named("V0"))).toBeNull();
+  });
+
+  it("reads a list of no values as none", () => {
+    const { exampleOf, fields } = reads({ Kind: { type: ["string", "null"], enum: ["a", null] } });
+    const schema = { properties: { kind: { type: "string", enum: [], allOf: [named("Kind")] } } };
+    expect(exampleOf(schema)).toEqual({ kind: "a" });
+    expect(fields(schema)[0]?.values).toEqual(["a"]);
   });
 
   it("ends on a union that holds itself", () => {

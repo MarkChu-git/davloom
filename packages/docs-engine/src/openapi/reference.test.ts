@@ -16,6 +16,42 @@ const body = (media: object) =>
   }).operations[0]?.body;
 const text = '{"q": 1}';
 
+const content = (example: unknown) => ({
+  "application/json": {
+    schema: { type: ["string", "null"], example: "x" },
+    ...(example === undefined ? {} : { example }),
+  },
+});
+
+const page = (required: boolean) =>
+  readOpenApi({
+    paths: {
+      "/x": {
+        get: {
+          parameters: [
+            { name: "page", in: "query", required, schema: { type: "integer", default: 2 } },
+          ],
+        },
+      },
+    },
+  }).operations[0]?.exampleQuery;
+
+const readWith = (example: unknown, examples = {}) =>
+  readOpenApi(
+    {
+      paths: {
+        "/x": {
+          post: {
+            operationId: "x",
+            requestBody: { content: content(example) },
+            responses: { "200": { content: content(example) } },
+          },
+        },
+      },
+    },
+    { examples },
+  ).operations[0];
+
 describe("the operations of a document", () => {
   it("are all there, grouped by their first tag in the order of the document's tags", () => {
     expect(
@@ -141,9 +177,29 @@ describe("the operations of a document", () => {
     expect(body({ schema: { type: "object" }, example: "{q" })?.example).toBe("{q");
     expect(body({ schema: { type: "integer" }, example: "3" })?.example).toBe("3");
     expect(body({ schema: { type: "string" }, example: text })?.example).toBe(text);
+    const list = { type: "array", items: { type: "string" } };
+    expect(body({ schema: list, example: '["a"]' })?.example).toEqual(["a"]);
+    expect(body({ schema: { oneOf: [list, { type: "string" }] }, example: "[1]" })?.example).toBe(
+      "[1]",
+    );
     // Any JSON: a body all the same, of which an object is shown.
     expect(body({ schema: {} })).toMatchObject({ type: "any", example: {} });
     expect(body({})).toMatchObject({ type: "any", example: {} });
+  });
+
+  it("keep null as the example it is, of the document and of the host", () => {
+    const shown = (one: ReturnType<typeof readWith>) => [
+      one?.body?.example,
+      one?.responses[0]?.example,
+    ];
+    expect(shown(readWith(null))).toEqual([null, null]);
+    expect(shown(readWith(undefined))).toEqual(["x", "x"]);
+    expect(shown(readWith("y", { x: { body: null, response: null } }))).toEqual([null, null]);
+  });
+
+  it("write the default of a parameter only where the call must have it", () => {
+    expect(page(true)).toEqual({ page: "page=2" });
+    expect(page(false)).toEqual({});
   });
 
   it("leave out what an extension says among the answers, and JSON nothing is said of", () => {
@@ -217,7 +273,15 @@ describe("the address of an operation", () => {
     expect(around("getPet")).toEqual([undefined, "savePet"]);
     expect(around("listOrders")).toEqual(["addPhoto", "placeOrder"]);
     expect(around("health")).toEqual(["placeOrder", undefined]);
-    expect(reference.neighbours({ ...operation("health"), id: "gone" })).toEqual({
+    // An operation without an id is called by its method and path, which another may have as its id.
+    const alike = readOpenApi({
+      paths: { "/x": { get: {} }, "/y": { get: { operationId: "get/x" } } },
+    });
+    expect(alike.operations.map((one) => alike.neighbours(one).previous?.path)).toEqual([
+      undefined,
+      "/x",
+    ]);
+    expect(reference.neighbours({ ...operation("health"), slug: "gone" })).toEqual({
       previous: undefined,
       next: undefined,
     });

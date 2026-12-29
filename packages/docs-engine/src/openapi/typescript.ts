@@ -1,10 +1,12 @@
 import {
   isRecord,
+  isOnlySaid,
   listOf,
   normal,
   recordOf,
   refName,
   textOf,
+  without,
   type Schema,
   type SchemaReader,
 } from "./schema";
@@ -28,10 +30,10 @@ const comment = (text: string, indent: string): string =>
 
 /** Names a type cannot have: TypeScript's own words in a module, and `Record`, which types use. */
 const RESERVED = new Set(
-  `any await bigint boolean break case catch class const continue debugger default delete do else
-  enum export extends false finally for function if implements import in instanceof interface let
-  never new null number object package private protected public return static string super switch
-  symbol this throw true try typeof undefined unknown var void while with yield Record`.split(
+  `any as await bigint boolean break case catch class const continue debugger default delete do else
+  enum export extends false finally for function if implements import in infer instanceof interface keyof let
+  never new null number object package private protected public readonly return static string super switch
+  symbol this throw true try typeof undefined unique unknown var void while with yield Record`.split(
     /\s+/,
   ),
 );
@@ -72,6 +74,11 @@ class Writer {
   type(schema: Schema, indent = "", isRoot = false): string {
     const ref = textOf(schema["$ref"]);
     if (ref !== undefined) {
+      const beside = without(schema, "$ref", "nullable");
+      if (!isOnlySaid(beside)) {
+        const type = this.type({ allOf: [{ $ref: ref }, beside] }, indent);
+        return schema["nullable"] === true ? `${bracketed(type)} | null` : type;
+      }
       const name = this.nameOf(ref, isRoot);
       return schema["nullable"] === true ? `${name} | null` : name;
     }
@@ -88,12 +95,14 @@ class Writer {
           return any === undefined && some === undefined ? type : bracketed(type);
         }),
         ...(rest["properties"] === undefined ? [] : [this.object(rest, indent)]),
+        ...(listOf(rest["enum"]).length === 0 ? [] : [bracketed(this.type(rest, indent))]),
         ...(union === ""
           ? []
           : [parts.length > 0 || rest["properties"] !== undefined ? bracketed(union) : union]),
       ];
       const types = unique(all).filter((type) => type !== "unknown");
-      return types.length === 0 ? "unknown" : types.join(" & ");
+      // Parts that only narrow a type, such as to a format, leave the type written beside them.
+      return types.length === 0 ? this.type(rest, indent) : types.join(" & ");
     }
     const values = listOf(own["enum"]);
     if (values.length > 0) {
@@ -166,18 +175,20 @@ export const typeScriptOf = (
   { describe = (text) => text }: TypeScriptOptions = {},
 ): string => {
   const writer = new Writer(name, describe);
-  // A named schema keeps its name; one that may also be null is a type of its own.
-  const root = writer.type(schema, "", schema["nullable"] !== true);
+  // A named schema keeps its name; one that asks more, or may be null, is a type of its own.
+  const isNamed = isOnlySaid(without(schema, "$ref"));
+  const root = writer.type(schema, "", isNamed);
   const [first] = writer.named.values();
   const declarations = first === root ? [] : [`export type ${name} = ${root};`];
   // A Map lists what is added while it is read, so this ends once no schema names a new one.
   for (const [ref, named] of writer.named) {
-    const target = reader.resolve({ $ref: ref });
+    const target = reader.pointedTo(ref);
     const type = writer.type(target);
     // Only an object of its own is an interface; a union or a mix of objects is a type.
     const own = normal(target);
     const isInterface =
-      type.startsWith("{") && own["anyOf"] === undefined && own["allOf"] === undefined;
+      type.startsWith("{") &&
+      ["$ref", "anyOf", "allOf", "enum"].every((key) => own[key] === undefined);
     declarations.push(
       `${writer.said(target, "")}${isInterface ? `export interface ${named} ${type}` : `export type ${named} = ${type};`}`,
     );

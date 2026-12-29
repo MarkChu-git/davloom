@@ -81,7 +81,7 @@ const ANNOTATIONS = new Set([
 ]);
 const isAnnotation = (key: string): boolean => ANNOTATIONS.has(key) || key.startsWith("x-");
 /** Whether a schema only says something, and lets any value through. */
-const isOnlySaid = (schema: Schema): boolean => Object.keys(schema).every(isAnnotation);
+export const isOnlySaid = (schema: Schema): boolean => Object.keys(schema).every(isAnnotation);
 
 /** The example values a schema can give, which are of the whole value and not of a part of it. */
 const EXAMPLES = ["examples", "example", "default"] as const;
@@ -93,7 +93,10 @@ const EXAMPLES = ["examples", "example", "default"] as const;
 export const normal = (schema: Schema): Schema => {
   const { nullable, oneOf, const: only, ...rest } = schema;
   let next: Schema = rest;
-  if (oneOf !== undefined) next = { ...next, anyOf: [...listOf(next["anyOf"]), ...listOf(oneOf)] };
+  if (oneOf !== undefined) {
+    const any = listOf(next["anyOf"]);
+    next = { ...next, anyOf: any.length === 0 ? listOf(oneOf) : bothUnions(any, listOf(oneOf)) };
+  }
   if ("const" in schema) next = { type: typeOfValue(only), ...next, enum: [only] };
   const types = listOf(next["type"]).map(String);
   if (types.length === 1) next = { ...next, type: types[0] };
@@ -123,7 +126,8 @@ export const normal = (schema: Schema): Schema => {
 /** The members of an `anyOf`, or none. */
 const membersOf = (schema: Schema): readonly Schema[] => listOf(schema["anyOf"]).map(recordOf);
 
-const without = (schema: Schema, ...keys: readonly string[]): Schema =>
+/** The schema without some of what it says. */
+export const without = (schema: Schema, ...keys: readonly string[]): Schema =>
   Object.fromEntries(Object.entries(schema).filter(([key]) => !keys.includes(key)));
 
 /** What makes a schema more than one simple value: two of these cannot be laid over each other. */
@@ -137,12 +141,24 @@ const both = (a: Schema, b: Schema): Schema => {
   return { ...a, ...b, ...(values.length > 0 ? { enum: values } : {}) };
 };
 
+/** The values a schema itself allows, or none when it does not list them. */
+const listedOf = (schema: Json): readonly Json[] =>
+  "const" in recordOf(schema) ? [recordOf(schema)["const"]] : listOf(recordOf(schema)["enum"]);
+
+/** Whether no value fits both schemas, as far as the values they list say. */
+const isApart = (a: Json, b: Json): boolean => {
+  const [some, others] = [listedOf(a), listedOf(b)];
+  return some.length > 0 && others.length > 0 && !some.some((value) => others.includes(value));
+};
+
 /** Two unions that both hold, as one: each member of the one with each of the other. */
 const MAX_MEMBERS = 32;
 const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] =>
   a.length * b.length > MAX_MEMBERS
     ? [...a, ...b]
-    : a.flatMap((one) => b.map((other) => ({ allOf: [one, other] })));
+    : a.flatMap((one) =>
+        b.filter((other) => !isApart(one, other)).map((other) => ({ allOf: [one, other] })),
+      );
 
 /**
  * The parts of an `allOf` as one schema, the last part being what is written beside it. An example
@@ -156,23 +172,28 @@ const combined = (parts: readonly Schema[]): Schema => {
     const isPartial = isShared && index < parts.length - 1 && !isOnlySaid(part);
     for (const [key, value] of Object.entries(part)) {
       const known = merged[key];
-      if (isPartial && EXAMPLES.some((name) => name === key)) {
-        Object.assign(hints, recordOf(key === "examples" ? listOf(value)[0] : value));
+      const said = key === "examples" ? listOf(value)[0] : value;
+      if (isPartial && EXAMPLES.some((name) => name === key) && typeof said === "object") {
+        Object.assign(hints, recordOf(said));
       } else if (key === "properties") {
-        const properties: Record<string, Json> = { ...recordOf(known) };
+        const properties = new Map(Object.entries(recordOf(known)));
         for (const [name, property] of Object.entries(recordOf(value))) {
-          properties[name] = Object.hasOwn(properties, name)
-            ? both(recordOf(properties[name]), recordOf(property))
-            : property;
+          const before = properties.get(name);
+          properties.set(
+            name,
+            before === undefined ? property : both(recordOf(before), recordOf(property)),
+          );
         }
-        merged[key] = properties;
+        merged[key] = Object.fromEntries(properties);
       } else if (key === "required") {
         merged[key] = [...new Set([...listOf(known), ...listOf(value)])];
       } else if (key === "anyOf" && known !== undefined) {
         merged[key] = bothUnions(listOf(known), listOf(value));
       } else if (key === "enum") {
         const shared = listOf(value).filter((item) => listOf(known).includes(item));
-        merged[key] = shared.length > 0 ? shared : value;
+        // A list of no values, which some documents have, asks nothing.
+        const asked = listOf(value).length > 0 ? value : (known ?? value);
+        merged[key] = shared.length > 0 ? shared : asked;
       } else if (key !== "additionalProperties" || !isRecord(known)) {
         merged[key] = value;
       }
@@ -189,6 +210,15 @@ const combined = (parts: readonly Schema[]): Schema => {
   });
   return hinted.length === 0 ? merged : { ...merged, properties: Object.fromEntries(hinted) };
 };
+
+/** The value a schema itself gives for an example, or `undefined`. */
+const shownBy = (schema: Schema): Json =>
+  [
+    listOf(schema["examples"])[0],
+    schema["example"],
+    schema["default"],
+    listOf(schema["enum"])[0],
+  ].find((value) => value !== undefined);
 
 /** A number as near to 0 as the schema's limits let it be. */
 const numberOf = (schema: Schema): number => {
@@ -250,8 +280,12 @@ export type Omit = "readOnly" | "writeOnly";
 export interface SchemaReader {
   /** What a `$ref` points to, through any number of them, or the object itself. */
   readonly resolve: (schema: Schema) => Schema;
+  /** What one `$ref` names, as it is written there. */
+  readonly pointedTo: (ref: string) => Schema;
   /** The type of a schema as the reference writes it. */
   readonly typeOf: (schema: Schema) => string;
+  /** Whether a text can be a value of the schema. */
+  readonly isText: (schema: Schema) => boolean;
   /**
    * The fields of a schema, such as a request body or an answer. `omit` leaves out the properties
    * marked so: a request sends no `readOnly` one, and an answer holds no `writeOnly` one.
@@ -265,6 +299,15 @@ export interface SchemaReader {
    */
   readonly exampleOf: (schema: Schema, omit?: Omit) => unknown;
 }
+
+/** A schema a value can be of, and the `$ref`s that led to it. */
+interface Leaf {
+  readonly schema: Schema;
+  readonly refs: readonly string[];
+}
+
+/** How many schemas are looked at to take one union apart, for unions that never end. */
+const MAX_STEPS = 256;
 
 export const createSchemaReader = (document: Json): SchemaReader => {
   const resolve = (schema: Schema): Schema => {
@@ -294,12 +337,32 @@ export const createSchemaReader = (document: Json): SchemaReader => {
     return members.length === 0 ? beside : { ...own, anyOf: members };
   };
 
+  // How often a schema was found within itself and left there.
+  let cuts = 0;
+
   const flatOf = (schema: Schema, seen: readonly Json[]): Schema => {
-    const own = resolve(schema);
-    const { allOf, nullable, ...rest } = own;
-    if (allOf === undefined) return normal(own);
+    const ref = textOf(schema["$ref"]);
+    if (ref !== undefined) {
+      const { $ref: _ref, ...said } = schema;
+      const target = recordOf(pointedTo(document, ref));
+      if (seen.includes(target)) {
+        cuts += 1;
+        return normal(said);
+      }
+      const within = [...seen, target];
+      const named = flat(target, within);
+      // What only says something goes over what the `$ref` names; what asks something is asked too.
+      if (isOnlySaid(without(said, "nullable"))) return normal({ ...named, ...said });
+      const merged = combined([core(named, within), core(normal(said), within)]);
+      return said["nullable"] === true ? normal({ ...merged, nullable: true }) : merged;
+    }
+    const { allOf, nullable, ...rest } = schema;
+    if (allOf === undefined) return normal(schema);
     const beside = normal(rest);
-    if (seen.includes(allOf)) return beside;
+    if (seen.includes(allOf)) {
+      cuts += 1;
+      return beside;
+    }
     const within = [...seen, allOf];
     const parts = listOf(allOf).map((part) => flat(recordOf(part), within));
     const merged = combined([...parts.map((part) => core(part, within)), core(beside, within)]);
@@ -314,11 +377,12 @@ export const createSchemaReader = (document: Json): SchemaReader => {
   const flats = new WeakMap<Schema, Schema>();
   /** The schema behind any `$ref`, its `allOf` merged into one and its ways of writing brought to one. */
   const flat = (schema: Schema, seen: readonly Json[] = []): Schema => {
-    if (seen.length > 0) return flatOf(schema, seen);
     const known = flats.get(schema);
     if (known !== undefined) return known;
+    const before = cuts;
     const made = flatOf(schema, seen);
-    flats.set(schema, made);
+    // One left short by what it was found within is not the schema on its own.
+    if (seen.length === 0 || cuts === before) flats.set(schema, made);
     return made;
   };
 
@@ -338,84 +402,176 @@ export const createSchemaReader = (document: Json): SchemaReader => {
   const isOmitted = (schema: Schema, omit: Omit | undefined): boolean =>
     omit !== undefined && flat(schema)[omit] === true;
 
-  /** The values a schema allows: its own, or those of its members when each allows only some. */
-  const valuesOf = (schema: Schema, seen: readonly string[] = []): readonly Json[] => {
-    const own = listOf(schema["enum"]);
-    if (own.length > 0) return own;
-    const members = membersOf(schema)
-      .filter((member) => !isNull(member) && !refsOf(member).some((ref) => seen.includes(ref)))
-      .map((member) => valuesOf(flat(member), [...seen, ...refsOf(member)]));
-    return members.some((values) => values.length === 0) ? [] : [...new Set(members.flat())];
+  /** The names a schema is written with: its `$ref`, or those its `allOf` puts together. */
+  const namesOf = (schema: Schema): readonly string[] => {
+    const ref = textOf(schema["$ref"]);
+    return ref === undefined ? listOf(schema["allOf"]).map(recordOf).flatMap(namesOf) : [ref];
   };
 
-  /** The schema of a property that two members of a union have: what either of them lets through. */
-  const either = (a: Schema, b: Schema): Schema => {
-    if (a === b) return a;
-    const isObject = [a, b].some((side) => side["$ref"] === undefined && side["properties"]);
-    if (isObject || typeOf(a) !== typeOf(b)) {
-      const description = a["description"] ?? b["description"];
-      return { ...(description === undefined ? {} : { description }), anyOf: [a, b] };
+  const walked = (schema: Schema, isEnd: (schema: Schema) => boolean): readonly Leaf[] => {
+    const visited = new Set<string>();
+    let steps = 0;
+    const walk = (
+      part: Schema,
+      refs: readonly string[],
+      path: readonly string[],
+    ): readonly Leaf[] => {
+      steps += 1;
+      const own = flat(part);
+      if (steps > MAX_STEPS || isNull(own)) return [];
+      const inner = core(own);
+      const members = membersOf(inner);
+      const ref = textOf(part["$ref"]);
+      const within = ref === undefined ? refs : [...refs, ref];
+      if (members.length === 0 || isEnd(inner)) return [{ schema: inner, refs: within }];
+      const names = [...path, ...namesOf(part)];
+      const rest = without(inner, "anyOf");
+      // A schema that is one of the union it asks for fits that union by being itself.
+      const isItself = members.some((member) => names.includes(textOf(member["$ref"]) ?? ""));
+      if (isItself && rest["properties"] !== undefined) return [{ schema: rest, refs: within }];
+      return members
+        .filter((member) => !namesOf(member).some((name) => names.includes(name)))
+        .flatMap((member) => {
+          const name = textOf(member["$ref"]);
+          if (!isOnlySaid(rest)) {
+            const led = name === undefined ? within : [...within, name];
+            return walk({ allOf: [rest, member] }, led, names);
+          }
+          // Named a second time, it would only give the same again.
+          if (name !== undefined && visited.has(name)) return [];
+          if (name !== undefined) visited.add(name);
+          return walk(member, within, names);
+        });
+    };
+    return walk(schema, [], []);
+  };
+
+  /** What `make` gives for a schema, kept for the next time it is asked. */
+  const keptFor = <T>(make: (schema: Schema) => T): ((schema: Schema) => T) => {
+    const known = new WeakMap<Schema, { readonly value: T }>();
+    return (schema) => {
+      const made = known.get(schema) ?? { value: make(schema) };
+      known.set(schema, made);
+      return made.value;
+    };
+  };
+
+  /**
+   * The schemas a value of this one can be of, none of them a union or null: the schema itself, or
+   * the members of its unions, however deep, each with what is asked beside the union.
+   */
+  const leavesOf = keptFor((schema) => walked(schema, () => false));
+  /** The same, but a union that gives an example of its own is not taken apart. */
+  const shownLeavesOf = keptFor((schema) =>
+    walked(schema, (inner) => shownBy(inner) !== undefined),
+  );
+
+  /** The values a schema allows: its own, or those of its members when each allows only some. */
+  const valuesOf = (schema: Schema): readonly Json[] => {
+    const own = listOf(withoutNull(schema)["enum"]);
+    if (own.length > 0) return own;
+    const values = leavesOf(schema).map((leaf) => listOf(leaf.schema["enum"]));
+    return values.some((list) => list.length === 0) ? [] : [...new Set(values.flat())];
+  };
+
+  /** The members of a union written in place, and of those within it, or the schema itself. */
+  const writtenOf = (schema: Schema): readonly Schema[] => {
+    const own = normal(schema);
+    const members = membersOf(own);
+    return schema["$ref"] === undefined && members.length > 0 && isOnlySaid(without(own, "anyOf"))
+      ? members.flatMap(writtenOf)
+      : [own];
+  };
+
+  const isSimple = (schema: Schema): boolean => PARTS.every((key) => schema[key] === undefined);
+
+  /** What any of several schemas lets through: how the members of a union have one property. */
+  const anyOfThem = (schemas: readonly Schema[]): Schema => {
+    const different = [...new Set(schemas)];
+    const [only] = different;
+    if (only === undefined || different.length === 1) return normal(only ?? {});
+    const kinds: Schema[] = [];
+    for (const next of different.flatMap(writtenOf)) {
+      const index = kinds.findIndex(
+        (kind) =>
+          (kind["$ref"] !== undefined && kind["$ref"] === next["$ref"]) ||
+          (isSimple(kind) && isSimple(next) && typeOf(kind) === typeOf(next)),
+      );
+      const kind = kinds[index];
+      if (kind === undefined) {
+        kinds.push(next);
+        continue;
+      }
+      const [some, others] = [listOf(kind["enum"]), listOf(next["enum"])];
+      kinds[index] =
+        some.length > 0 && others.length > 0
+          ? { ...kind, enum: [...new Set([...some, ...others])] }
+          : without(kind, "enum");
     }
-    const [first, second] = [listOf(a["enum"]), listOf(b["enum"])];
-    return first.length > 0 && second.length > 0
-      ? { ...a, enum: [...new Set([...first, ...second])] }
-      : without(a, "enum");
+    const said = Object.entries(normal(only)).filter(
+      ([key]) =>
+        isAnnotation(key) &&
+        (!key.endsWith("Only") || different.every((schema) => schema[key] === true)),
+    );
+    const description = different.map((schema) => schema["description"]).find(textOf);
+    return {
+      ...Object.fromEntries(said),
+      ...(description === undefined ? {} : { description }),
+      ...(kinds.length === 1
+        ? without(kinds[0] ?? {}, "description", "readOnly", "writeOnly")
+        : { anyOf: kinds }),
+    };
   };
 
   interface Properties {
     readonly properties: Readonly<Record<string, Schema>>;
     readonly required: readonly string[];
   }
-  const known = new WeakMap<Schema, Properties>();
 
-  /** An object schema's properties, merging those of the members of an `anyOf` of objects. */
-  const propertiesOf = (schema: Schema): Properties => {
-    const kept = known.get(schema);
-    if (kept !== undefined) return kept;
-    const own = withoutNull(schema);
-    const members = membersOf(own)
-      .map(withoutNull)
-      .filter((member) => member["type"] === "object" || member["properties"] !== undefined);
-    const shared = new Map<string, Schema>();
-    for (const member of members) {
-      for (const [name, value] of Object.entries(recordOf(member["properties"]))) {
-        const before = shared.get(name);
-        const next = normal(recordOf(value));
-        shared.set(name, before === undefined ? next : either(before, next));
+  /** An object schema's properties, or those of every object a union may be. */
+  const propertiesOf = keptFor((schema): Properties => {
+    const objects = leavesOf(schema)
+      .map((leaf) => leaf.schema)
+      .filter((leaf) => leaf["type"] === "object" || leaf["properties"] !== undefined);
+    const found = new Map<string, Schema[]>();
+    for (const object of objects) {
+      for (const [name, value] of Object.entries(recordOf(object["properties"]))) {
+        const before = found.get(name);
+        if (before === undefined) found.set(name, [recordOf(value)]);
+        else before.push(recordOf(value));
       }
     }
-    const properties = new Map<string, Schema>();
-    for (const [name, value] of Object.entries(recordOf(own["properties"]))) {
-      const property = normal(recordOf(value));
-      const other = shared.get(name);
-      properties.set(name, other === undefined ? property : both(property, other));
-    }
-    for (const [name, property] of shared) {
-      if (!properties.has(name)) properties.set(name, property);
-    }
-    const requiredBy = (source: Schema) => listOf(source["required"]).map(String);
-    // A property is sure to be there when the object itself or every one of its members asks for it.
-    const byAll = members
-      .map(requiredBy)
-      .reduce<readonly string[] | undefined>(
-        (all, names) => (all === undefined ? names : all.filter((name) => names.includes(name))),
-        undefined,
-      );
-    const made = {
-      properties: Object.fromEntries(properties),
-      required: [...requiredBy(own), ...(byAll ?? [])],
+    // A property is sure to be there when every one of the objects asks for it.
+    const [first = [], ...others] = objects.map((object) => listOf(object["required"]).map(String));
+    return {
+      properties: Object.fromEntries(
+        [...found].map(([name, schemas]) => [name, anyOfThem(schemas)]),
+      ),
+      required: first.filter((name) => others.every((names) => names.includes(name))),
     };
-    known.set(schema, made);
-    return made;
-  };
+  });
 
-  const typeOf = (schema: Schema): string => {
+  /** What a list holds, one of several lists too, or the schema itself. */
+  const heldBy = keptFor((schema): Schema => {
+    const leaves = leavesOf(schema).map((leaf) => leaf.schema);
+    if (leaves.every((leaf) => leaf["type"] !== "array")) return schema;
+    const held = leaves.map((leaf) => (leaf["type"] === "array" ? recordOf(leaf["items"]) : leaf));
+    const [only] = held;
+    return held.length === 1 && only !== undefined ? only : { anyOf: held };
+  });
+
+  /** The types a schema is any of. */
+  const typesOf = (schema: Schema): readonly string[] => {
     const ref = textOf(schema["$ref"]);
-    if (ref !== undefined && schema["nullable"] !== true) return refName(ref);
-    if (ref !== undefined) return `${refName(ref)} | null`;
+    if (ref !== undefined) return [refName(ref), ...(schema["nullable"] === true ? ["null"] : [])];
+    const members = membersOf(normal(schema));
+    return members.length > 0 ? members.flatMap(typesOf) : [oneTypeOf(schema)];
+  };
+  const typeOf = (schema: Schema): string => [...new Set(typesOf(schema))].join(" | ");
+
+  /** The type of a schema that is no union and has no name. */
+  const oneTypeOf = (schema: Schema): string => {
     const own = normal(schema);
-    const members = membersOf(own);
-    if (members.length > 0) return [...new Set(members.map(typeOf))].join(" | ");
     const parts = listOf(own["allOf"]).map(recordOf);
     if (parts.length > 0) {
       // A part that only adds properties or a description has no name to show beside one that has.
@@ -445,7 +601,6 @@ export const createSchemaReader = (document: Json): SchemaReader => {
     omit: Omit | undefined,
   ): Field => {
     const inner = withoutNull(schema);
-    const target = inner["type"] === "array" ? withoutNull(recordOf(inner["items"])) : inner;
     const refs = refsOf(schema);
     // A schema within itself is named, and not listed again.
     const isCyclic = refs.some((ref) => seen.includes(ref));
@@ -454,9 +609,11 @@ export const createSchemaReader = (document: Json): SchemaReader => {
       type: typeOf(schema),
       required,
       description: textOf(schema["description"]) ?? textOf(inner["description"]),
-      values: valuesOf(inner).map(String),
+      values: valuesOf(schema).map(String),
       children:
-        depth >= MAX_DEPTH || isCyclic ? [] : fieldsOf(target, depth + 1, [...seen, ...refs], omit),
+        depth >= MAX_DEPTH || isCyclic
+          ? []
+          : fieldsOf(heldBy(schema), depth + 1, [...seen, ...refs], omit),
     };
   };
 
@@ -468,7 +625,7 @@ export const createSchemaReader = (document: Json): SchemaReader => {
     omit: Omit | undefined,
   ): Field[] => {
     const own = withoutNull(schema);
-    const { properties, required } = propertiesOf(own);
+    const { properties, required } = propertiesOf(schema);
     const named = Object.entries(properties)
       .filter(([, property]) => !isOmitted(property, omit))
       .map(([name, property]) =>
@@ -487,32 +644,30 @@ export const createSchemaReader = (document: Json): SchemaReader => {
     before: readonly string[],
   ): unknown => {
     const inner = flat(schema);
-    const [given] = listOf(inner["examples"]);
+    const given = shownBy(inner);
     if (given !== undefined) return given;
-    if (inner["example"] !== undefined) return inner["example"];
-    if (inner["default"] !== undefined) return inner["default"];
-    const [value] = listOf(inner["enum"]);
-    if (value !== undefined) return value;
     const ref = textOf(schema["$ref"]);
     const seen = ref === undefined ? before : [...before, ref];
     const isCyclic = (part: Schema) => refsOf(part).some((name) => seen.includes(name));
-    const members = membersOf(inner).filter((member) => !isNull(member));
     // What stands for a thing within itself, whose example would only repeat it.
     const stop = (part: Schema): unknown => {
       if (withoutNull(part)["type"] === "array") return [];
       return mayBeNull(flat(part)) ? null : {};
     };
-    const first = members.find((member) => !isCyclic(member)) ?? members[0];
-    const isObject = inner["type"] === "object" || inner["properties"] !== undefined;
-    if (first !== undefined && !isObject) {
-      return isCyclic(first) ? null : exampleOf(first, omit, depth, seen);
-    }
-    if (isObject) {
-      if (depth >= MAX_DEPTH) return {};
-      const { anyOf: _anyOf, ...rest } = inner;
-      const { properties, required } = propertiesOf(
-        first === undefined ? inner : { allOf: [rest, first] },
+    if (membersOf(inner).length > 0) {
+      const leaves = shownLeavesOf(schema).filter(
+        ({ refs }) => !refs.some((name) => before.includes(name)),
       );
+      // Rather a member that is not a list of the same again.
+      const leaf =
+        leaves.find(({ schema: own, refs }) => !refsOf(own).some((name) => refs.includes(name))) ??
+        leaves[0];
+      if (leaf === undefined) return inner["type"] === "object" ? {} : null;
+      return exampleOf(leaf.schema, omit, depth, [...before, ...leaf.refs]);
+    }
+    if (inner["type"] === "object" || inner["properties"] !== undefined) {
+      if (depth >= MAX_DEPTH) return {};
+      const { properties, required } = propertiesOf(inner);
       const shown = Object.entries(properties)
         .filter(([, property]) => !isOmitted(property, omit))
         .filter(([name, property]) => required.includes(name) || !isCyclic(property));
@@ -551,16 +706,10 @@ export const createSchemaReader = (document: Json): SchemaReader => {
 
   return {
     resolve,
+    pointedTo: (ref) => recordOf(pointedTo(document, ref)),
     typeOf,
-    fields: (schema, omit) => {
-      const target = withoutNull(schema);
-      return fieldsOf(
-        target["type"] === "array" ? withoutNull(recordOf(target["items"])) : target,
-        1,
-        refsOf(schema),
-        omit,
-      );
-    },
+    isText: (schema) => leavesOf(schema).some((leaf) => leaf.schema["type"] === "string"),
+    fields: (schema, omit) => fieldsOf(heldBy(schema), 1, refsOf(schema), omit),
     field: (name, schema, required) => fieldOf(name, schema, required, MAX_DEPTH, [], undefined),
     exampleOf: (schema, omit) => exampleOf(schema, omit, 0, []),
   };
