@@ -101,8 +101,8 @@ export interface DocPageCrumb {
 export interface DocPageLink {
   readonly label: string;
   readonly href: string;
-  /** Opens in a new tab; the link has an icon, hidden from assistive technology, before its label. */
-  readonly icon: ReactNode;
+  /** Before the label. The link opens in a new tab; hide the icon from assistive technology. */
+  readonly icon?: ReactNode;
 }
 
 /** What draws the table of contents beside the page. */

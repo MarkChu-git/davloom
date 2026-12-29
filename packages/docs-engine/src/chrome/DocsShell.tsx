@@ -228,7 +228,7 @@ export interface DocsBrand {
   /** The address of the home page, in the language of the page. */
   readonly href: string;
   /** The site's mark, shown before the name. */
-  readonly logo: ReactNode;
+  readonly logo?: ReactNode;
 }
 
 /**

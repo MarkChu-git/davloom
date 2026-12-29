@@ -20,6 +20,9 @@
     // React Bits' BranchedMenu as published (apps/site/THIRD_PARTY.md); it is not ours to rewrite.
     "apps/site/src/effects/BranchedMenu.tsx",
     ".claude/**",
+    // No workspace, so its packages are not installed and the type-aware rules read `any`. The check
+    // of the docs engine's package type-checks and builds it.
+    "examples/**",
     "packages/ui/src/themes/davloom.js",
     "packages/ui/src/themes/davloom.d.ts",
     "packages/ui/src/themes/davloom.css.d.ts",
