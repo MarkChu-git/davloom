@@ -52,7 +52,7 @@ Open **PowerShell**.
 
 ## Steps
 
-Each heading in the container is a step.
+Each heading of the highest level in the container is a step. A smaller heading stays inside its step.
 
 ```md example
 :::steps

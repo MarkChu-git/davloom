@@ -45,7 +45,7 @@ What a host needs besides its content:
 `bun run build` writes the package to `dist/`: the compiled modules, their types, `styles.css` and a
 manifest. `bun run test:package` also packs it, puts it in a copy of the example outside this
 repository, builds and type-checks that site and reads its pages. With
-`bun scripts/check.ts --keep=<directory>` the site stays there. In this repository the engine is used
+`bun scripts/check.ts --keep=<directory>` the site stays there, with its packages installed from npm. In this repository the engine is used
 from its source, which a host compiles with StyleX, and `./heading-anchor.css` is a sheet of its own.
 
 ## What it renders

@@ -6,15 +6,16 @@ You need [Bun](https://bun.sh). The site you start from is this one.
 ### Copy the site
 
 The engine is not on npm yet, so you need a copy of its repository. From its root, run these after
-`bun install`. They build the engine and put this site, with the engine in it, in the directory you
-name:
+`bun install`. They build the engine, copy this site to the directory you name and install its
+packages there:
 
 ```bash
 bun run --filter @davloom/docs-engine build
 bun packages/docs-engine/scripts/check.ts --keep=/tmp/docs-site
 ```
 
-The site uses the packages that are installed in the repository, so keep the repository where it is.
+The engine is in the site as `docs-engine.tgz`, so keep that file. The site no longer needs the
+repository.
 
 ### Run it
 
@@ -24,8 +25,7 @@ In the directory of the site:
 bun --bun run dev
 ```
 
-Open the address it prints. A change to a page shows as soon as you save the file. While the packages
-are those of the repository, formulas have a plain font here. The built site has the right one.
+Open the address it prints. A change to a page shows as soon as you save the file.
 
 ### Name it
 

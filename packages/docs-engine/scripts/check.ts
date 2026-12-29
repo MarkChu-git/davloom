@@ -1,8 +1,8 @@
 // Installs the built package in a copy of `examples/docs-site` outside the repository, builds that
 // site as a stranger would, with no StyleX and nothing else of this repository, and reads its pages.
-// `--keep=<directory>`, a new or an empty one, leaves the site there, for `bun --bun run dev` or a
-// look at `dist/client`.
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
+// `--keep=<directory>`, a new or an empty one, leaves the site there with the packed engine in
+// `docs-engine.tgz` and every other package installed from npm, so it needs this repository no more.
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,8 @@ const REPOSITORY = fileURLToPath(new URL("../../..", import.meta.url));
 const INSTALLED = ["packages/docs-engine", "apps/site", "packages/ui", "."].map((path) =>
   join(REPOSITORY, path, "node_modules"),
 );
+/** The packed engine, in the site. */
+const ARCHIVE = "docs-engine.tgz";
 /** What a page of the example must hold, by its file in `dist/client`. */
 const PAGES: Record<string, readonly string[]> = {
   "index.html": ["Read the documentation"],
@@ -43,7 +45,7 @@ const run = (cwd: string, command: string, ...args: string[]): void => {
 };
 
 /** Puts what the repository installed of a package in the site, at the version the site asks for. */
-const link = async (site: string, name: string, version: string): Promise<void> => {
+const linkOne = async (site: string, name: string, version: string): Promise<void> => {
   const versions: string[] = [];
   for (const place of INSTALLED) {
     const file = Bun.file(join(place, name, "package.json"));
@@ -65,6 +67,28 @@ const link = async (site: string, name: string, version: string): Promise<void> 
   );
 };
 
+/** Unpacks the engine in the site beside the repository's own packages, which needs no network. */
+const linkPackages = async (site: string): Promise<void> => {
+  const engine = join(site, "node_modules", manifest.name);
+  await mkdir(engine, { recursive: true });
+  await mkdir(join(site, "node_modules/.bin"), { recursive: true });
+  run(site, "tar", "xzf", ARCHIVE, "--strip-components=1", "-C", engine);
+  const wanted = { ...manifest.dependencies, ...example.dependencies, ...example.devDependencies };
+  for (const [name, version] of Object.entries(wanted)) {
+    if (name !== manifest.name) await linkOne(site, name, version);
+  }
+};
+
+/** Installs the site's packages as its owner would, the engine from the archive beside them. */
+const installPackages = async (site: string): Promise<void> => {
+  const dependencies = { ...example.dependencies, [manifest.name]: `file:${ARCHIVE}` };
+  await writeFile(
+    join(site, "package.json"),
+    `${JSON.stringify({ ...example, dependencies }, null, 2)}\n`,
+  );
+  run(site, process.execPath, "install");
+};
+
 const { keep } = parseArgs({ options: { keep: { type: "string" } } }).values;
 const site = keep === undefined ? await mkdtemp(join(tmpdir(), "docs-engine-")) : resolve(keep);
 await mkdir(site, { recursive: true });
@@ -76,19 +100,10 @@ try {
     recursive: true,
     filter: (path) => !/\/(?:node_modules|dist|\.tanstack)$/.test(path),
   });
-  const engine = join(site, "node_modules", manifest.name);
-  await mkdir(engine, { recursive: true });
-  await mkdir(join(site, "node_modules/.bin"), { recursive: true });
   // Packed and unpacked, so that a file the package leaves out is missing here too.
-  const archive = join(site, "engine.tgz");
   const dist = join(REPOSITORY, "packages/docs-engine/dist");
-  run(dist, process.execPath, "pm", "pack", "--quiet", "--filename", archive);
-  run(site, "tar", "xzf", archive, "--strip-components=1", "-C", engine);
-
-  const wanted = { ...manifest.dependencies, ...example.dependencies, ...example.devDependencies };
-  for (const [name, version] of Object.entries(wanted)) {
-    if (name !== manifest.name) await link(site, name, version);
-  }
+  run(dist, process.execPath, "pm", "pack", "--quiet", "--filename", join(site, ARCHIVE));
+  await (keep === undefined ? linkPackages : installPackages)(site);
   run(site, process.execPath, "--bun", "run", "build");
   run(site, process.execPath, "--bun", "run", "typecheck");
 

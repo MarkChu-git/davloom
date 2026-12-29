@@ -3,8 +3,9 @@
 ## Colors and fonts
 
 The site is drawn with [Astryx](https://www.npmjs.com/package/@astryxdesign/core), and its look comes
-from a theme. This site uses `@astryxdesign/theme-neutral`. To use another one, install it and change
-its name in two places: the third line of `src/styles.css`, and the theme in `src/routes/__root.tsx`.
+from a theme. This site uses `@astryxdesign/theme-neutral`. To use another one, install it at the
+version that `@astryxdesign/core` has in `package.json`, and change its name in two places: the third
+line of `src/styles.css`, and the theme in `src/routes/__root.tsx`.
 
 ```css title="src/styles.css"
 @import "@astryxdesign/core/reset.css";

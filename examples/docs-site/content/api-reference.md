@@ -23,8 +23,15 @@ The pages are as good as the document. What helps a reader most:
 | `security`            | Who may call the operation. Write `[]` for one that is open to everyone.           |
 | `example`, `examples` | The values in the example requests and answers. Without them the engine makes one. |
 
-A key is never written in an example. The examples read it from a variable of the environment, such
-as `API_TOKEN`, and the page says which.
+A page has no example request where the body is not JSON, such as an upload of a file.
+
+The key, token or password that `security` asks for is not written in an example. The examples read it
+from a variable of the environment, such as `API_TOKEN`, and the page says which.
+
+:::warning
+The engine shows every `example`, `default` and `enum` of the document as it is. Never put a real key
+in one.
+:::
 
 ## Names and examples of your own
 

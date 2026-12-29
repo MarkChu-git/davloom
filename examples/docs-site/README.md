@@ -17,7 +17,8 @@ search engines and models read. Every page is prerendered to HTML.
 | `scripts/files.ts` | Writes `sitemap.xml`, `llms.txt` and the rest after the build.                            |
 
 The engine is not on npm yet, so an install here finds no `@davloom/docs-engine`. From the root of
-this repository, this puts a copy with the built engine in a directory of your choice:
+this repository, this puts a copy in a directory of your choice, with the built engine beside it as
+`docs-engine.tgz` and its packages installed:
 
 ```bash
 bun run --filter @davloom/docs-engine build

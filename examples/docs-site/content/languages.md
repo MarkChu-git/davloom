@@ -61,6 +61,9 @@ translations: {
 ```
 :::
 
+A link in a translation is written as in the first language, `pages.md` and not `../pages.md`. It leads
+to the page in the language being read.
+
 You need not translate every page before you publish. A page with no translation shows its text in the
 first language, with a note above it that says so.
 
@@ -68,11 +71,19 @@ first language, with a note above it that says so.
 
 The engine has the words of what it draws, such as **Copy** and **Search**, in English and in
 Simplified Chinese. For any other language they are in English until you give your own to
-`DocsEngineProvider` in `src/Frame.tsx`:
+`DocsEngineProvider` in `src/Frame.tsx`, by the language they are in:
 
-```tsx title="src/Frame.tsx"
-<DocsEngineProvider locale={locale} messages={{ "nav.menu": "Menü" }}>
+```ts title="src/words.ts"
+import type { EngineMessageKey } from "@davloom/docs-engine/messages";
+
+export const MESSAGES: Partial<Record<Locale, Partial<Record<EngineMessageKey, string>>>> = {
+  de: { "nav.menu": "Menü" },
+};
 ```
 
-Its `messages` name every text there is. The package lists them, with the English, as `en` in
+```tsx title="src/Frame.tsx"
+<DocsEngineProvider locale={locale} messages={MESSAGES[locale]}>
+```
+
+A text you leave out stays in English. The package lists them, with the English, as `en` in
 `@davloom/docs-engine/messages`.
