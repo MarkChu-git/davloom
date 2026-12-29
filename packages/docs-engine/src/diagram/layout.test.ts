@@ -616,7 +616,8 @@ const sourceOf = (m: Model): string => {
 };
 
 describe("any graph", () => {
-  it("lays out soundly, the same way twice", () => {
+  // 400 layouts take one to three seconds, and more than the usual five on a busy machine.
+  it("lays out soundly, the same way twice", { timeout: 30_000 }, () => {
     fc.assert(
       fc.property(model, (m) => {
         const source = sourceOf(m);

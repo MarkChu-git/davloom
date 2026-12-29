@@ -51,6 +51,32 @@ describe("siteFiles", () => {
     );
   });
 
+  it("gives a page with no translation the Markdown it is shown in, the fallback language's", async () => {
+    const missing = "content/pt-BR/docs/usage.md";
+    const partly = (file: string): string => {
+      if (file === missing) throw Object.assign(new Error(`no ${file}`), { code: "ENOENT" });
+      return read(file);
+    };
+    const options = { nav: tinyNav, seo: tinySeo, root: "/unused" };
+    const files = new Map(await siteFiles({ ...options, read: partly }));
+    expect(files.get("pt/docs/guide/usage.md")).toBe(files.get("docs/guide/usage.md"));
+    expect(files.get("pt/docs/faq.md")).toBe(TINY_SOURCES["content/pt-BR/faq.md"]);
+
+    // A file that is there and cannot be read stops the build, and so does one with no fallback.
+    const broken = (file: string): string => {
+      if (file === missing) throw new Error("no permission");
+      return read(file);
+    };
+    await expect(siteFiles({ ...options, read: broken })).rejects.toThrow("no permission");
+    const strict = createSiteNav(
+      defineDocsSite<TinyLocale>({
+        ...tinySite,
+        languages: { ...tinySite.languages, fallback: null },
+      }),
+    );
+    await expect(siteFiles({ ...options, nav: strict, read: partly })).rejects.toThrow(missing);
+  });
+
   it("writes an MDX page's Markdown, its source without its code, in each language", async () => {
     const site = defineDocsSite<TinyLocale>({
       ...tinySite,

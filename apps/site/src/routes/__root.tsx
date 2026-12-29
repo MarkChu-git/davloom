@@ -39,7 +39,8 @@ const Document = ({ children }: { children: ReactNode }) => {
           <link rel="stylesheet" href={chineseFace} precedence="default" />
         ) : null}
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_SCRIPT }} />
-        <script dangerouslySetInnerHTML={{ __html: LANGUAGE_SCRIPT }} />
+        {/* The development server and the browser each compile the function this text is made from. */}
+        <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: LANGUAGE_SCRIPT }} />
       </head>
       <body>
         {children}
