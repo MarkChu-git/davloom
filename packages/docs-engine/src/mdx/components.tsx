@@ -25,7 +25,7 @@ import { MDX_INLINE_MARK, MDX_SLOT_LANGUAGE } from "./slots";
 
 // The components an MDX page can name, and what draws its Markdown. The names and props follow
 // Fumadocs UI's (`defaultMdxComponents`, `Callout`, `Cards`, `Tabs`, `Steps`, `Accordions`,
-// `Files`; fumadocs-ui, MIT, apps/site/THIRD_PARTY.md), so a page written for Fumadocs reads here
+// `Files`; fumadocs-ui, MIT, THIRD_PARTY.md), so a page written for Fumadocs reads here
 // too; each draws with the component that draws the same block of a Markdown page, so the two look
 // the same.
 

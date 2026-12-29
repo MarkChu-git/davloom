@@ -186,6 +186,29 @@ class Writer {
     return members.some((member) => this.isOfOwner(member, true)) ? [] : members;
   }
 
+  /** Whether each named schema asked about is of no object, so one that many share is read once. */
+  private readonly plain = new Map<string, boolean>();
+
+  /** Whether a schema says that its value is no object. */
+  private isPlain(schema: Schema): boolean {
+    const ref = textOf(schema["$ref"]);
+    if (ref !== undefined) {
+      const known = this.plain.get(ref);
+      if (known !== undefined) return known;
+      // One that leads back to itself says nothing there.
+      this.plain.set(ref, false);
+      const isPlain = this.isPlain(this.reader.pointedTo(ref));
+      this.plain.set(ref, isPlain);
+      return isPlain;
+    }
+    const own = normal(schema);
+    const types = Array.isArray(own["type"]) ? own["type"] : [own["type"]];
+    if (own["type"] !== undefined) return !types.includes("object");
+    const [values, members] = [listOf(own["enum"]), listOf(own["anyOf"]).map(recordOf)];
+    if (values.length > 0) return !values.some(isRecord);
+    return members.length > 0 && members.every((member) => this.isPlain(member));
+  }
+
   /** The name of the type of a `$ref`: the schema's own, made one TypeScript takes and none has. */
   private nameOf(ref: string, isRoot: boolean): string {
     const known = this.named.get(ref);
@@ -220,8 +243,25 @@ class Writer {
     if (unionsOf(schema).some(([, members]) => members.every(isNull))) return "null";
     const notNull = this.notNull(schema);
     if (notNull !== undefined) return `${this.type(notNull, indent)} | null`;
+    // Two unions that both hold are written as they stand, not as the pairs an example is made of.
+    if (unionsOf(schema).length > 1) {
+      const parts = [...listOf(schema["allOf"]), { oneOf: schema["oneOf"] }];
+      return this.type({ ...without(schema, "oneOf"), allOf: parts }, indent);
+    }
     const own = normal(schema);
     const members = this.membersOf(own);
+    // Properties ask nothing of a value that is no object, so its type stands beside theirs.
+    if (
+      own["properties"] !== undefined &&
+      ["type", "enum", "allOf"].every((key) => own[key] === undefined)
+    ) {
+      const plain = members.filter((member) => this.isPlain(member));
+      if (plain.length > 0) {
+        const mixed = members.filter((member) => !plain.includes(member));
+        const rest = mixed.length === 0 ? [] : [{ ...own, anyOf: mixed }];
+        return unique([...plain, ...rest].map((part) => this.type(part, indent))).join(" | ");
+      }
+    }
     const parts = listOf(own["allOf"]).map(recordOf);
     if (own["anyOf"] !== undefined || parts.length > 0) {
       const { anyOf: _anyOf, allOf: _allOf, ...rest } = own;

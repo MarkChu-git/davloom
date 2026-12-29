@@ -130,7 +130,7 @@ describe("tabs", () => {
     first.unmount();
     show(source);
     expect(screen.getByText("linux text")).toBeTruthy();
-    expect(localStorage.getItem("davloom.tabs.os")).toBe("Linux");
+    expect(localStorage.getItem("docs.tabs.os")).toBe("Linux");
   });
 
   it("opens two sets of one group on the same tab at once", () => {
@@ -140,7 +140,7 @@ describe("tabs", () => {
   });
 
   it("ignores a stored choice that names no tab", () => {
-    localStorage.setItem("davloom.tabs.os", "Plan 9");
+    localStorage.setItem("docs.tabs.os", "Plan 9");
     show(source);
     expect(screen.getByText("mac text")).toBeTruthy();
   });
@@ -163,19 +163,19 @@ describe("tabs", () => {
     vi.restoreAllMocks();
     // Storage works again: the next choice is stored, and the page's own choice is forgotten.
     fireEvent.click(screen.getByRole("tab", { name: "macOS" }));
-    expect(localStorage.getItem("davloom.tabs.os")).toBe("macOS");
+    expect(localStorage.getItem("docs.tabs.os")).toBe("macOS");
   });
 
   it("follows a change made in another window", () => {
     show(source);
-    localStorage.setItem("davloom.tabs.os", "Linux");
-    fireEvent(window, new StorageEvent("storage", { key: "davloom.tabs.os" }));
+    localStorage.setItem("docs.tabs.os", "Linux");
+    fireEvent(window, new StorageEvent("storage", { key: "docs.tabs.os" }));
     expect(screen.getByText("linux text")).toBeTruthy();
     fireEvent(window, new StorageEvent("storage", { key: "other" }));
   });
 
   it("is the first tab in the page the server writes, which knows no choice", () => {
-    localStorage.setItem("davloom.tabs.os", "Linux");
+    localStorage.setItem("docs.tabs.os", "Linux");
     const html = renderToString(
       <DocsEngineProvider locale="en">
         <DocMarkdown source={source} />
@@ -420,7 +420,7 @@ describe("headings", () => {
       "#a-heading",
     );
     expect(screen.getByRole("link", { name: "链接到本节" }).className).toContain(
-      "davloom-heading-anchor",
+      "docs-heading-anchor",
     );
     // The title of the page has none.
     expect(screen.getAllByRole("link")).toHaveLength(1);

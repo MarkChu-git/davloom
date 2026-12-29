@@ -102,7 +102,7 @@ for (const locale of LOCALES) {
       expect((await steps.allInnerTexts()).map((text) => text.trim())).toEqual(words.steps);
       // The marks the build puts in the page's Markdown for its components are never shown.
       const text = await main(page).innerText();
-      expect(text).not.toContain("davloommdx");
+      expect(text).not.toContain("docsmdx");
       expect(text).not.toContain(String.fromCodePoint(0x2064));
       // Nor are the tags of its components (a sample of code on the page shows a `<Callout>`).
       expect(text).not.toContain("<Steps>");
@@ -208,7 +208,7 @@ for (const locale of LOCALES) {
       expect(markdown).toBe(readFileSync(resolve(DIST, `.${path(locale)}.md`), "utf8"));
       expect(markdown.startsWith(`# ${words.title}\n`)).toBe(true);
       expect(markdown).toContain(`<Accordion title="${words.question}">`);
-      expect(markdown).not.toContain("davloommdx");
+      expect(markdown).not.toContain("docsmdx");
     });
 
     test("is found by the search by a word of its text", async ({ page }) => {

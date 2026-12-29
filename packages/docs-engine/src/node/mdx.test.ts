@@ -91,7 +91,7 @@ describe("docsMdx", () => {
   const plugin = docsMdx({ root: tmpdir() });
 
   it("runs before Vite's own plugins", () => {
-    expect(plugin).toMatchObject({ name: "davloom-docs-mdx", enforce: "pre" });
+    expect(plugin).toMatchObject({ name: "docs-mdx", enforce: "pre" });
   });
 
   it("loads the Markdown of an MDX file for ?markdown, and watches the file", async () => {

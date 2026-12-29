@@ -6,13 +6,38 @@ Markdown renderer with its extra blocks, the code blocks and the diagrams, the p
 (the top bar, the sidebar, the search, the language and color mode controls and the page layout),
 and, beside them, everything that is computed from the site's pages: the languages and their
 addresses, the navigation, the search index, the tags of a page's head, `sitemap.xml`, `robots.txt`,
-`llms.txt`, `llms-full.txt` and the Markdown of each page. It was moved out of `apps/site` without a
-change to what a reader sees, and is meant to become a package of its own. It is private to this
-repository until then.
+`llms.txt`, `llms-full.txt` and the Markdown of each page. It is not on npm yet: until it has a
+repository of its own, it is built and tested as a package here.
 
-The engine names no site, address or copy. A host (today `apps/site`) gives it a description,
-`defineDocsSite`, and the text of its Markdown files, and keeps its own content, its theme, its
-landing page and the wiring of its router.
+The engine names no site, address or copy. A host gives it a description, `defineDocsSite`, and the
+text of its Markdown files, and keeps its own content, its theme, its landing page and the wiring of
+its router.
+
+## A site of your own
+
+[`examples/docs-site`](../../examples/docs-site) is a whole site on TanStack Start: two pages, an API
+reference, the search and the files for search engines and models, in about 350 lines. Start from a
+copy of it. What a host needs besides its content:
+
+- **The packages**: React 19.2 or later and `@astryxdesign/core` at the version this package names, with an
+  Astryx theme such as `@astryxdesign/theme-neutral`.
+- **Vite.** The formulas' stylesheet is imported in a way only Vite reads, so a host that renders on
+  the server sets `ssr: { noExternal: ["@davloom/docs-engine"] }`. StyleX is not needed: the package
+  has its styles compiled.
+- **The styles**, in this order:
+
+  ```css
+  @import "@astryxdesign/core/reset.css";
+  @import "@astryxdesign/core/astryx.css";
+  @import "@astryxdesign/theme-neutral/theme.css";
+  @import "@davloom/docs-engine/styles.css";
+  ```
+
+`bun run build` writes the package to `dist/`: the compiled modules, their types, `styles.css` and a
+manifest. `bun run test:package` also packs it, puts it in a copy of the example outside this
+repository, builds and type-checks that site and reads its pages. With
+`bun scripts/check.ts --keep=<directory>` the site stays there. In this repository the engine is used
+from its source, which a host compiles with StyleX, and `./heading-anchor.css` is a sheet of its own.
 
 ## What it renders
 
@@ -339,11 +364,9 @@ object of plain values and functions, `DocsChromeHost`, and puts it in `DocsChro
 `search.*`, `doc.*`, `pager.*`) are in the engine's two catalogs and follow `DocsEngineProvider`.
 `src/chrome/chrome.test.tsx` runs the chrome against a fake host with no router.
 
-Two things a host should know. The root route of a site should import only `./chrome`'s
+One thing a host should know. The root route of a site should import only `./chrome`'s
 `DocsNavigationProvider` and `DocsLink`, never `DocsChromeProvider` and the shell, so the page
-chrome is not in the first script of every page. And the mask in the color mode toggle keeps the id
-`davloom-theme-bite`: it is in the HTML of every page of `apps/site`, so renaming it would change
-them all.
+chrome is not in the first script of every page.
 
 ## What the host provides
 
@@ -387,3 +410,8 @@ engine names `apps/site`, `@davloom/site`, a relative path outside the package, 
 this repository, or a package that `package.json` does not declare.
 `src/site/tinysite.test.ts` checks the other way: a site with no Davloom in its description gets no
 Davloom in anything the engine writes.
+
+## License
+
+[MIT](LICENSE), unlike the rest of this repository. [THIRD_PARTY.md](THIRD_PARTY.md) lists the
+projects whose code or ideas the engine follows, with their licenses.

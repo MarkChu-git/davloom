@@ -108,7 +108,7 @@ export const compileMdx = async (
  * its frontmatter as its header (`pageSourceFromDisk`), for the same glob.
  */
 export const docsMdx = (options: DocsMdxOptions): DocsMdxPlugin => ({
-  name: "davloom-docs-mdx",
+  name: "docs-mdx",
   enforce: "pre",
   async load(id) {
     const { path, markdown, meta } = readId(id);

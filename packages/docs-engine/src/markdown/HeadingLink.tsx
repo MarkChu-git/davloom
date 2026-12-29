@@ -7,7 +7,7 @@ import { useInExample } from "./pageContext";
 import { ANCHOR_MARK } from "./prepare";
 
 // The class that styles/heading-anchor.css shows the link by, on hover of the heading.
-const ANCHOR_CLASS = "davloom-heading-anchor";
+const ANCHOR_CLASS = "docs-heading-anchor";
 
 const styles = stylex.create({
   anchor: {

@@ -1,0 +1,64 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Pets", "version": "1" },
+  "servers": [{ "url": "https://pets.example/v1" }],
+  "tags": [{ "name": "Pets" }],
+  "security": [{ "token": [] }],
+  "paths": {
+    "/pets": {
+      "get": {
+        "operationId": "listPets",
+        "tags": ["Pets"],
+        "summary": "List the pets",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many to list at most.",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The pets",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Pet" } }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addPet",
+        "tags": ["Pets"],
+        "summary": "Add a pet",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Pet" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "The pet",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Pet" } } }
+          },
+          "422": { "description": "The pet has no name" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": { "token": { "type": "http", "scheme": "bearer" } },
+    "schemas": {
+      "Pet": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "description": "What it is called.", "example": "Rex" },
+          "kind": { "type": "string", "enum": ["dog", "cat"] }
+        }
+      }
+    }
+  }
+}

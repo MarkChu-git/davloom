@@ -33,6 +33,8 @@ export const LanguageSwitch = () => {
       document.removeEventListener("auxclick", remember, true);
     };
   }, [languages, rememberLanguage]);
+  // With one language there is nothing to choose.
+  if (languages.length < 2) return null;
   return (
     <DropdownMenu
       button={{

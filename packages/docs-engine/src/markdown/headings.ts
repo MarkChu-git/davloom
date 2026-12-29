@@ -21,7 +21,7 @@ export interface DocHeading {
 /**
  * What `headingSlug` takes out of a heading's text: everything but letters, marks, decimal digits,
  * connector punctuation (`_`), spaces and hyphens. It is the rule of github-slugger, which GitHub
- * and Fumadocs use (github-slugger, ISC; apps/site/THIRD_PARTY.md), written with Unicode properties
+ * and Fumadocs use (github-slugger, ISC; THIRD_PARTY.md), written with Unicode properties
  * instead of github-slugger's generated table: the two agree on every character of Unicode 13, the
  * version of that table, and this one also keeps the letters added since. One class of characters,
  * so a replace costs one pass over the text.

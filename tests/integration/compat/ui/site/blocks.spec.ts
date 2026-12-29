@@ -170,7 +170,7 @@ const shell = (page: Page, locale: Locale) => {
 };
 
 test.describe("the tabs of a page", () => {
-  const SHELL = "davloom.tabs.shell";
+  const SHELL = "docs.tabs.shell";
 
   for (const locale of LOCALES) {
     test(`open on the first, and show another by a click, in ${locale}`, async ({ page }) => {

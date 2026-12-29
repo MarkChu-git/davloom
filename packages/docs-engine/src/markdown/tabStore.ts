@@ -5,7 +5,7 @@ import { useCallback, useSyncExternalStore } from "react";
 // gives (`group=os`) or, with none, the tab names together. The prerendered page and the first
 // render in the browser show the first tab, since neither knows the choice.
 
-const PREFIX = "davloom.tabs.";
+const PREFIX = "docs.tabs.";
 const listeners = new Set<() => void>();
 const memory = new Map<string, string>();
 

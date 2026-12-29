@@ -350,6 +350,15 @@ describe("the color mode", () => {
 });
 
 describe("the language", () => {
+  it.each([
+    ["none", []],
+    ["one", [{ locale: "en", name: "English", href: "/guide/start" }]],
+  ])("has no menu where the host lists %s", (_name, languages) => {
+    render(inHost(shell(), makeHost({ languages }).host));
+    expect(screen.getByRole("banner")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change language" })).toBeNull();
+  });
+
   it("lists the host's languages by their own names, with this one checked", async () => {
     const user = userEvent.setup();
     const { host } = makeHost();

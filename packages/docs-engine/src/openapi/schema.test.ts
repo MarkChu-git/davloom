@@ -598,6 +598,19 @@ const configured = (...values: unknown[]) => ({
   properties: { config: { enum: values } },
 });
 
+const choosing = (at: number, more: object = {}) => ({
+  type: "object",
+  required: ["x"],
+  properties: { x: { enum: [at] } },
+  ...more,
+});
+
+const having = (name: string) => ({
+  type: "object",
+  required: [name],
+  properties: { [name]: { type: "string" } },
+});
+
 describe("exampleOf", () => {
   it("pairs only the members of two long unions whose properties agree", () => {
     const members = [
@@ -610,7 +623,84 @@ describe("exampleOf", () => {
   it("pairs members whose properties disagree where the value need not be an object", () => {
     expect(reader.exampleOf(disagreeing({ type: "string", enum: ["auto"] }))).toBe("auto");
     expect(reader.exampleOf(disagreeing({ enum: ["auto"] }))).toBe("auto");
-    expect(reader.fields(disagreeing({ type: ["object", "null"] }))).toHaveLength(1);
+    const nullish = disagreeing({ type: ["object", "null"] });
+    expect(reader.fields(nullish)).toEqual([]);
+    expect(reader.exampleOf(nullish)).toBeNull();
+    // An object that fits both goes before what is no object.
+    const mixed = {
+      allOf: [
+        { anyOf: [choosing(1, { nullable: true }), choosing(2)] },
+        { anyOf: [choosing(2), choosing(3, { nullable: true })] },
+      ],
+    };
+    expect(reader.exampleOf(mixed)).toEqual({ x: 2 });
+    expect(reader.fields(mixed).map(({ values }) => values)).toEqual([["2"]]);
+    // In long unions, a pair that only null fits takes the place of no pair of objects.
+    const six = { anyOf: [0, 1, 2, 3, 4, 5].map((at) => choosing(at, { nullable: true })) };
+    const [field] = reader.fields({ allOf: [six, six] });
+    expect(field?.values).toEqual(["0", "1", "2", "3", "4", "5"]);
+  });
+
+  it("keeps every value that is no object of long unions whose properties disagree", () => {
+    const words = Array.from({ length: 50 }, (_, at) => `s${at}`);
+    const both = {
+      allOf: [
+        { anyOf: words.map((word) => choosing(0, { type: "string", enum: [word] })) },
+        { anyOf: [choosing(1, { type: "string" }), choosing(2, { type: "string" })] },
+      ],
+    };
+    expect(reader.fields({ properties: { both } })[0]?.values).toEqual(words);
+  });
+
+  it("takes nothing but null from two members that only null fits", () => {
+    const one = { anyOf: [{ type: "boolean", nullable: true }, { type: "string" }] };
+    const other = { anyOf: [{ type: "string" }, { type: ["object", "null"] }] };
+    for (const allOf of [
+      [one, other],
+      [other, one],
+    ]) {
+      expect(reader.exampleOf({ allOf })).toBe("string");
+    }
+    const apart = { anyOf: [{ type: "integer" }, { type: "object", nullable: true }] };
+    for (const allOf of [
+      [one, apart],
+      [apart, one],
+    ]) {
+      expect(reader.exampleOf({ allOf })).toBeNull();
+    }
+    // Where one of them names no type, and where null is not among the values listed.
+    const untyped = { required: ["x"], properties: { x: { type: "string" } } };
+    const nothing = { anyOf: [untyped, { type: "integer" }], oneOf: [{ type: "null" }] };
+    expect(reader.exampleOf(nothing)).toBeNull();
+    const listed = { anyOf: [{ enum: ["a", "b"] }, { type: "integer" }] };
+    const word = { anyOf: [{ type: "string" }, { type: "null" }] };
+    expect(reader.typeOf({ anyOf: listed.anyOf, oneOf: word.anyOf })).not.toContain("null");
+  });
+
+  it("gives the object of an id or an object where the id is not allowed", () => {
+    const [user, org] = ["User", "Org"].map((name) => ({ $ref: `#/components/schemas/${name}` }));
+    const { exampleOf } = createSchemaReader({
+      components: { schemas: { User: having("login"), Org: having("org") } },
+    });
+    const either = { anyOf: [user, org] };
+    const idOrEither = { anyOf: [{ type: "string" }, user, org] };
+    const listOrOne = { anyOf: [{ type: "array", items: user }, user] };
+    for (const other of [idOrEither, listOrOne]) {
+      expect(exampleOf({ allOf: [either, other] })).toEqual({ login: "string" });
+      expect(exampleOf({ allOf: [other, either] })).toEqual({ login: "string" });
+    }
+  });
+
+  it("pairs only members of two unions that name one type", () => {
+    const numbers = [0, 1, 2, 3, 4].map((minimum) => ({ type: "number", minimum }));
+    const strings = [0, 1, 2, 3, 4, 5].map((minLength) => ({ type: "string", minLength }));
+    const long = { allOf: [{ anyOf: strings }, { anyOf: [...numbers, { type: "string" }] }] };
+    expect(reader.exampleOf(long)).toBe("string");
+    const whole = { allOf: [{ anyOf: [{ type: "integer" }] }, { anyOf: [...numbers] }] };
+    expect(reader.exampleOf(whole)).toBe(0);
+    const nullish = { type: "string", nullable: true };
+    const either = { allOf: [{ anyOf: [nullish] }, { anyOf: [{ type: ["number", "null"] }] }] };
+    expect(reader.exampleOf(either)).not.toBeUndefined();
   });
 
   it("knows listed values again that are lists or objects", () => {
@@ -722,6 +812,13 @@ describe("exampleOf", () => {
     [{ type: "integer", minimum: -5, maximum: 5 }, 0],
     [{ type: "integer", exclusiveMinimum: -0.5 }, 0],
     [{ type: "integer", exclusiveMinimum: 1.5 }, 2],
+    [{ type: "integer", exclusiveMinimum: 2 ** 53 }, 2 ** 53 + 2],
+    [{ type: "number", exclusiveMinimum: 1, maximum: 1.5 }, 1.5],
+    [
+      { type: "number", exclusiveMinimum: 1.0000000000000002e308, maximum: 1.0000000000000004e308 },
+      1.0000000000000004e308,
+    ],
+    [{ type: "integer", exclusiveMaximum: -(2 ** 53) }, -(2 ** 53) - 2],
     [{ type: "integer", maximum: -1.5 }, -2],
     [{ type: "integer", minimum: 3, exclusiveMinimum: 1 }, 3],
     [{ type: "number", exclusiveMinimum: -0.25, maximum: 0.1 }, 0],

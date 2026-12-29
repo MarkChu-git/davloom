@@ -19,7 +19,7 @@ import {
 // JSX stays, as written, so a reader or a model sees the components' text and names, except in a
 // heading, whose text is what a reader sees: `## Use <Badge>new</Badge>` is `## Use new`. Done on the
 // syntax tree MDX itself parses, cutting each node out of the source by its place, as Fumadocs'
-// remark-llms writes the Markdown of a page (fumadocs-core, MIT; apps/site/THIRD_PARTY.md).
+// remark-llms writes the Markdown of a page (fumadocs-core, MIT; THIRD_PARTY.md).
 //
 // A line inside code (an expression, or a tag and its attributes) that would read as a heading or
 // as the fence of a code block, as in a template literal, is indented by four spaces, so the table of
