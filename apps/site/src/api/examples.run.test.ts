@@ -91,15 +91,18 @@ const answers = new Map<string, { status: number; body: Json }>();
 beforeAll(async () => {
   const app = appOf();
   let cookie = "";
-  // The ids in the examples, and what this instance has in their place.
-  const real = new Map<string, string>();
+  // What this instance made: the last id of each group of routes, and the id each example shows.
+  const made = new Map<string, string>();
+  const madeFor = new Map<string, string>();
 
   const send = async (op: Operation, to: ReturnType<typeof appOf>, given?: Json) => {
     const data = requestOf(op);
     const group = op.path.split("/")[2] ?? "";
-    const id = real.get(group) ?? "";
-    let body = data.body === undefined ? undefined : JSON.stringify(given ?? data.body);
-    for (const [example, made] of real) body = body?.replaceAll(example, made);
+    const id = made.get(group) ?? "";
+    let body = data.body === undefined ? undefined : JSON.stringify(data.body);
+    for (const [shown, own] of madeFor) body = body?.replaceAll(shown, own);
+    // A body given here is this instance's own, so nothing in it is an example's.
+    if (given !== undefined) body = JSON.stringify(given);
     const headers = new Headers();
     if (data.session) headers.set("cookie", cookie);
     if (data.write) {
@@ -143,8 +146,8 @@ beforeAll(async () => {
     const answer = recordOf(await send(op, app));
     if (id === "postRegistration") await signIn();
     if (op.method === "POST" && typeof answer["id"] === "string" && op.body !== undefined) {
-      real.set(op.path.split("/")[2] ?? "", answer["id"]);
-      real.set(String(recordOf(EXAMPLES[id]?.response)["id"]), answer["id"]);
+      made.set(op.path.split("/")[2] ?? "", answer["id"]);
+      madeFor.set(String(recordOf(EXAMPLES[id]?.response)["id"]), answer["id"]);
     }
   }
 });
