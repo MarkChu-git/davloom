@@ -262,6 +262,8 @@ describe("the TypeScript of a document", () => {
         "export type T = null;\n",
       );
     }
+    const both = { ...only, anyOf: [named("Pet")], oneOf: [{ type: "null" }] };
+    expect(typeScriptOf(reader, both, "T")).toBe("export type T = null;\n");
   });
 
   it("looks up a long chain of names once, and finds the loop at its end", () => {

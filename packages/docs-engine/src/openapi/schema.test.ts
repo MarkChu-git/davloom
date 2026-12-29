@@ -583,6 +583,21 @@ const sixOf = (of: (at: number) => object) => ({
 });
 const just = (value: number) => ({ type: "integer", enum: [value] });
 
+const disagreeing = (more: object) => {
+  const member = (at: number) => ({
+    ...more,
+    required: ["x"],
+    properties: { x: { enum: [at] } },
+  });
+  return { allOf: [{ anyOf: [member(1), member(2)] }, { anyOf: [member(3), member(4)] }] };
+};
+
+const configured = (...values: unknown[]) => ({
+  type: "object",
+  required: ["config"],
+  properties: { config: { enum: values } },
+});
+
 describe("exampleOf", () => {
   it("pairs only the members of two long unions whose properties agree", () => {
     const members = [
@@ -590,6 +605,24 @@ describe("exampleOf", () => {
       sixOf((at) => ({ required: ["value"], properties: { value: just(5 - at) } })),
     ];
     expect(reader.exampleOf({ allOf: members })).toEqual({ kind: 0, value: 0 });
+  });
+
+  it("pairs members whose properties disagree where the value need not be an object", () => {
+    expect(reader.exampleOf(disagreeing({ type: "string", enum: ["auto"] }))).toBe("auto");
+    expect(reader.exampleOf(disagreeing({ enum: ["auto"] }))).toBe("auto");
+    expect(reader.fields(disagreeing({ type: ["object", "null"] }))).toHaveLength(1);
+  });
+
+  it("knows listed values again that are lists or objects", () => {
+    const on = { on: true, by: [1, 2] };
+    const again = { by: [1, 2], on: true };
+    const schema = {
+      allOf: [
+        { anyOf: [{ on: false }, [1], on].map((value) => configured(value)) },
+        { anyOf: [[1, 2], { on: null }, again].map((value) => configured(value)) },
+      ],
+    };
+    expect(reader.exampleOf(schema)).toEqual({ config: on });
   });
 
   it.each([

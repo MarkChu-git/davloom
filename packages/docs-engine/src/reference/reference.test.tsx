@@ -126,6 +126,17 @@ describe("the page of an operation", () => {
     },
   );
 
+  it.each([
+    ["# \n\n## Rights", 3],
+    ["-     # code\n\n## Rights", 2],
+    ["## Rights", 2],
+  ])("draws no second title for %j", (description, level) => {
+    const made = readOpenApi({ paths: { "/x": { get: { operationId: "x", description } } } });
+    show("x", { host: { ...host, reference: made, requests: createRequests(made) } });
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+    expect(screen.getByRole("heading", { level, name: "Rights" })).toBeDefined();
+  });
+
   it("tells operations of the same id apart", () => {
     const made = readOpenApi({
       paths: { "/x": { get: {} }, "/y": { post: { operationId: "get/x" } } },

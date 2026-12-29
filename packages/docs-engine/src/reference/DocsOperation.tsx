@@ -181,8 +181,9 @@ const CopyTypeScript = ({
 const unnested = (line: string): string => {
   let rest = line;
   for (;;) {
-    const [mark] = /^ {0,3}(?:>|[-*+] |\d{1,9}[.)] ) ?/.exec(rest) ?? [];
-    if (mark === undefined) return rest;
+    const [mark] = /^ {0,3}(?:> ?|[-*+] |\d{1,9}[.)] )/.exec(rest) ?? [];
+    // A heading of no words is drawn too, and is given one here to be counted.
+    if (mark === undefined) return /^ {0,3}# [ #]*$/.test(rest) ? "# -" : rest;
     rest = rest.slice(mark.length);
   }
 };

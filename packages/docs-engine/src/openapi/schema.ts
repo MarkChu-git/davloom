@@ -133,11 +133,35 @@ export const without = (schema: Schema, ...keys: readonly string[]): Schema =>
 /** What makes a schema more than one simple value: two of these cannot be laid over each other. */
 const PARTS = ["$ref", "properties", "items", "anyOf", "oneOf", "allOf"];
 
+/** Whether two values are the same as JSON, whichever order their names are in. */
+const isSame = (a: Json, b: Json): boolean => {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    const [some, others] = [listOf(a), listOf(b)];
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      some.length === others.length &&
+      some.every((item, at) => isSame(item, others[at]))
+    );
+  }
+  if (!isRecord(a) || !isRecord(b)) return false;
+  const names = Object.keys(a);
+  return (
+    names.length === Object.keys(b).length &&
+    names.every((name) => Object.hasOwn(b, name) && isSame(a[name], b[name]))
+  );
+};
+
+/** The values of one list that are in the other too. */
+const sharedOf = (a: readonly Json[], b: readonly Json[]): readonly Json[] =>
+  a.filter((value) => b.some((other) => isSame(value, other)));
+
 /** The one schema that asks what both do. */
 const both = (a: Schema, b: Schema): Schema => {
   const isSimple = PARTS.every((key) => a[key] === undefined && b[key] === undefined);
   if (!isSimple && !isOnlySaid(a) && !isOnlySaid(b)) return { allOf: [a, b] };
-  const values = listOf(b["enum"]).filter((value) => listOf(a["enum"]).includes(value));
+  const values = sharedOf(listOf(b["enum"]), listOf(a["enum"]));
   return { ...a, ...b, ...(values.length > 0 ? { enum: values } : {}) };
 };
 
@@ -145,16 +169,28 @@ const both = (a: Schema, b: Schema): Schema => {
 const listedOf = (schema: Json): readonly Json[] =>
   "const" in recordOf(schema) ? [recordOf(schema)["const"]] : listOf(recordOf(schema)["enum"]);
 
+const namedTypes = (schema: Schema): readonly Json[] =>
+  Array.isArray(schema["type"]) ? listOf(schema["type"]) : [schema["type"]];
+/** Whether a schema says that its value is an object, and nothing else. */
+const isOnlyObject = (schema: Schema): boolean =>
+  schema["nullable"] !== true && namedTypes(schema).every((type) => type === "object");
+/** Whether a schema says that its value may be something else than an object. */
+const isOtherToo = (schema: Schema): boolean =>
+  schema["nullable"] === true ||
+  namedTypes(schema).some((type) => type !== undefined && type !== "object") ||
+  listedOf(schema).some((value) => !isRecord(value));
+
 /**
  * Whether no value fits both schemas, as far as the values they list say, for the value itself or
  * for a property that it must have.
  */
 const isApart = (a: Json, b: Json): boolean => {
   const [some, others] = [listedOf(a), listedOf(b)];
-  if (some.length > 0 && others.length > 0 && !some.some((value) => others.includes(value))) {
-    return true;
-  }
+  if (some.length > 0 && others.length > 0 && sharedOf(some, others).length === 0) return true;
   const [one, other] = [recordOf(a), recordOf(b)];
+  // Properties ask nothing of a value that is no object, so they count where it has to be one, or
+  // where neither schema speaks of another value.
+  if (![one, other].some(isOnlyObject) && [one, other].some(isOtherToo)) return false;
   const [mine, its] = [recordOf(one["properties"]), recordOf(other["properties"])];
   return [...listOf(one["required"]), ...listOf(other["required"])]
     .map(String)
@@ -221,7 +257,7 @@ const combined = (parts: readonly Schema[]): Schema => {
       } else if (key === "anyOf" && known !== undefined) {
         merged[key] = bothUnions(listOf(known), listOf(value));
       } else if (key === "enum") {
-        const shared = listOf(value).filter((item) => listOf(known).includes(item));
+        const shared = sharedOf(listOf(value), listOf(known));
         // A list of no values, which some documents have, asks nothing.
         const asked = listOf(value).length > 0 ? value : (known ?? value);
         merged[key] = shared.length > 0 ? shared : asked;

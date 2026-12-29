@@ -50,9 +50,11 @@ const madeOf = (schema: Schema): string[] => [
   ),
 ];
 
-/** The members a schema gives a choice of. */
-const choicesOf = (schema: Schema): readonly Schema[] =>
-  [...listOf(schema["anyOf"]), ...listOf(schema["oneOf"])].map(recordOf);
+/** The unions a schema has, each with its members. */
+const unionsOf = (schema: Schema) =>
+  ["anyOf", "oneOf"]
+    .map((key) => [key, listOf(schema[key]).map(recordOf)] as const)
+    .filter(([, members]) => members.length > 0);
 const isNull = (schema: Schema): boolean => schema["type"] === "null";
 
 /** Writes types, and keeps the names of the schemas they point to, in the order they appear. */
@@ -146,22 +148,25 @@ class Writer {
    * together: `null` is not one of these, but another choice than all of them.
    */
   private notNull(schema: Schema): Schema | undefined {
-    const key = schema["oneOf"] === undefined ? "anyOf" : "oneOf";
-    const members = listOf(schema[key]).map(recordOf);
-    const others = members.filter((member) => !isNull(member));
+    const unions = unionsOf(schema);
     const types = listOf(schema["type"]).map(String);
-    const isMixed = members.length > 0 || schema["allOf"] !== undefined;
+    const isMixed = unions.length > 0 || schema["allOf"] !== undefined;
     const isOnlyUnion = ["type", "enum", "allOf"].every((other) => schema[other] === undefined);
     const isNullable =
       schema["nullable"] === true ||
       (types.includes("null") && types.length > 1) ||
       // Properties ask nothing of a value that is no object.
-      (isOnlyUnion && schema["properties"] !== undefined && others.length < members.length);
+      (isOnlyUnion &&
+        schema["properties"] !== undefined &&
+        unions.length > 0 &&
+        unions.every(([, members]) => members.some(isNull)));
     if (!isMixed || !isNullable) return undefined;
     return {
       ...without(schema, "nullable"),
       ...(types.length > 0 ? { type: types.filter((type) => type !== "null") } : {}),
-      ...(others.length > 0 ? { [key]: others } : {}),
+      ...Object.fromEntries(
+        unions.map(([key, members]) => [key, members.filter((member) => !isNull(member))]),
+      ),
     };
   }
 
@@ -211,8 +216,8 @@ class Writer {
       const name = this.nameOf(ref, isRoot);
       return schema["nullable"] === true ? `${name} | null` : name;
     }
-    const choices = choicesOf(schema);
-    if (choices.length > 0 && choices.every(isNull)) return "null";
+    // A union of nothing but `null` leaves no other value, whatever stands beside it.
+    if (unionsOf(schema).some(([, members]) => members.every(isNull))) return "null";
     const notNull = this.notNull(schema);
     if (notNull !== undefined) return `${this.type(notNull, indent)} | null`;
     const own = normal(schema);
