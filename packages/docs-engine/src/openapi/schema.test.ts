@@ -9,6 +9,8 @@ const withIds = (...ids: object[]) => ({
   oneOf: ids.map((id) => ({ type: "object", properties: { id, name: { type: "string" } } })),
 });
 
+const mapOf = (type: string) => ({ type: "object", additionalProperties: { type } });
+
 describe("typeOf", () => {
   it.each([
     [{ type: "string" }, "string"],
@@ -394,6 +396,46 @@ describe("fields", () => {
     const enums = withIds({ type: "string", enum: ["a"] }, { type: "string", enum: ["b", "a"] });
     expect(fields(enums)[0]?.values).toEqual(["a", "b"]);
     expect(exampleOf(enums)).toEqual({ id: "a", name: "string" });
+  });
+
+  it("lists only the members that fit the values written beside a union", () => {
+    const { fields, exampleOf } = reads({
+      Kinds: { type: "integer", oneOf: [1, 2, 3, 4].map((value) => ({ const: value })) },
+      Two: { const: 2 },
+      Named: { oneOf: [named("Two"), { const: 3 }] },
+    });
+    const kind = (value: number, kinds: string) => ({
+      type: "object",
+      properties: { type: { type: "integer", enum: [value], allOf: [named(kinds)] } },
+    });
+    const union = { oneOf: [kind(2, "Kinds"), kind(4, "Kinds")] };
+    expect(fields(union)[0]?.values).toEqual(["2", "4"]);
+    expect(exampleOf(union)).toEqual({ type: 2 });
+    expect(fields({ oneOf: [kind(2, "Named"), kind(3, "Named")] })[0]?.values).toEqual(["2", "3"]);
+    // Where no member fits, what is written beside the union still holds.
+    expect(fields({ oneOf: [kind(9, "Kinds"), kind(2, "Kinds")] })[0]?.values).toEqual(["9", "2"]);
+  });
+
+  it("reads every member of a long union", () => {
+    const { fields } = reads({});
+    const values = Array.from({ length: 1000 }, (_, index) => index);
+    const kind = { oneOf: values.map((value) => ({ const: value })) };
+    expect(fields({ properties: { kind } })[0]?.values).toHaveLength(1000);
+  });
+
+  it("lists the values of maps in a union", () => {
+    const { fields } = reads({});
+    const rows = (...members: object[]) =>
+      fields({ properties: { labels: { oneOf: members } } })[0]?.children.map(({ name, type }) => [
+        name,
+        type,
+      ]);
+    expect(rows(mapOf("string"), mapOf("integer"))).toEqual([[MAP_KEY, "string | integer"]]);
+    expect(rows(mapOf("string"), text)).toEqual([[MAP_KEY, "string"]]);
+    expect(rows(mapOf("string"), A)).toEqual([
+      ["a", "string"],
+      [MAP_KEY, "string"],
+    ]);
   });
 
   it("knows a schema built on the union it is a member of", () => {

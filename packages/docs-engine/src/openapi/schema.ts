@@ -307,7 +307,7 @@ interface Leaf {
 }
 
 /** How many schemas are looked at to take one union apart, for unions that never end. */
-const MAX_STEPS = 256;
+const MAX_STEPS = 4096;
 
 export const createSchemaReader = (document: Json): SchemaReader => {
   const resolve = (schema: Schema): Schema => {
@@ -429,7 +429,10 @@ export const createSchemaReader = (document: Json): SchemaReader => {
       // A schema that is one of the union it asks for fits that union by being itself.
       const isItself = members.some((member) => names.includes(textOf(member["$ref"]) ?? ""));
       if (isItself && rest["properties"] !== undefined) return [{ schema: rest, refs: within }];
-      return members
+      // Values listed beside a union leave only the members that have one of them.
+      const fitting = members.filter((member) => !isApart(rest, flat(member)));
+      if (fitting.length === 0) return [{ schema: rest, refs: within }];
+      return fitting
         .filter((member) => !namesOf(member).some((name) => names.includes(name)))
         .flatMap((member) => {
           const name = textOf(member["$ref"]);
@@ -526,6 +529,8 @@ export const createSchemaReader = (document: Json): SchemaReader => {
   interface Properties {
     readonly properties: Readonly<Record<string, Schema>>;
     readonly required: readonly string[];
+    /** The schema of every other property, where one says so. */
+    readonly others: Schema | undefined;
   }
 
   /** An object schema's properties, or those of every object a union may be. */
@@ -543,11 +548,14 @@ export const createSchemaReader = (document: Json): SchemaReader => {
     }
     // A property is sure to be there when every one of the objects asks for it.
     const [first = [], ...others] = objects.map((object) => listOf(object["required"]).map(String));
+    // `true` only allows more properties, and says nothing of them.
+    const more = objects.map((object) => object["additionalProperties"]).filter(isRecord);
     return {
       properties: Object.fromEntries(
         [...found].map(([name, schemas]) => [name, anyOfThem(schemas)]),
       ),
       required: first.filter((name) => others.every((names) => names.includes(name))),
+      others: more.length === 0 ? undefined : anyOfThem(more),
     };
   });
 
@@ -624,17 +632,16 @@ export const createSchemaReader = (document: Json): SchemaReader => {
     seen: readonly string[],
     omit: Omit | undefined,
   ): Field[] => {
-    const own = withoutNull(schema);
-    const { properties, required } = propertiesOf(schema);
+    const { properties, required, others } = propertiesOf(schema);
     const named = Object.entries(properties)
       .filter(([, property]) => !isOmitted(property, omit))
       .map(([name, property]) =>
         fieldOf(name, property, required.includes(name), depth, seen, omit),
       );
-    // A map: any other name, each with a value of one schema, listed as Fumadocs lists it. `true`
-    // only allows more properties, and says nothing of them.
-    const more = own["additionalProperties"];
-    return isRecord(more) ? [...named, fieldOf(MAP_KEY, more, false, depth, seen, omit)] : named;
+    // A map: any other name, each with a value of one schema, listed as Fumadocs lists it.
+    return others === undefined
+      ? named
+      : [...named, fieldOf(MAP_KEY, others, false, depth, seen, omit)];
   };
 
   const exampleOf = (

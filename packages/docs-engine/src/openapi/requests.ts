@@ -377,12 +377,14 @@ const GENERATORS = [
   { language: "go", label: "Go", highlight: "go", write: go },
 ] as const;
 
-/** Whether a GET may leave its body out, and the document says nothing of what it would hold. */
+/**
+ * Whether the example leaves out a body the call may do without: one whose example is `null`, or
+ * that of a GET of which the document does not say what it would hold.
+ */
 const isNeedless = ({ method, body }: Operation): boolean =>
-  method === "GET" &&
   body?.required === false &&
-  body.type === "any" &&
-  JSON.stringify(body.example) === "{}";
+  (body.example === null ||
+    (method === "GET" && body.type === "any" && JSON.stringify(body.example) === "{}"));
 
 /** The example of a parameter, or `<its name>` for the reader to fill in. */
 const shownOf = (examples: Readonly<Record<string, string>>, name: string): string =>

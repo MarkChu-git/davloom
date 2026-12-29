@@ -355,14 +355,14 @@ const way = (name: string) =>
 
 const key = (name: string) => ({ type: "apiKey", in: "header", name });
 
-const withBody = (method: string, schema: object) => {
+const withBody = (method: string, schema: object, required: boolean) => {
   const read = readOpenApi({
     servers: [{ url: "https://a.example" }],
     paths: {
       "/x": {
         [method]: {
           operationId: "x",
-          requestBody: { content: { "application/json": { schema } } },
+          requestBody: { required, content: { "application/json": { schema } } },
         },
       },
     },
@@ -370,8 +370,10 @@ const withBody = (method: string, schema: object) => {
   return createRequests(read).samplesOf(operation("x", read));
 };
 
-const codes = (method: string, schema: object) =>
-  Object.fromEntries(withBody(method, schema).map(({ language, code }) => [language, code]));
+const codes = (method: string, schema: object, required = true) =>
+  Object.fromEntries(
+    withBody(method, schema, required).map(({ language, code }) => [language, code]),
+  );
 
 const sendsBody = (requestBody: object) => {
   const read = readOpenApi({
@@ -512,6 +514,10 @@ describe("the call of an operation", () => {
       expect(made["python"]).toContain('headers={"content-type": "application/json"}');
       expect(made["python"]).toContain('data="null"');
       expect(made["curl"]).toContain("-d 'null'");
+      // Where the call may do without a body, that is what an example of null says.
+      expect(codes("post", { type: "null" }, false)["curl"]).toBe(
+        "curl -X POST 'https://a.example/x'",
+      );
     });
   });
 
