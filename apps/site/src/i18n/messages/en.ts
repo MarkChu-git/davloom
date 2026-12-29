@@ -38,29 +38,17 @@ export const en = {
     "Every route needs a session (a signed-in state), apart from the health check and registration. Sign in through Better Auth, the sign-in library Davloom uses, keep the session cookie and send it with each request. A request that changes something also sends an <code>origin</code> header naming the instance and <code>content-type: application/json</code>, even when it has no body.",
   "ref.authMore":
     "Better Auth's own routes under <code>/api/auth</code> are not listed here. The <link>Management API guide</link> explains how to download the OpenAPI document (a machine-readable description of every route) and lists the error codes.",
-  "ref.pathParameters": "Path parameters",
-  "ref.queryParameters": "Query parameters",
-  "ref.requestBody": "Request body",
-  "ref.bodyAsJson": "JSON body of type {type}",
-  "ref.responses": "Responses",
-  "ref.response": "Example response ({status})",
-  "ref.request": "Example request",
   "ref.refusal":
     'A refusal answers JSON of the shape <code>{ "error": { "code": "…" } }</code>. The <link>Management API guide</link> lists the codes.',
+  // The engine names a key too, which this API does not take.
   "ref.public": "No sign-in needed.",
   "ref.session":
-    "Sign-in required: send the session cookie you got when signing in. Its name is <code>{secure}</code> when the address of your instance starts with https://, and <code>{cookie}</code> when it starts with http://. See <link>Authentication</link>.",
+    "Sign-in required: send the session cookie you got when signing in. Its name is <code>{secure}</code> when the address of your instance starts with https://, and <code>{cookie}</code> when it starts with http://.",
+  "ref.sessionMore": "See <link>Authentication</link>.",
   "ref.requestNote":
     "Each example reads the address of your instance from <code>DAVLOOM_URL</code>. curl sends <code>jar.txt</code>, the cookie file that signing in with curl wrote. The others send the session cookie with its value from <code>DAVLOOM_SESSION</code>, named <code>{secure}</code> for an https:// address and <code>{cookie}</code> for an http:// one.",
   "ref.requestNotePublic":
     "Each example reads the address of your instance from <code>DAVLOOM_URL</code>.",
-  "ref.required": "required",
-  "ref.oneOf": "One of",
-  "ref.fieldLink": "Link to the field {name}",
-  "ref.copyBodyType": "Copy the request body's TypeScript type",
-  "ref.copyResponseType": "Copy the response's TypeScript type",
-  "ref.typeCopied": "TypeScript type copied",
-  "ref.refusalBody": "Body of a refusal",
 
   "landing.badge": "Runs free on Cloudflare, no card needed",
   "landing.title": "Your own WebDAV drive, free on <phrase>Cloudflare Workers</phrase>",

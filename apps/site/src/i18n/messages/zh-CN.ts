@@ -37,28 +37,15 @@ export const zhCN: Messages = {
     "除健康检查和注册外，调用路由都需要会话（即已登录的状态）：先通过 Davloom 使用的登录组件 Better Auth 登录，保存会话 Cookie，之后每个请求都带上它。会修改数据的请求，还须在 <code>origin</code> 请求头里写明实例的地址，并带上 <code>content-type: application/json</code>，没有请求体时也一样。",
   "ref.authMore":
     "Better Auth 在 <code>/api/auth</code> 下自带的路由不在此列。想下载 OpenAPI 文档（机器可读的路由说明）或查看错误码，请前往<link>管理 API 指南</link>。",
-  "ref.pathParameters": "路径参数",
-  "ref.queryParameters": "查询参数",
-  "ref.requestBody": "请求体",
-  "ref.bodyAsJson": "JSON 请求体，类型为 {type}",
-  "ref.responses": "响应",
-  "ref.response": "响应示例（{status}）",
-  "ref.request": "请求示例",
   "ref.refusal":
     '请求被拒绝时，返回的 JSON 形如 <code>{ "error": { "code": "…" } }</code>。全部错误码见<link>管理 API 指南</link>。',
   "ref.public": "无需登录。",
   "ref.session":
-    "需要先登录：请带上登录时得到的会话 Cookie。实例地址以 https:// 开头时，它的名称是 <code>{secure}</code>；以 http:// 开头时，名称是 <code>{cookie}</code>。详见<link>身份验证</link>。",
+    "需要先登录：请带上登录时得到的会话 Cookie。实例地址以 https:// 开头时，它的名称是 <code>{secure}</code>；以 http:// 开头时，名称是 <code>{cookie}</code>。",
+  "ref.sessionMore": "详见<link>身份验证</link>。",
   "ref.requestNote":
     "每个示例都从 <code>DAVLOOM_URL</code> 读取你的实例地址。curl 发送 <code>jar.txt</code>，也就是用 curl 登录时写下的 Cookie 文件。其他语言发送会话 Cookie，它的值取自 <code>DAVLOOM_SESSION</code>：地址以 https:// 开头时名称为 <code>{secure}</code>，以 http:// 开头时名称为 <code>{cookie}</code>。",
   "ref.requestNotePublic": "每个示例都从 <code>DAVLOOM_URL</code> 读取你的实例地址。",
-  "ref.required": "必填",
-  "ref.oneOf": "可取值：",
-  "ref.fieldLink": "链接到字段 {name}",
-  "ref.copyBodyType": "复制请求体的 TypeScript 类型",
-  "ref.copyResponseType": "复制响应的 TypeScript 类型",
-  "ref.typeCopied": "已复制 TypeScript 类型",
-  "ref.refusalBody": "请求被拒绝时返回的内容",
 
   "landing.badge": "可在 Cloudflare 免费运行，无需绑定支付方式",
   "landing.title": "你自己的 WebDAV 网盘，免费运行在 <phrase>Cloudflare Workers 上</phrase>",

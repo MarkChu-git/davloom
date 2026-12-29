@@ -84,6 +84,16 @@ export interface RequestOptions {
   readonly headers?: (operation: Operation) => readonly RequestHeader[];
 }
 
+/** One of the security schemes a call must satisfy. */
+export interface RequestAccess {
+  /** Its name in the document. */
+  readonly scheme: string;
+  /** How the examples satisfy it; `undefined` for one they cannot write, such as a digest. */
+  readonly auth: RequestAuth | undefined;
+  /** The name of its cookie; two, plain and secure, where that depends on an address not known. */
+  readonly cookieNames?: readonly string[];
+}
+
 export interface Requests {
   readonly requestOf: (operation: Operation) => RequestData;
   /**
@@ -91,6 +101,10 @@ export interface Requests {
    * JSON, and no JavaScript for a GET with a body, which `fetch` refuses to send.
    */
   readonly samplesOf: (operation: Operation) => readonly RequestSample[];
+  /** What a call must send to be let in, scheme by scheme: nothing for a public operation. */
+  readonly accessOf: (operation: Operation) => readonly RequestAccess[];
+  /** The environment variables the examples read, in the order a request writes them. */
+  readonly variablesOf: (operation: Operation) => readonly string[];
 }
 
 const JSON_TYPE = "application/json";
@@ -276,11 +290,13 @@ const python: Generator = (data, base) => {
   if (basic !== undefined) {
     options.push(`auth=(${pythonText([basic.user])}, ${pythonText([basic.password])})`);
   }
-  if (cookies.length > 0) {
-    const pairs = cookies.map(
-      ({ variable, name, value }) => `${variable ?? pythonString(name)}: ${pythonText(value)}`,
-    );
-    options.push(`cookies={${pairs.join(", ")}}`);
+  const pairs = cookies.map(
+    ({ variable, name, value }) => [variable ?? pythonString(name), pythonText(value)] as const,
+  );
+  // A dictionary has a name once, so cookies that share one go into a header written here.
+  const isRepeated = new Set(pairs.map(([name]) => name)).size < pairs.length;
+  if (pairs.length > 0 && !isRepeated) {
+    options.push(`cookies={${pairs.map((pair) => pair.join(": ")).join(", ")}}`);
   }
   // `json=` sends this content type with a body; a request without one has to name it.
   const headers = headersOf(data).filter(
@@ -291,10 +307,12 @@ const python: Generator = (data, base) => {
       value.length !== 1 ||
       value[0] !== JSON_TYPE,
   );
-  if (headers.length > 0) {
-    const pairs = headers.map(([name, value]) => `${pythonString(name)}: ${pythonText(value)}`);
-    options.push(`headers={${pairs.join(", ")}}`);
+  const written = headers.map(([name, value]) => `${pythonString(name)}: ${pythonText(value)}`);
+  if (isRepeated) {
+    const list = pairs.map((pair) => `(${pair.join(", ")})`).join(", ");
+    written.push(`"cookie": "; ".join(f"{name}={value}" for name, value in [${list}])`);
   }
+  if (written.length > 0) options.push(`headers={${written.join(", ")}}`);
   // `json=None` is how requests is told that there is no body.
   if (data.body === null) options.push('data="null"');
   else if (data.body !== undefined)
@@ -420,8 +438,18 @@ export const createRequests = (
     }),
   );
 
+  const accessOf = ({ security }: Operation): readonly RequestAccess[] =>
+    security.map((scheme) => {
+      const auth = written.get(scheme);
+      if (auth?.in !== "cookie") return { scheme, auth };
+      const { name, securePrefix = "" } = auth;
+      const secure = `${securePrefix}${name}`;
+      const known = typeof base === "string" ? [isHttps(base) ? secure : name] : [name, secure];
+      return { scheme, auth, cookieNames: [...new Set(known)] };
+    });
+
   const requestOf = (operation: Operation): RequestData => {
-    const auth = operation.security.flatMap((name) => written.get(name) ?? []);
+    const auth = accessOf(operation).flatMap((access) => access.auth ?? []);
     const query: Text[number][] = [];
     const ask = (...pair: Text) => query.push(query.length === 0 ? "?" : "&", ...pair);
     for (const { name, required } of operation.queryParameters) {
@@ -471,6 +499,27 @@ export const createRequests = (
       return GENERATORS.filter(({ language }) => isFetched || language !== "js").map(
         ({ write, ...sample }) => ({ ...sample, code: write(data, base) }),
       );
+    },
+    accessOf,
+    variablesOf: (operation) => {
+      const { path, auth, headers } = requestOf(operation);
+      const read = [
+        [BASE],
+        path,
+        ...auth.map((way) =>
+          way.in === "basic"
+            ? [way.user, way.password]
+            : way.in === "cookie"
+              ? [way.value]
+              : way.value,
+        ),
+        ...headers.map(([, value]) => value),
+      ].flatMap((text) => withBase(text, base));
+      return [
+        ...new Set(
+          read.flatMap((part) => (typeof part === "object" && "env" in part ? [part.env] : [])),
+        ),
+      ];
     },
   };
 };

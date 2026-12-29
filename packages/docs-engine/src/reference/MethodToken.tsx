@@ -1,5 +1,5 @@
 import { Token } from "@astryxdesign/core/Token";
-import type { Method } from "../api/spec";
+import type { Method } from "../openapi";
 
 const COLORS = {
   GET: "green",

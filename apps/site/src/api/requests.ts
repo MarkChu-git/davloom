@@ -27,7 +27,8 @@ export const SESSION_COOKIE: string = openApi.components.securitySchemes.session
  */
 export const SECURE_PREFIX = "__Secure-";
 
-export const { requestOf, samplesOf: requestSamples } = createRequests(REFERENCE, {
+/** The example requests of every operation, as the engine's pages ask for them. */
+export const requests = createRequests(REFERENCE, {
   base: { env: "DAVLOOM_URL" },
   auth: {
     session: {
@@ -48,6 +49,8 @@ export const { requestOf, samplesOf: requestSamples } = createRequests(REFERENCE
           ["content-type", ["application/json"]],
         ],
 });
+
+export const { requestOf, samplesOf: requestSamples } = requests;
 
 /** The example request in curl, the one a page shows first. */
 export const curlOf = (operation: Operation): string => {

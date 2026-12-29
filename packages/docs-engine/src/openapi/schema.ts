@@ -133,11 +133,35 @@ export const without = (schema: Schema, ...keys: readonly string[]): Schema =>
 /** What makes a schema more than one simple value: two of these cannot be laid over each other. */
 const PARTS = ["$ref", "properties", "items", "anyOf", "oneOf", "allOf"];
 
+/** Whether two values are the same as JSON, whichever order their names are in. */
+const isSame = (a: Json, b: Json): boolean => {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    const [some, others] = [listOf(a), listOf(b)];
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      some.length === others.length &&
+      some.every((item, at) => isSame(item, others[at]))
+    );
+  }
+  if (!isRecord(a) || !isRecord(b)) return false;
+  const names = Object.keys(a);
+  return (
+    names.length === Object.keys(b).length &&
+    names.every((name) => Object.hasOwn(b, name) && isSame(a[name], b[name]))
+  );
+};
+
+/** The values of one list that are in the other too. */
+const sharedOf = (a: readonly Json[], b: readonly Json[]): readonly Json[] =>
+  a.filter((value) => b.some((other) => isSame(value, other)));
+
 /** The one schema that asks what both do. */
 const both = (a: Schema, b: Schema): Schema => {
   const isSimple = PARTS.every((key) => a[key] === undefined && b[key] === undefined);
   if (!isSimple && !isOnlySaid(a) && !isOnlySaid(b)) return { allOf: [a, b] };
-  const values = listOf(b["enum"]).filter((value) => listOf(a["enum"]).includes(value));
+  const values = sharedOf(listOf(b["enum"]), listOf(a["enum"]));
   return { ...a, ...b, ...(values.length > 0 ? { enum: values } : {}) };
 };
 
@@ -145,20 +169,63 @@ const both = (a: Schema, b: Schema): Schema => {
 const listedOf = (schema: Json): readonly Json[] =>
   "const" in recordOf(schema) ? [recordOf(schema)["const"]] : listOf(recordOf(schema)["enum"]);
 
-/** Whether no value fits both schemas, as far as the values they list say. */
+const namedTypes = (schema: Schema): readonly Json[] =>
+  Array.isArray(schema["type"]) ? listOf(schema["type"]) : [schema["type"]];
+/** Whether a schema says that its value is an object, and nothing else. */
+const isOnlyObject = (schema: Schema): boolean =>
+  schema["nullable"] !== true && namedTypes(schema).every((type) => type === "object");
+/** Whether a schema says that its value may be something else than an object. */
+const isOtherToo = (schema: Schema): boolean =>
+  schema["nullable"] === true ||
+  namedTypes(schema).some((type) => type !== undefined && type !== "object") ||
+  listedOf(schema).some((value) => !isRecord(value));
+
+/**
+ * Whether no value fits both schemas, as far as the values they list say, for the value itself or
+ * for a property that it must have.
+ */
 const isApart = (a: Json, b: Json): boolean => {
   const [some, others] = [listedOf(a), listedOf(b)];
-  return some.length > 0 && others.length > 0 && !some.some((value) => others.includes(value));
+  if (some.length > 0 && others.length > 0 && sharedOf(some, others).length === 0) return true;
+  const [one, other] = [recordOf(a), recordOf(b)];
+  // Properties ask nothing of a value that is no object, so they count where it has to be one, or
+  // where neither schema speaks of another value.
+  if (![one, other].some(isOnlyObject) && [one, other].some(isOtherToo)) return false;
+  const [mine, its] = [recordOf(one["properties"]), recordOf(other["properties"])];
+  return [...listOf(one["required"]), ...listOf(other["required"])]
+    .map(String)
+    .some(
+      (name) =>
+        Object.hasOwn(mine, name) && Object.hasOwn(its, name) && isApart(mine[name], its[name]),
+    );
 };
 
-/** Two unions that both hold, as one: each member of the one with each of the other. */
+/**
+ * Two unions that both hold, as one: each member of the one with each of the other. Of long ones,
+ * each member with only the first of the other union that fits it, so none is lost.
+ */
 const MAX_MEMBERS = 32;
-const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] =>
-  a.length * b.length > MAX_MEMBERS
-    ? [...a, ...b]
-    : a.flatMap((one) =>
-        b.filter((other) => !isApart(one, other)).map((other) => ({ allOf: [one, other] })),
-      );
+type Pair = readonly [Json, Json];
+const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] => {
+  const [ones, others] = [new Set<Json>(), new Set<Json>()];
+  const [all, kept]: [Pair[], Pair[]] = [[], []];
+  for (const one of a) {
+    for (const other of b) {
+      const isNew = !ones.has(one) || !others.has(other);
+      // Past the limit only a pair with a member not seen yet counts, and often none is left.
+      if (all.length > MAX_MEMBERS && !isNew) {
+        if (others.size === b.length) break;
+        continue;
+      }
+      if (isApart(one, other)) continue;
+      ones.add(one);
+      others.add(other);
+      if (all.length <= MAX_MEMBERS) all.push([one, other]);
+      if (isNew) kept.push([one, other]);
+    }
+  }
+  return (all.length <= MAX_MEMBERS ? all : kept).map((pair) => ({ allOf: pair }));
+};
 
 /**
  * The parts of an `allOf` as one schema, the last part being what is written beside it. An example
@@ -190,7 +257,7 @@ const combined = (parts: readonly Schema[]): Schema => {
       } else if (key === "anyOf" && known !== undefined) {
         merged[key] = bothUnions(listOf(known), listOf(value));
       } else if (key === "enum") {
-        const shared = listOf(value).filter((item) => listOf(known).includes(item));
+        const shared = sharedOf(listOf(value), listOf(known));
         // A list of no values, which some documents have, asks nothing.
         const asked = listOf(value).length > 0 ? value : (known ?? value);
         merged[key] = shared.length > 0 ? shared : asked;
@@ -220,21 +287,52 @@ const shownBy = (schema: Schema): Json =>
     listOf(schema["enum"])[0],
   ].find((value) => value !== undefined);
 
-/** A number as near to 0 as the schema's limits let it be. */
+/** One end of the numbers a schema allows. */
+interface Limit {
+  readonly at: number;
+  /** Whether the number itself is not allowed. */
+  readonly isOpen: boolean;
+}
+
+/** The stricter of a schema's limits on one side, `sign` being 1 for the least and -1 for the most. */
+const limitOf = (schema: Schema, name: string, exclusive: string, sign: 1 | -1): Limit => {
+  const own = schema[name];
+  const open = schema[exclusive];
+  // 3.1 writes the limit itself in the second; 3.0 says there of the first that it is exclusive.
+  const limits: Limit[] = [
+    ...(typeof own === "number" ? [{ at: own, isOpen: open === true }] : []),
+    ...(typeof open === "number" ? [{ at: open, isOpen: true }] : []),
+  ];
+  return limits.reduce(
+    (known, next) => {
+      const by = (next.at - known.at) * sign;
+      return by > 0 || (by === 0 && next.isOpen) ? next : known;
+    },
+    { at: -sign * Infinity, isOpen: false },
+  );
+};
+
+/** A number as near to 0 as the schema's limits let it be, by a half where a limit is open. */
 const numberOf = (schema: Schema): number => {
-  const step = schema["type"] === "integer" ? 1 : 0.5;
-  const limit = (name: string, exclusive: string, by: number): number | undefined => {
-    const own = schema[name];
-    const open = schema[exclusive];
-    // 3.1 writes the limit itself there; 3.0 says of the other limit that it is exclusive.
-    if (typeof open === "number") return open + by;
-    if (typeof own !== "number") return undefined;
-    return open === true ? own + by : own;
-  };
-  const least = limit("minimum", "exclusiveMinimum", step);
-  const most = limit("maximum", "exclusiveMaximum", -step);
-  if (least !== undefined && least > 0) return least;
-  return most !== undefined && most < 0 ? most : 0;
+  const least = limitOf(schema, "minimum", "exclusiveMinimum", 1);
+  const most = limitOf(schema, "maximum", "exclusiveMaximum", -1);
+  if (schema["type"] === "integer") {
+    const low = least.isOpen ? Math.floor(least.at) + 1 : Math.ceil(least.at);
+    const high = most.isOpen ? Math.ceil(most.at) - 1 : Math.floor(most.at);
+    return low > 0 ? low : Math.min(high, 0) + 0;
+  }
+  const isAbove = least.at < 0 || (least.at === 0 && !least.isOpen);
+  const isBelow = most.at > 0 || (most.at === 0 && !most.isOpen);
+  if (isAbove && isBelow) return 0;
+  const [near, far, by] = isAbove ? [most, least, -0.5] : [least, most, 0.5];
+  if (!near.isOpen || !Number.isFinite(near.at)) return near.at;
+  // A half is lost in a very large number, which takes a larger step.
+  let step = by;
+  while (near.at + step === near.at) step *= 2;
+  if (Math.abs(far.at - near.at) > Math.abs(step)) return near.at + step;
+  // Halfway to the other limit where a step would go past it, or that limit when none is between.
+  const middle = (near.at + far.at) / 2;
+  return middle === near.at ? far.at : middle;
 };
 
 const stringOf = (schema: Schema): string => {

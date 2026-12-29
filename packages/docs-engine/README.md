@@ -34,8 +34,8 @@ the first page of documentation do should import the parts that leave the render
 visitor of the landing page does not download it: `./chrome` (the shell, the host, `DocsLink` and
 `lazyOptional`), `./page` (the parts of a page that have no Markdown), `./i18n` (the provider and the messages),
 `./messages` (the messages alone, with no React), `./headings`, `./code` (`shell`, `useCopied`),
-`./math` (`loadMathFor`, `mathLinks`) and the entries of the next section: `./site`, `./content`,
-`./search`, `./seo` and `./build`.
+`./math` (`loadMathFor`, `mathLinks`), `./openapi` and `./reference` (an API reference) and the entries
+of the next section: `./site`, `./content`, `./search`, `./seo` and `./build`.
 
 ## Mermaid diagrams
 
@@ -160,15 +160,15 @@ that the tests of every piece above run on: it proves the engine needs nothing o
 ## An API reference from an OpenAPI document
 
 `./openapi` reads an OpenAPI document (3.0 or 3.1, parsed JSON) into the data of a reference. It has
-no component and no dependency, so a build can import it to list the addresses to prerender. The
-host draws the pages.
+no component and no dependency, so a build can import it to list the addresses to prerender.
+`./reference` draws the pages from that data.
 
-| Function                                       | What it makes                                                                                                                                                                                                                    |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `readOpenApi(document, options?)`              | `operations` and `groups`, each operation with its address, parameters, body, answers and an example of each; `operationBySlug`, `neighbours`, `securitySchemes`, `serverUrl` and `reader`, which answers for any single schema. |
-| `createRequests(reference, options?)`          | `samplesOf(operation)`: the example request in curl, JavaScript, Python and Go; `requestOf(operation)`: the same call as data.                                                                                                   |
-| `typeScriptOf(reader, schema, name, options?)` | The TypeScript of a schema and of every named schema it points to, with the descriptions as doc comments.                                                                                                                        |
-| `successOf(operation)`, `refusalOf(operation)` | The first answer of success, and the first refusal that says what it holds.                                                                                                                                                      |
+| Function                                        | What it makes                                                                                                                                                                                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readOpenApi(document, options?)`               | `operations` and `groups`, each operation with its address, parameters, body, answers and an example of each; `operationBySlug`, `neighbours`, `securitySchemes`, `serverUrl` and `reader`, which answers for any single schema. |
+| `createRequests(reference, options?)`           | `samplesOf(operation)`: the example request in curl, JavaScript, Python and Go; `requestOf(operation)`: the same call as data.                                                                                                   |
+| `typeScriptOf(reader, schema, name, options?)`  | The TypeScript of a schema and of every named schema it points to, with the descriptions as doc comments.                                                                                                                        |
+| `successOf(operation)`, `refusalsOf(operation)` | The first answer of success, and each body the operation refuses with, once, with its statuses. A `default` is a refusal beside an answer of success, and the answer itself without one.                                         |
 
 ```ts
 import { createRequests, readOpenApi } from "@davloom/docs-engine/openapi";
@@ -177,6 +177,10 @@ import document from "./openapi.json";
 const reference = readOpenApi(document);
 const { samplesOf } = createRequests(reference);
 ```
+
+`requests.accessOf(operation)` says how a call is let in, `requests.variablesOf(operation)` which
+environment variables the examples read, and `operationMarkdown(host, operation, t)` writes the whole
+operation as Markdown, for `llms-full.txt`.
 
 That is all a document needs that names its server, its tags and its security. The options say what a
 document does not:
@@ -195,6 +199,8 @@ document does not:
   several schemes). Bearer, basic, OAuth 2, OpenID Connect and API keys in a header, a query or a
   cookie are written from the document; `auth` writes a scheme another way. A key in the query is
   written as the variable holds it, so one with signs such as `+` has to be percent-encoded there.
+  A document that says nothing of security gets no sentence about it, because many of those APIs do
+  need a key: say it in `accessOf`, or write `security: []` in the document where it is open.
 - **Headers** that the document does not list: `headers(operation)`.
 
 An operation whose body is not JSON, such as an upload or a form, has no example request: `samplesOf`
@@ -203,6 +209,47 @@ gives an empty list and `otherBody` names the type. A GET with a body has none i
 TLS) is named in `security` and left out of the examples, unless `auth` writes it. Fields and examples
 are worked out when they are first read, so a page pays only for its own operation. A `$ref` to another file is not followed, so bundle such a
 document first.
+
+### Its pages
+
+`./reference` has the components. Each asks the site for what it needs through one object of plain
+values and functions, `ReferenceHost`:
+
+| Field               | What it is                                                                                                                                   |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reference`         | What `readOpenApi` gave.                                                                                                                     |
+| `requests`          | What `createRequests` gave.                                                                                                                  |
+| `hrefOf(operation)` | The address of an operation's page.                                                                                                          |
+| `textOf`            | Optional. The title and summary of an operation, such as a translation. By default the document's.                                           |
+| `groupTitle`        | Optional. The title of a group.                                                                                                              |
+| `describe`          | Optional. Any other text of the document, in the language of the page.                                                                       |
+| `accessOf`          | Optional. What a call must send to be let in, as a line of Markdown. By default a sentence for each security scheme, made from the document. |
+
+```tsx
+const host = {
+  reference,
+  requests: createRequests(reference),
+  hrefOf: ({ slug }) => `/api/${slug}`,
+};
+
+<DocsShell navigation={{ label: "API", entries: operationSidebarEntries(host, operation) }}>
+  <DocsOperation
+    host={host}
+    operation={operation}
+    pageUrl={`https://example.com/api/${operation.slug}`}
+  />
+</DocsShell>;
+```
+
+- `DocsOperation`: the page of an operation: its path, who may call it, the example request in each
+  language, its parameters (path, query, header and cookie), its body, its answers and the copy buttons
+  for their TypeScript. `access`, `requestNote` and `responsesNote` replace or add to what the engine says.
+- `DocsOperationList`: every operation under its group, for the start of a reference.
+- `operationSidebarEntries(host, current)`: the entries of the sidebar.
+- `FieldList` and `MethodToken`: the rows of a schema's fields and the mark of a method, for a page of
+  the host's own.
+
+The words are the engine's `ref.*` messages, which follow `DocsEngineProvider` as all others do.
 
 ## MDX pages (optional)
 

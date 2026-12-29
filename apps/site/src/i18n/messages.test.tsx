@@ -142,7 +142,10 @@ describe("RichText", () => {
   it("lets a translation move the link within its sentence", () => {
     render(
       <p data-testid="out">
-        <RichText text={zhCN["ref.session"]} tags={{ link: (words) => <a href="#a">{words}</a> }} />
+        <RichText
+          text={zhCN["ref.sessionMore"]}
+          tags={{ link: (words) => <a href="#a">{words}</a> }}
+        />
       </p>,
     );
     expect(screen.getByRole("link").textContent).toBe("身份验证");

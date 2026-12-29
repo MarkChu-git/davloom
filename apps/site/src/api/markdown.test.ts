@@ -11,6 +11,8 @@ const names = (fields: readonly Field[]): string[] =>
 const shape = (text: string) =>
   text.split("\n").map((line) => /^(#+ |\s*- `[^`]*`|```|)/.exec(line)?.[0] ?? "");
 
+const marked = (text: string) => shape(text).filter((mark) => mark !== "");
+
 describe("operationMarkdown", () => {
   it.each(OPERATIONS.map((operation) => [operation.id, operation] as const))(
     "writes %s with everything its page shows",
@@ -54,9 +56,11 @@ describe("operationMarkdown", () => {
       const english = operationMarkdown(operation);
       const chinese = operationMarkdown(operation, "zh-CN");
       const { title, summary } = operationText(operation, "zh-CN");
-      expect(chinese.startsWith(`# ${title}\n\n${summary}\n\n`)).toBe(true);
+      // A summary that is the title again is not written twice.
+      const start = summary === title ? `# ${title}` : `# ${title}\n\n${summary}`;
+      expect(chinese.startsWith(`${start}\n\n\`${operation.method} `)).toBe(true);
       // The same headings, list items and code, line for line.
-      expect(shape(chinese)).toEqual(shape(english));
+      expect(marked(chinese)).toEqual(marked(english));
       expect(chinese).toContain(operation.isPublic ? "无需登录。" : "需要先登录");
       for (const heading of ["Path parameters", "Request body", "Responses", "Example request"]) {
         expect(chinese).not.toContain(`## ${heading}`);

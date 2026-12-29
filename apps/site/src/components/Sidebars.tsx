@@ -1,13 +1,13 @@
 import { docsSidebarEntries, lazyOptional, type DocsNavigation } from "@davloom/docs-engine/chrome";
+import { operationSidebarEntries } from "@davloom/docs-engine/reference";
 import { PenLine } from "lucide-react";
-import { OPERATION_GROUPS, referencePath, type Operation } from "../api/spec";
+import { referenceHost } from "../api/host";
+import type { Operation } from "../api/spec";
 import { GRAPH_PATH, nav, type DocPage } from "../content/nav";
 import { translator } from "../i18n/translate";
 import type { Locale } from "../i18n/locale";
 import { withLocale } from "../i18n/locale";
-import { operationGroupTitle, operationText } from "../i18n/messages/content";
 import { GithubGlyph } from "./GithubMark";
-import { MethodToken } from "./MethodToken";
 
 /**
  * The choice of light, dark or the device's own color mode below the sidebar, loaded apart, so its
@@ -69,15 +69,7 @@ export const referenceNavigation = (
         href: withLocale("/reference", locale),
         isCurrent: current === undefined,
       },
-      ...OPERATION_GROUPS.map((group) => ({
-        title: operationGroupTitle(group.title, locale),
-        items: group.operations.map((operation) => ({
-          label: operationText(operation, locale).title,
-          href: referencePath(operation, locale),
-          isCurrent: operation.id === current?.id,
-          endContent: <MethodToken method={operation.method} />,
-        })),
-      })),
+      ...operationSidebarEntries(referenceHost(locale), current),
     ],
   };
 };

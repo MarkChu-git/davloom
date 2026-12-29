@@ -36,6 +36,13 @@ const page = (required: boolean) =>
     },
   }).operations[0]?.exampleQuery;
 
+/** The example of each answer, where the host has one of its own for the operation. */
+const answersOf = (responses: object) =>
+  readOpenApi(
+    { paths: { "/x": { get: { operationId: "x", responses } } } },
+    { examples: { x: { response: "host" } } },
+  ).operations[0]?.responses.map(({ status, example }) => [status, example]);
+
 const readWith = (example: unknown, examples = {}) =>
   readOpenApi(
     {
@@ -155,6 +162,18 @@ describe("the operations of a document", () => {
       otherBody: "multipart/form-data",
     });
     expect(operation("getPet").otherBody).toBeUndefined();
+  });
+
+  it("have the host's answer where the default is the answer of success", () => {
+    const answer = {
+      description: "",
+      content: { "application/json": { schema: { type: "string" } } },
+    };
+    expect(answersOf({ default: answer })).toEqual([["default", "host"]]);
+    expect(answersOf({ "200": answer, default: answer })).toEqual([
+      ["200", "host"],
+      ["default", "string"],
+    ]);
   });
 
   it("have the host's examples before the document's, and the document's before a made one", () => {

@@ -1,4 +1,4 @@
-import { encoded } from "./literals";
+import { JSON_TYPE, encoded } from "./literals";
 import { parameterExample, type Place } from "./parameters";
 import {
   createSchemaReader,
@@ -49,11 +49,18 @@ export interface Operation {
   readonly method: Method;
   readonly path: string;
   readonly summary: string;
+  /** What the document says at length, in Markdown, when it says more than the summary. */
+  readonly description: string | undefined;
   /** A short name for the sidebar, the page's heading and the search. */
   readonly title: string;
   readonly group: string;
-  /** True for an operation anyone may call. */
+  /** True for an operation anyone may call, as far as the document says. */
   readonly isPublic: boolean;
+  /**
+   * Whether the document says who may call it. Many that say nothing do need a key, so a page must
+   * not call their operations open.
+   */
+  readonly isAccessKnown: boolean;
   /** The security schemes a call must satisfy together, by name; the first choice if there are more. */
   readonly security: readonly string[];
   readonly isDeprecated: boolean;
@@ -144,8 +151,6 @@ const withoutSlashes = (text: string, start: boolean): string => {
   return text.slice(from, to);
 };
 
-const JSON_TYPE = /^application\/(?:[\w.+-]+\+)?json(?:\s*;.*)?$/i;
-
 /**
  * An example of a JSON body as the value it is. Some documents write it as the text of the JSON
  * (`"{\n  \"query\": …}"`), which would go out as one string.
@@ -159,6 +164,28 @@ const valueOf = (example: Json, isText: () => boolean): Json => {
     return example;
   }
 };
+
+/**
+ * The JSON of the example of a parameter that is JSON. An example given as text may be the JSON
+ * itself: a number is then sent as it is written, because reading a long one would change it.
+ */
+const jsonOf = (example: Json, isText: () => boolean): string => {
+  if (typeof example === "string") {
+    try {
+      const value: Json = JSON.parse(example);
+      if (typeof value === "string") return example.trim();
+      if (!isText()) {
+        return typeof value === "object" && value !== null ? JSON.stringify(value) : example.trim();
+      }
+    } catch {
+      // Not JSON, so it is the text to send.
+    }
+  }
+  return JSON.stringify(example);
+};
+
+/** Whether a status says that the call was done, or where to go on. */
+const isDone = ({ status }: Pick<Response, "status">): boolean => /^[23]/.test(status);
 
 /** An object with values that are worked out when they are first read, and then kept. */
 const kept = <T>(make: () => T): (() => T) => {
@@ -194,7 +221,8 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
         };
   };
 
-  const responseOf = (status: string, value: Json, example?: OperationExample): Response => {
+  /** An answer. `own` is the example the host gives of the operation's answer of success. */
+  const responseOf = (status: string, value: Json, own: Json): Response => {
     const response = resolve(recordOf(value));
     const found = jsonIn(response["content"]);
     // JSON the document says nothing of has no type and no example to show.
@@ -202,13 +230,12 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
       found?.example === undefined && Object.keys(found?.schema ?? {}).length === 0
         ? undefined
         : found;
-    const given =
-      status.startsWith("2") && example?.response !== undefined ? example.response : json?.example;
+    // `null` is an example like any other.
+    const given = own === undefined ? json?.example : own;
     // Fields and examples are worked out when a page asks for them: a large document has thousands.
     const fields = kept(() => (json === undefined ? [] : reader.fields(json.schema, "writeOnly")));
     const shown = kept(() => {
       if (json === undefined) return undefined;
-      // `null` is an example like any other.
       return given === undefined ? reader.exampleOf(json.schema, "writeOnly") : given;
     });
     return {
@@ -267,6 +294,7 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
     const example = Object.hasOwn(examples, id) ? examples[id] : undefined;
     const title = Object.hasOwn(titles, id) ? titles[id] : undefined;
     const summary = textOf(operation["summary"]) ?? id;
+    const description = textOf(operation["description"]);
     // The path's parameters hold for every method, unless the method says otherwise of one.
     const parameters = new Map<string, Schema>();
     for (const given of [...listOf(item["parameters"]), ...listOf(operation["parameters"])]) {
@@ -285,6 +313,14 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
             parameter["required"] === true,
           );
           const own = resolve(schema);
+          const given =
+            givenExample(parameter, resolve) ??
+            json?.example ??
+            listOf(own["examples"])[0] ??
+            own["example"] ??
+            // A default is what the call means without the parameter, so only one it must have is
+            // written with it.
+            (field.required ? own["default"] : undefined);
           return {
             field: {
               ...field,
@@ -293,13 +329,10 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
             example: parameterExample(
               parameter,
               place,
-              givenExample(parameter, resolve) ??
-                json?.example ??
-                listOf(own["examples"])[0] ??
-                own["example"] ??
-                // A default is what the call means without the parameter, so only one it must
-                // have is written with it.
-                (field.required ? own["default"] : undefined),
+              given,
+              json === undefined || given === undefined
+                ? undefined
+                : jsonOf(given, () => reader.isText(schema)),
             ),
           };
         });
@@ -320,15 +353,25 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
     const { content } = requestBody;
     const body = bodyOf(requestBody, example?.body);
     const security = securityOf(id, operation["security"]);
+    const answers = Object.entries(recordOf(operation["responses"])).filter(
+      ([status]) => !status.startsWith("x-"),
+    );
+    // Without an answer of success by its status, `default` is the one (`successOf`).
+    const isSuccess = (status: string): boolean =>
+      status.startsWith("2") ||
+      (status === "default" && !answers.some(([other]) => isDone({ status: other })));
     return {
       id,
       slug: slugOf(id),
       method,
       path,
       summary,
+      description: description?.trim() === summary.trim() ? undefined : description,
       title: title ?? summary,
       group: groupOf({ id, path, tags: listOf(operation["tags"]).map(String) }),
       isPublic: security.length === 0,
+      isAccessKnown:
+        security.length > 0 || (operation["security"] ?? root["security"]) !== undefined,
       security,
       isDeprecated: operation["deprecated"] === true,
       pathParameters: inPath.fields,
@@ -349,9 +392,9 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
       exampleCookies: inCookie.examples,
       body,
       otherBody: body === undefined ? Object.keys(recordOf(content))[0] : undefined,
-      responses: Object.entries(recordOf(operation["responses"]))
-        .filter(([status]) => !status.startsWith("x-"))
-        .map(([status, response]) => responseOf(status, response, example)),
+      responses: answers.map(([status, response]) =>
+        responseOf(status, response, isSuccess(status) ? example?.response : undefined),
+      ),
     };
   };
 
@@ -418,14 +461,45 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
 };
 
 /**
- * The answer of a refusal, the same body for every status an operation refuses with: the first
- * answer outside 2xx that has fields.
+ * Whether an answer refuses the call. `default` stands for the statuses not named, so it is a
+ * refusal beside an answer of success, and the answer itself where there is none.
  */
+export const isRefusal = ({ responses }: Operation, response: Response): boolean =>
+  /^[45]/.test(response.status) || (response.status === "default" && responses.some(isDone));
+
+/** A body an operation refuses with, and every status that has it. */
+export interface Refusal {
+  readonly statuses: readonly string[];
+  /** Whether every refusal of the operation has it, so that a page need not say which do. */
+  readonly isOfAll: boolean;
+  readonly response: Response;
+}
+
+/** The bodies an operation refuses with, each once, in the order of their first status. */
+export const refusalsOf = (operation: Operation): readonly Refusal[] => {
+  const found = new Map<string, { statuses: string[]; response: Response }>();
+  const refused = operation.responses.filter((response) => isRefusal(operation, response));
+  for (const response of refused) {
+    if (response.fields.length === 0) continue;
+    const key = JSON.stringify([response.type, response.schema]);
+    const known = found.get(key);
+    if (known === undefined) found.set(key, { statuses: [response.status], response });
+    else known.statuses.push(response.status);
+  }
+  return [...found.values()].map(({ statuses, response }) => ({
+    statuses,
+    response,
+    isOfAll: statuses.length === refused.length,
+  }));
+};
+
+/** The first refusal that has fields. */
 export const refusalOf = (operation: Operation): Response | undefined =>
-  operation.responses.find(
-    (response) => !response.status.startsWith("2") && response.fields.length > 0,
-  );
+  refusalsOf(operation)[0]?.response;
 
 /** The first successful answer of an operation, the one the example response shows. */
 export const successOf = (operation: Operation): Response | undefined =>
-  operation.responses.find((response) => response.status.startsWith("2"));
+  operation.responses.find(({ status }) => status.startsWith("2")) ??
+  operation.responses.find(
+    (response) => response.status === "default" && !isRefusal(operation, response),
+  );

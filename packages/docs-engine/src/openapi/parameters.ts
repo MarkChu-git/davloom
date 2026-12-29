@@ -1,5 +1,5 @@
-import { encoded } from "./literals";
-import { isRecord, textOf, type Json, type Schema } from "./schema";
+import { JSON_TYPE, encoded } from "./literals";
+import { isRecord, recordOf, textOf, type Json, type Schema } from "./schema";
 
 // The example of a parameter as a request carries it. A list or an object goes into an address in
 // one of the ways OpenAPI names (`style` and `explode`), and as JSON only where the document
@@ -29,12 +29,14 @@ const BETWEEN: Readonly<Record<string, string>> = {
 
 /**
  * The text of a parameter's example: in a path or a header its value, in a query and a cookie
- * `name=value`, or several of them. `undefined` when there is no example.
+ * `name=value`, or several of them. `undefined` when there is no example. `json` is the text of a
+ * value that is sent as JSON, where that is not how JavaScript writes it.
  */
 export const parameterExample = (
   parameter: Schema,
   place: Place,
   value: Json,
+  json: string = JSON.stringify(value),
 ): string | undefined => {
   if (value === undefined || value === null) return undefined;
   const name = textOf(parameter["name"]) ?? "";
@@ -53,7 +55,11 @@ export const parameterExample = (
 
   const isList = Array.isArray(value);
   if (style === "content" || (!isList && !isRecord(value))) {
-    const text = write(value);
+    // A text that the document says is JSON has its quotes.
+    const isJson =
+      style === "content" &&
+      Object.keys(recordOf(parameter["content"])).some((type) => JSON_TYPE.test(type));
+    const text = write(isJson ? json : value);
     if (style === "label") return `.${text}`;
     return style === "matrix" ? `;${key}=${text}` : named(text);
   }

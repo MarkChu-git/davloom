@@ -13,6 +13,8 @@ const reference = readOpenApi(PETSTORE);
 const { reader } = reference;
 const PET = { $ref: "#/components/schemas/Pet" };
 
+const named = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+
 describe("typeScriptOf", () => {
   it.each([
     [{ type: "string" }, "export type T = string;"],
@@ -53,7 +55,15 @@ describe("typeScriptOf", () => {
     [{ allOf: [{}] }, "export type T = unknown;"],
     [
       { properties: { a: {} }, anyOf: [{ type: "null" }, { type: "string" }] },
-      "export type T = {\n  a?: unknown;\n} & (null | string);",
+      "export type T = {\n  a?: unknown;\n} & string | null;",
+    ],
+    [
+      {
+        type: ["object", "null"],
+        properties: { a: {} },
+        oneOf: [{ required: ["a"] }, { type: "null" }],
+      },
+      "export type T = {\n  a?: unknown;\n} | null;",
     ],
     [{ properties: { a: {} } }, "export type T = {\n  a?: unknown;\n};"],
     [{ type: "null" }, "export type T = null;"],
@@ -178,6 +188,116 @@ export interface Animal {
 describe("the TypeScript of a document", () => {
   const directory = mkdtempSync(join(tmpdir(), "docs-engine-typescript-"));
   afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+  it("gives a schema that is only itself a type the compiler takes", () => {
+    const { reader: loops } = readOpenApi({
+      components: {
+        schemas: {
+          Loop: named("Loop"),
+          One: named("Two"),
+          Two: { anyOf: [{ type: "string" }, named("One")] },
+          // These are types: a list and an object of themselves.
+          List: { type: "array", items: named("List") },
+          Node: { type: "object", properties: { next: named("Node") } },
+        },
+      },
+    });
+    const typeOf = (name: string) => typeScriptOf(loops, named(name), "T").trim();
+    expect(typeOf("Loop")).toBe("export type Loop = unknown;");
+    expect(typeOf("One")).toBe("export type One = Two;\n\nexport type Two = unknown;");
+    expect(typeOf("List")).toBe("export type List = List[];");
+    expect(typeOf("Node")).toBe("export interface Node {\n  next?: Node;\n}");
+  });
+
+  it("keeps all it can of a base that lists its kinds, whichever is asked for first", () => {
+    const kind = (property: string) => ({
+      allOf: [named("Pet"), { type: "object", properties: { [property]: { type: "string" } } }],
+    });
+    const { reader: pets } = readOpenApi({
+      components: {
+        schemas: {
+          Pet: {
+            type: "object",
+            properties: { kind: { type: "string" } },
+            oneOf: [named("Cat"), named("Dog")],
+          },
+          Cat: kind("claws"),
+          Dog: kind("tail"),
+          Value: { anyOf: [{ type: "string" }, named("Value")] },
+          Maybe: { anyOf: [{ type: "string" }, { ...named("Maybe"), nullable: true }] },
+          Base: {
+            type: "object",
+            nullable: true,
+            properties: { kind: { type: "string" } },
+            oneOf: [named("Kid")],
+          },
+          Kid: {
+            nullable: true,
+            allOf: [named("Base"), { type: "object", properties: { toy: { type: "string" } } }],
+          },
+          Holder: { type: "object", properties: { pet: named("Pet"), cat: named("Cat") } },
+        },
+      },
+    });
+    const typeOf = (name: string) => typeScriptOf(pets, named(name), "T").trim();
+    const pet = "{\n  kind?: string;\n}";
+    const cat = "export type Cat = Pet & {\n  claws?: string;\n};";
+    expect(typeOf("Pet")).toMatch(/^export (?:interface Pet|type Pet =) /);
+    expect(typeOf("Pet")).toContain(pet);
+    expect(typeOf("Cat")).toContain(cat);
+    expect(typeOf("Cat")).toContain(pet);
+    expect(typeOf("Holder")).toContain(cat);
+    expect(typeOf("Value")).toBe("export type Value = string;");
+    // A type that may be null still says so.
+    expect(typeOf("Maybe")).toBe("export type Maybe = string | null;");
+    expect(typeOf("Base")).toBe(`export type Base = ${pet} | null;`);
+    expect(typeOf("Kid")).toContain("export type Kid = Base & {\n  toy?: string;\n} | null;");
+    expect(typeOf("Kid")).toContain(`export type Base = ${pet} | null;`);
+  });
+
+  it("ends for a union of nothing but null", () => {
+    const only = { properties: { a: {} }, nullable: true };
+    for (const key of ["anyOf", "oneOf"]) {
+      expect(typeScriptOf(reader, { ...only, [key]: [{ type: "null" }] }, "T")).toBe(
+        "export type T = null;\n",
+      );
+    }
+    const both = { ...only, anyOf: [named("Pet")], oneOf: [{ type: "null" }] };
+    expect(typeScriptOf(reader, both, "T")).toBe("export type T = null;\n");
+  });
+
+  it("looks up a long chain of names once, and finds the loop at its end", () => {
+    const chain = (end: object) =>
+      readOpenApi({
+        components: {
+          schemas: Object.fromEntries(
+            Array.from({ length: 500 }, (_, at) => [
+              `A${at}`,
+              at === 499 ? end : named(`A${at + 1}`),
+            ]),
+          ),
+        },
+      }).reader;
+    const straight = chain({ type: "string" });
+    let count = 0;
+    const counted = {
+      ...straight,
+      pointedTo: (ref: string) => {
+        count += 1;
+        return straight.pointedTo(ref);
+      },
+    };
+    expect(typeScriptOf(counted, named("A0"), "T")).toContain("export type A499 = string;");
+    expect(count).toBeLessThan(3000);
+    const looped = typeScriptOf(
+      chain({ anyOf: [named("A498"), { type: "string" }] }),
+      named("A0"),
+      "T",
+    );
+    expect(looped).toContain("export type A0 = A1;");
+    expect(looped).toContain("export type A498 = A499;");
+    expect(looped).toContain("export type A499 = unknown;");
+  });
 
   it("is what the compiler accepts, and the examples have the types", () => {
     const cases = reference.operations.flatMap(({ id, body, responses }) => [
