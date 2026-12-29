@@ -375,7 +375,7 @@ export const createRequests = (
       if (required || given !== undefined) ask(name, given ?? `<${name}>`);
     }
     for (const way of auth) if (way.in === "query") ask(way.name, ...way.value);
-    const path = operation.path.replace(/\{([^}]+)\}/g, (_, name: string) =>
+    const path = operation.path.replace(/\{([^{}]+)\}/g, (_, name: string) =>
       Object.hasOwn(operation.examplePath, name)
         ? encodeURIComponent(operation.examplePath[name] ?? "")
         : `<${name}>`,

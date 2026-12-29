@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PETSTORE } from "./petstore.testing";
 import { readOpenApi, refusalOf, slugOf, successOf, type Operation } from "./reference";
+import { createRequests } from "./requests";
 
 const reference = readOpenApi(PETSTORE);
 const operation = (id: string, from = reference): Operation => {
@@ -203,5 +204,33 @@ describe("the address of the server", () => {
     [[], undefined],
   ])("of %j is %s", (servers, url) => {
     expect(readOpenApi({ servers }).serverUrl).toBe(url);
+  });
+});
+
+describe("the time a document takes", () => {
+  const long = 200_000;
+  it.each([
+    [
+      "an address of braces",
+      () => readOpenApi({ servers: [{ url: "{{|".repeat(long) }] }).serverUrl,
+    ],
+    [
+      "an address of slashes",
+      () => readOpenApi({ servers: [{ url: `https://${"/".repeat(long)}x` }] }).serverUrl,
+    ],
+    ["a page's address of slashes", () => reference.operationBySlug(`x${"/".repeat(long)}x`)],
+    [
+      "a path of braces",
+      () => {
+        const read = readOpenApi({
+          paths: { [`/${"{{|".repeat(long)}`]: { get: { operationId: "x" } } },
+        });
+        return createRequests(read).samplesOf(operation("x", read));
+      },
+    ],
+  ])("does not grow with the square of %s", (_name, work) => {
+    const start = performance.now();
+    work();
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 });

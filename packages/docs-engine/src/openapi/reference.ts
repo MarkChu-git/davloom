@@ -126,6 +126,15 @@ export const slugOf = (id: string): string =>
     .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-|-$/g, "");
 
+/** The text without the slashes that end it, and those that start it if `start` says so. */
+const withoutSlashes = (text: string, start: boolean): string => {
+  let from = 0;
+  let to = text.length;
+  while (to > 0 && text.charAt(to - 1) === "/") to -= 1;
+  if (start) while (from < to && text.charAt(from) === "/") from += 1;
+  return text.slice(from, to);
+};
+
 const JSON_TYPE = /^application\/(?:[\w.+-]+\+)?json(?:\s*;.*)?$/i;
 
 const parameterText = (value: Json): string | undefined => {
@@ -303,7 +312,7 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
 
   const server = recordOf(listOf(root["servers"])[0]);
   const url = textOf(server["url"])?.replace(
-    /\{([^}]+)\}/g,
+    /\{([^{}]+)\}/g,
     (whole, name: string) =>
       parameterText(recordOf(recordOf(server["variables"])[name])["default"]) ?? whole,
   );
@@ -316,10 +325,11 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
         ([name, scheme]) => [name, resolve(recordOf(scheme))],
       ),
     ),
-    serverUrl: url !== undefined && /^https?:\/\//i.test(url) ? url.replace(/\/+$/, "") : undefined,
+    serverUrl:
+      url !== undefined && /^https?:\/\//i.test(url) ? withoutSlashes(url, false) : undefined,
     reader,
     operationBySlug: (slug) => {
-      const address = slug.replace(/^\/+|\/+$/g, "");
+      const address = withoutSlashes(slug, true);
       return operations.find((operation) => operation.slug === address);
     },
     neighbours: (operation) => {
