@@ -81,7 +81,8 @@ class Writer {
       lines.push(`${inner}[key: string]: ${value};\n`);
     }
     if (lines.length > 0) return `{\n${lines.join("")}${indent}}`;
-    return more === true ? "Record<string, unknown>" : "Record<string, never>";
+    // JSON Schema lets an object have any other property unless the schema says it may not.
+    return more === false ? "Record<string, never>" : "Record<string, unknown>";
   }
 }
 

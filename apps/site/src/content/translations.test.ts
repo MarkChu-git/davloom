@@ -1,5 +1,6 @@
 import { headingsOf } from "@davloom/docs-engine/headings";
 import { describe, expect, it } from "vitest";
+import { REFERENCE_PATHS } from "../api/spec";
 import {
   anchorAcross,
   anchorIn,
@@ -93,6 +94,12 @@ describe.each(DOC_PAGES.map((page) => [page.file, page] as const))("%s in Chines
     for (const target of targets(resolved)) {
       if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("#")) continue;
       const [path = "", fragment] = target.split("#");
+      // The API reference is not a page of the documentation, but it is a page in Chinese too.
+      if (path.startsWith("/zh/reference")) {
+        expect(REFERENCE_PATHS).toContain(path);
+        expect(fragment).toBeUndefined();
+        continue;
+      }
       const linked = DOC_PAGES.find((candidate) => docPath(candidate, "zh-CN") === path);
       expect(linked, target).toBeDefined();
       if (linked !== undefined && fragment !== undefined) {

@@ -35,7 +35,7 @@ export const en = {
     "The Dashboard manages an instance (your Davloom installation) through this API, and so can a script. Every route is under <code>/api</code> on your instance, takes and answers JSON, and is generated from the same schemas the server checks requests with, so the reference cannot drift from what the server does. Files live in a backend (a place that stores them); a Mount publishes a backend, or a folder in it, as a WebDAV address.",
   "ref.authTitle": "Authentication",
   "ref.authBody":
-    "Every route needs a session (a signed-in state), apart from health, registration and verification. Sign in through Better Auth, the sign-in library Davloom uses, keep the session cookie and send it with each request. A request that changes something also sends an <code>origin</code> header naming the instance.",
+    "Every route needs a session (a signed-in state), apart from the health check and registration. Sign in through Better Auth, the sign-in library Davloom uses, keep the session cookie and send it with each request. A request that changes something also sends an <code>origin</code> header naming the instance and <code>content-type: application/json</code>, even when it has no body.",
   "ref.authMore":
     "Better Auth's own routes under <code>/api/auth</code> are not listed here. The <link>Management API guide</link> explains how to download the OpenAPI document (a machine-readable description of every route) and lists the error codes.",
   "ref.pathParameters": "Path parameters",

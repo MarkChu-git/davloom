@@ -34,7 +34,7 @@ export const zhCN: Messages = {
     "控制台靠这套 API 管理实例（你部署的 Davloom），你的脚本同样可以。所有路由都位于实例的 <code>/api</code> 之下，收发 JSON；文档直接由服务器校验请求所用的同一套模式生成，因此不会与实际行为脱节。文件存放在“后端”（存储位置）里；“挂载点”把一个后端，或其中的某个文件夹，发布成 WebDAV 地址。",
   "ref.authTitle": "身份验证",
   "ref.authBody":
-    "除健康检查、注册和验证外，调用路由都需要会话（即已登录的状态）：先通过 Davloom 使用的登录组件 Better Auth 登录，保存会话 Cookie，之后每个请求都带上它。会修改数据的请求，还须在 <code>origin</code> 请求头里写明实例的地址。",
+    "除健康检查和注册外，调用路由都需要会话（即已登录的状态）：先通过 Davloom 使用的登录组件 Better Auth 登录，保存会话 Cookie，之后每个请求都带上它。会修改数据的请求，还须在 <code>origin</code> 请求头里写明实例的地址，并带上 <code>content-type: application/json</code>，没有请求体时也一样。",
   "ref.authMore":
     "Better Auth 在 <code>/api/auth</code> 下自带的路由不在此列。想下载 OpenAPI 文档（机器可读的路由说明）或查看错误码，请前往<link>管理 API 指南</link>。",
   "ref.pathParameters": "路径参数",

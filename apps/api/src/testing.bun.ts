@@ -32,10 +32,17 @@ import { createSqlLockStore } from "./locks";
 
 // An instance for tests outside this app, such as the contract tests of packages/client: Better
 // Auth and the records on an in-memory Bun SQLite database, and memory storage behind every
-// backend of the kind "memory", the one kind it offers.
+// backend of the kinds it offers, which is "memory" alone unless a test names others.
 
-/** An instance at `origin`, signed with `secret`, that keeps everything in memory. */
-export const memoryInstance = (origin: string, secret: string): Instance => {
+/**
+ * An instance at `origin`, signed with `secret`, that keeps everything in memory. A backend of any
+ * of `storageKinds` is memory storage; its settings are still checked as its kind's.
+ */
+export const memoryInstance = (
+  origin: string,
+  secret: string,
+  storageKinds: readonly string[] = ["memory"],
+): Instance => {
   const db = createBunSqliteDatabase(new Database(":memory:"));
   migrateBunSqliteDatabase(db);
   const repositories = createRepositories(db);
@@ -49,13 +56,13 @@ export const memoryInstance = (origin: string, secret: string): Instance => {
       Layer.succeed(Identity, createIdentity(auth)),
       Layer.succeed(StorageOpener, {
         open: (backend) => {
-          if (backend.kind !== "memory") return null;
+          if (!storageKinds.includes(backend.kind)) return null;
           const storage = storages.get(backend.id) ?? createMemoryStorage();
           storages.set(backend.id, storage);
           return storage;
         },
       }),
-      Layer.succeed(InstanceConfig, { storageKinds: ["memory"], setupToken: null }),
+      Layer.succeed(InstanceConfig, { storageKinds, setupToken: null }),
       credentialCipherLayer(Redacted.make(secret)),
       Layer.succeed(OperationLog, createOperationLog(db, bunSqliteAtomic(db))),
       Layer.succeed(InstanceSettings, createSettingsStore(db)),

@@ -22,12 +22,18 @@ export interface RequestSample {
 /** What every example of an operation says: the call, without the syntax of a language. */
 export interface RequestData {
   readonly method: string;
-  /** The path with its parameters as `<name>`, and the required query parameters. */
+  /**
+   * The path with its parameters as `<name>`, and the query parameters the example gives a value
+   * or the operation requires.
+   */
   readonly path: string;
   /** True when the request carries the session cookie. */
   readonly session: boolean;
-  /** True when the request sends the `origin` header a write must send. */
-  readonly origin: boolean;
+  /**
+   * True for a request that changes something: the server takes one only with an `origin` header
+   * naming the instance and a JSON content type, even when it has no body.
+   */
+  readonly write: boolean;
   /** The JSON body, or `undefined` for a request with none. */
   readonly body: unknown;
 }
@@ -41,14 +47,14 @@ export const SESSION_COOKIE: string = openApi.components.securitySchemes.session
 /** The call an operation's examples make. */
 export const requestOf = (operation: Operation): RequestData => {
   const query = operation.queryParameters
-    .filter((parameter) => parameter.required)
-    .map((parameter) => `${parameter.name}=<${parameter.name}>`)
+    .filter(({ name, required }) => required || Object.hasOwn(operation.exampleQuery, name))
+    .map(({ name }) => `${name}=${operation.exampleQuery[name] ?? `<${name}>`}`)
     .join("&");
   return {
     method: operation.method,
     path: `${operation.path.replace(/\{([^}]+)\}/g, "<$1>")}${query === "" ? "" : `?${query}`}`,
     session: !operation.isPublic,
-    origin: operation.method !== "GET",
+    write: operation.method !== "GET",
     body: operation.body?.example,
   };
 };
@@ -144,12 +150,11 @@ export const goString = (text: string): string =>
 const curl = (data: RequestData): string => {
   const lines = [`curl ${data.method === "GET" ? "" : `-X ${data.method} `}${shellUrl(data.path)}`];
   if (data.session) lines.push("-b jar.txt");
-  if (data.origin) lines.push(`-H "origin: $DAVLOOM_URL"`);
+  if (data.write) {
+    lines.push(`-H "origin: $DAVLOOM_URL"`, "-H 'content-type: application/json'");
+  }
   if (data.body !== undefined) {
-    lines.push(
-      "-H 'content-type: application/json'",
-      `-d ${shellSingle(JSON.stringify(data.body, null, 2))}`,
-    );
+    lines.push(`-d ${shellSingle(JSON.stringify(data.body, null, 2))}`);
   }
   return lines.join(" \\\n  ");
 };
@@ -157,8 +162,9 @@ const curl = (data: RequestData): string => {
 const javascript = (data: RequestData): string => {
   const headers: string[] = [];
   if (data.session) headers.push("cookie: `${cookie}=${process.env.DAVLOOM_SESSION}`,");
-  if (data.origin) headers.push("origin: process.env.DAVLOOM_URL,");
-  if (data.body !== undefined) headers.push(`"content-type": "application/json",`);
+  if (data.write) {
+    headers.push("origin: process.env.DAVLOOM_URL,", `"content-type": "application/json",`);
+  }
   const options = [`method: ${jsString(data.method)},`];
   if (headers.length > 0) options.push(`headers: {\n    ${headers.join("\n    ")}\n  },`);
   if (data.body !== undefined) {
@@ -198,7 +204,11 @@ export const pythonValue = (value: unknown): string => {
 const python = (data: RequestData): string => {
   const options = [pythonString(data.method), "url"];
   if (data.session) options.push(`cookies={cookie: os.environ["DAVLOOM_SESSION"]}`);
-  if (data.origin) options.push(`headers={"origin": base}`);
+  if (data.write) {
+    // `json=` sends the content type with a body; a write without one has to name it.
+    const type = data.body === undefined ? `, "content-type": "application/json"` : "";
+    options.push(`headers={"origin": base${type}}`);
+  }
   if (data.body !== undefined) {
     options.push(`json=${indentRest(pythonValue(data.body), "    ")}`);
   }
@@ -242,9 +252,11 @@ const go = (data: RequestData): string => {
       'req.Header.Add("Cookie", cookie+"="+os.Getenv("DAVLOOM_SESSION"))',
     );
   }
-  if (data.origin) statements.push('req.Header.Add("Origin", base)');
-  if (data.body !== undefined) {
-    statements.push('req.Header.Add("Content-Type", "application/json")');
+  if (data.write) {
+    statements.push(
+      'req.Header.Add("Origin", base)',
+      'req.Header.Add("Content-Type", "application/json")',
+    );
   }
   statements.push(
     "res, err := http.DefaultClient.Do(req)",

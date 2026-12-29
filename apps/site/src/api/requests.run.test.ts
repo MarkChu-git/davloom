@@ -56,12 +56,13 @@ const ADDRESSES = [
   ["http://127.0.0.1:8787", SESSION_COOKIE],
 ] as const;
 
-/** What a request sent: its method, address, cookie, origin and body. */
+/** What a request sent: its method, address, cookie, origin, content type and body. */
 interface Sent {
   method: string;
   url: string;
   cookie: string | null;
   origin: string | null;
+  type: string | null;
   body: unknown;
 }
 
@@ -72,7 +73,8 @@ const expected = (op: Operation, base: string, cookieName: string): Sent => {
     method: data.method,
     url: `${base}${data.path}`,
     cookie: data.session ? `${cookieName}=${SESSION}` : null,
-    origin: data.origin ? base : null,
+    origin: data.write ? base : null,
+    type: data.write ? "application/json" : null,
     body: data.body ?? null,
   };
 };
@@ -89,6 +91,7 @@ const runJavaScript = async (op: Operation, base: string): Promise<Sent> => {
       url,
       cookie: init.headers?.["cookie"] ?? null,
       origin: init.headers?.["origin"] ?? null,
+      type: init.headers?.["content-type"] ?? null,
       body: init.body === undefined ? null : JSON.parse(init.body),
     };
     return Promise.resolve({ status: 200, text: () => Promise.resolve("") });
@@ -135,8 +138,10 @@ describe("the Python example, run", () => {
         "def request(method, url, cookies=None, headers=None, json=None):",
         "    import json as j",
         "    cookie = '; '.join(f'{k}={v}' for k, v in (cookies or {}).items()) or None",
+        // As requests itself does, `json=` names the content type.
+        "    sent = {**({'content-type': 'application/json'} if json is not None else {}), **(headers or {})}",
         "    print(j.dumps({'method': method, 'url': url, 'cookie': cookie,",
-        "        'origin': (headers or {}).get('origin'), 'body': json}))",
+        "        'origin': sent.get('origin'), 'type': sent.get('content-type'), 'body': json}))",
         "    return Response()",
         "",
       ].join("\n"),
@@ -181,7 +186,8 @@ func (echo) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil
 	}
 	line, _ := json.Marshal(map[string]any{"method": req.Method, "url": req.URL.String(),
-		"cookie": header("Cookie"), "origin": header("Origin"), "body": body})
+		"cookie": header("Cookie"), "origin": header("Origin"),
+		"type": header("Content-Type"), "body": body})
 	fmt.Fprintln(os.Stderr, string(line))
 	return &http.Response{StatusCode: 200, Status: "200 OK", Body: io.NopCloser(strings.NewReader("")), Request: req}, nil
 }

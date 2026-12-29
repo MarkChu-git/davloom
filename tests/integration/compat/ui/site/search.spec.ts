@@ -183,6 +183,9 @@ test.describe("finding", () => {
     await input(page).fill("Create a key");
     await results(page).filter({ hasText: "Create a key" }).first().click();
     await expect(page).toHaveURL(/\/reference\/post-keys$/);
+    // The address changes before the page is drawn, and each page brings a shell of its own: a
+    // dialog opened on the page being left goes with it.
+    await expect(page.getByRole("heading", { level: 1, name: "Create a key" })).toBeVisible();
     await bar(page, "en").search.click();
     await input(page).fill("/api/mounts");
     await expect(results(page).first()).toBeVisible();
