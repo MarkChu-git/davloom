@@ -196,9 +196,39 @@ describe("the TypeScript of a document", () => {
     });
     const typeOf = (name: string) => typeScriptOf(loops, named(name), "T").trim();
     expect(typeOf("Loop")).toBe("export type Loop = unknown;");
-    expect(typeOf("Two")).toContain("export type Two = unknown;");
+    expect(typeOf("One")).toBe("export type One = Two;\n\nexport type Two = unknown;");
     expect(typeOf("List")).toBe("export type List = List[];");
     expect(typeOf("Node")).toBe("export interface Node {\n  next?: Node;\n}");
+  });
+
+  it("keeps all it can of a base that lists its kinds, whichever is asked for first", () => {
+    const kind = (property: string) => ({
+      allOf: [named("Pet"), { type: "object", properties: { [property]: { type: "string" } } }],
+    });
+    const { reader: pets } = readOpenApi({
+      components: {
+        schemas: {
+          Pet: {
+            type: "object",
+            properties: { kind: { type: "string" } },
+            oneOf: [named("Cat"), named("Dog")],
+          },
+          Cat: kind("claws"),
+          Dog: kind("tail"),
+          Value: { anyOf: [{ type: "string" }, named("Value")] },
+          Holder: { type: "object", properties: { pet: named("Pet"), cat: named("Cat") } },
+        },
+      },
+    });
+    const typeOf = (name: string) => typeScriptOf(pets, named(name), "T").trim();
+    const pet = "{\n  kind?: string;\n}";
+    const cat = "export type Cat = Pet & {\n  claws?: string;\n};";
+    expect(typeOf("Pet")).toMatch(/^export (?:interface Pet|type Pet =) /);
+    expect(typeOf("Pet")).toContain(pet);
+    expect(typeOf("Cat")).toContain(cat);
+    expect(typeOf("Cat")).toContain(pet);
+    expect(typeOf("Holder")).toContain(cat);
+    expect(typeOf("Value")).toBe("export type Value = string;");
   });
 
   it("is what the compiler accepts, and the examples have the types", () => {

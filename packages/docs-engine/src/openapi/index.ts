@@ -6,7 +6,7 @@ export type { OperationText, ReferenceHost } from "./host";
 export { BASE } from "./literals";
 export type { Env, Text } from "./literals";
 export { accessText, operationMarkdown } from "./markdown";
-export { readOpenApi, refusalOf, slugOf, successOf } from "./reference";
+export { isRefusal, readOpenApi, refusalOf, refusalsOf, slugOf, successOf } from "./reference";
 export type {
   Method,
   OpenApiOptions,
@@ -14,6 +14,7 @@ export type {
   Operation,
   OperationExample,
   OperationGroup,
+  Refusal,
   RequestBody,
   Response,
 } from "./reference";

@@ -582,6 +582,11 @@ describe("the call of an operation", () => {
 
   it("reads the JSON of a parameter that is given as its text", () => {
     expect(jsonQuery({ type: "object" }, '{ "a": 1 }')).toBe('filter={"a":1}');
+    expect(jsonQuery({ type: "integer" }, "5")).toBe("filter=5");
+    expect(jsonQuery({ type: "boolean" }, "true")).toBe("filter=true");
+    expect(jsonQuery({ type: "string" }, "5")).toBe('filter="5"');
+    expect(jsonQuery({ type: "string" }, '"abc"')).toBe('filter="abc"');
+    expect(jsonQuery({ type: "object" }, "{ a")).toBe('filter="{ a"');
     expect(jsonQuery({ type: "string" }, '{ "a": 1 }')).toBe(String.raw`filter="{ \"a\": 1 }"`);
   });
 

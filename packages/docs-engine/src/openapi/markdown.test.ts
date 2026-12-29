@@ -36,6 +36,19 @@ const one = (more: object, components: object = {}) => ({
   components,
 });
 
+const body = (name: string) => ({
+  content: {
+    "application/json": {
+      schema: { title: name, type: "object", properties: { [name]: { type: "string" } } },
+    },
+  },
+});
+
+const textWith = (responses: object) => {
+  const made = hostOf(one({ responses }));
+  return operationMarkdown(made, operation("get", made), en);
+};
+
 describe("an operation as Markdown", () => {
   it("has a section for each part the operation has, and none for the others", () => {
     expect(headings("getPet")).toEqual([
@@ -93,6 +106,40 @@ describe("an operation as Markdown", () => {
     expect(text).toContain("- `200`: Fine indeed\n- `404`\n");
   });
 
+  it("lists each body of a refusal once, with its statuses, and every other answer's fields", () => {
+    const several = textWith({
+      "200": body("done"),
+      "202": body("later"),
+      "301": body("moved"),
+      "403": body("basic"),
+      "404": body("basic"),
+      "422": body("invalid"),
+      default: body("other"),
+    });
+    expect(
+      [...several.matchAll(/^## (.*?\)).*\n\n- `(\w+)`/gm)].map(([, ...found]) => found),
+    ).toEqual([
+      ["Fields of the answer (200)", "done"],
+      ["Fields of the answer (202)", "later"],
+      ["Fields of the answer (301)", "moved"],
+      ["Body of a refusal (403, 404)", "basic"],
+      ["Body of a refusal (422)", "invalid"],
+      ["Body of a refusal (default)", "other"],
+    ]);
+    // Alone, or beside refusals only, the default is the answer itself.
+    for (const others of [{}, { "400": { description: "No" } }]) {
+      const alone = textWith({ ...others, default: body("done") });
+      expect(alone).toContain("## Fields of the answer (default)\n\n- `done`");
+      expect(alone).toContain("## Example response (default)");
+      expect(alone).not.toContain("refusal");
+    }
+  });
+
+  it("says a description that is the summary once", () => {
+    const made = hostOf(one({ description: "Get it\n" }));
+    expect(operationMarkdown(made, operation("get", made), en).match(/Get it/g)).toHaveLength(1);
+  });
+
   it("fences code that holds a fence in a longer one", () => {
     const example = "````js\n1\n````";
     const document = one({
@@ -130,9 +177,20 @@ describe("what a call must send", () => {
       "placeOrder",
       "Send your API key in the header `X-Api-Key`. Send the cookie `sid`, which holds your API key or your session.",
     ],
-    ["hasPet", "Send your user name and password with basic authentication, as the examples do."],
+    ["hasPet", "Send your user name and password with HTTP basic authentication."],
   ])("is said for %s", (id, said) => {
     expect(accessText(host.requests, operation(id), en)).toBe(said);
+  });
+
+  it("is left unsaid where the document does not say, and said where it says that nothing is", () => {
+    const saidOf = (more: object) => {
+      const made = hostOf(one(more));
+      return accessText(made.requests, operation("get", made), en);
+    };
+    expect(saidOf({})).toBe("");
+    expect(saidOf({ security: [] })).toBe("No key or sign-in needed.");
+    const made = hostOf(one({}));
+    expect(operationMarkdown(made, operation("get", made), en)).not.toContain("sign-in");
   });
 
   it("names a scheme the examples cannot write", () => {

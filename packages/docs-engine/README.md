@@ -163,12 +163,12 @@ that the tests of every piece above run on: it proves the engine needs nothing o
 no component and no dependency, so a build can import it to list the addresses to prerender.
 `./reference` draws the pages from that data.
 
-| Function                                       | What it makes                                                                                                                                                                                                                    |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `readOpenApi(document, options?)`              | `operations` and `groups`, each operation with its address, parameters, body, answers and an example of each; `operationBySlug`, `neighbours`, `securitySchemes`, `serverUrl` and `reader`, which answers for any single schema. |
-| `createRequests(reference, options?)`          | `samplesOf(operation)`: the example request in curl, JavaScript, Python and Go; `requestOf(operation)`: the same call as data.                                                                                                   |
-| `typeScriptOf(reader, schema, name, options?)` | The TypeScript of a schema and of every named schema it points to, with the descriptions as doc comments.                                                                                                                        |
-| `successOf(operation)`, `refusalOf(operation)` | The first answer of success, and the first refusal that says what it holds.                                                                                                                                                      |
+| Function                                        | What it makes                                                                                                                                                                                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readOpenApi(document, options?)`               | `operations` and `groups`, each operation with its address, parameters, body, answers and an example of each; `operationBySlug`, `neighbours`, `securitySchemes`, `serverUrl` and `reader`, which answers for any single schema. |
+| `createRequests(reference, options?)`           | `samplesOf(operation)`: the example request in curl, JavaScript, Python and Go; `requestOf(operation)`: the same call as data.                                                                                                   |
+| `typeScriptOf(reader, schema, name, options?)`  | The TypeScript of a schema and of every named schema it points to, with the descriptions as doc comments.                                                                                                                        |
+| `successOf(operation)`, `refusalsOf(operation)` | The first answer of success, and each body the operation refuses with, once, with its statuses. A `default` is a refusal beside an answer of success, and the answer itself without one.                                         |
 
 ```ts
 import { createRequests, readOpenApi } from "@davloom/docs-engine/openapi";
@@ -199,6 +199,8 @@ document does not:
   several schemes). Bearer, basic, OAuth 2, OpenID Connect and API keys in a header, a query or a
   cookie are written from the document; `auth` writes a scheme another way. A key in the query is
   written as the variable holds it, so one with signs such as `+` has to be percent-encoded there.
+  A document that says nothing of security gets no sentence about it, because many of those APIs do
+  need a key: say it in `accessOf`, or write `security: []` in the document where it is open.
 - **Headers** that the document does not list: `headers(operation)`.
 
 An operation whose body is not JSON, such as an upload or a form, has no example request: `samplesOf`

@@ -42,6 +42,10 @@ const show = (id: string, props: Partial<DocsOperationProps> = {}, locale = "en"
 const headings = () => screen.getAllByRole("heading").map(({ textContent }) => textContent);
 const text = () => document.body.textContent;
 
+const body = (name: string) => ({
+  content: { "application/json": { schema: { properties: { [name]: { type: "string" } } } } },
+});
+
 describe("the page of an operation", () => {
   it("shows every part the operation has under a heading of its own", () => {
     show("getPet");
@@ -98,6 +102,38 @@ describe("the page of an operation", () => {
     cleanup();
     show("getPet", { host: { ...host, accessOf: ({ id }) => `Knock for \`${id}\`.` } });
     expect(text()).toContain("Knock for getPet.");
+  });
+
+  it("does not call an operation open where the document says nothing of it", () => {
+    const paths = { "/x": { get: { operationId: "x", description: "# Long\n\nWords." } } };
+    const made = readOpenApi({ paths });
+    show("x", { host: { ...host, reference: made, requests: createRequests(made) } });
+    expect(text()).not.toContain("sign-in");
+    // The headings of a description come under the title of the page.
+    expect(
+      screen.getAllByRole("heading", { level: 1 }).map(({ textContent }) => textContent),
+    ).toEqual(["x"]);
+    expect(screen.getByRole("heading", { level: 2, name: "Long" })).toBeDefined();
+  });
+
+  it("shows each body of a refusal under the statuses that have it", () => {
+    const responses = {
+      "200": body("done"),
+      "403": body("basic"),
+      "404": body("basic"),
+      "422": body("invalid"),
+    };
+    const made = readOpenApi({ paths: { "/x": { get: { operationId: "x", responses } } } });
+    show("x", { host: { ...host, reference: made, requests: createRequests(made) } });
+    expect(headings()).toEqual([
+      "x",
+      "Responses",
+      "Body of a refusal (403 and 404)",
+      "Body of a refusal (422)",
+    ]);
+    for (const id of ["response-200-done", "refusal-basic", "refusal-422-invalid"]) {
+      expect(document.getElementById(id), id).not.toBeNull();
+    }
   });
 
   it("warns of a deprecated operation, and of no other", () => {

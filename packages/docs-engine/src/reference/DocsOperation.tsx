@@ -19,8 +19,9 @@ import { PersistedTabs } from "../markdown/PersistedTabs";
 import { usePrinting } from "../markdown/printing";
 import {
   accessText,
+  isRefusal,
   operationMarkdown,
-  refusalOf,
+  refusalsOf,
   successOf,
   typeScriptOf,
   type Field,
@@ -175,7 +176,16 @@ const CopyTypeScript = ({
   );
 };
 
-const ResponseRow = ({ host, response }: { host: ReferenceHost; response: Response }) => {
+/** An answer: its status and what it means, and its fields, unless it is a refusal. */
+const ResponseRow = ({
+  host,
+  response,
+  isRefused,
+}: {
+  host: ReferenceHost;
+  response: Response;
+  isRefused: boolean;
+}) => {
   const { describe = (text: string) => text } = host;
   return (
     <VStack gap={3}>
@@ -188,14 +198,14 @@ const ResponseRow = ({ host, response }: { host: ReferenceHost; response: Respon
           </Text>
         )}
       </HStack>
-      {response.fields.length === 0 || !response.status.startsWith("2") ? null : (
+      {response.fields.length === 0 || isRefused ? null : (
         <FieldList
           fields={response.fields}
           idPrefix={`response-${response.status}`}
           describe={describe}
         />
       )}
-      {response.schema === undefined || !response.status.startsWith("2") ? null : (
+      {response.schema === undefined || isRefused ? null : (
         <CopyTypeScript
           host={host}
           schema={response.schema}
@@ -256,7 +266,8 @@ export const DocsOperation = ({
   const { reference, requests, describe, groupTitle, textOf = (one: Operation) => one } = host;
   const { title, summary } = textOf(operation);
   const { body, otherBody, description } = operation;
-  const refusal = refusalOf(operation);
+  const refusals = refusalsOf(operation);
+  const accessLine = host.accessOf?.(operation, t) ?? accessText(requests, operation, t);
   const { previous, next } = reference.neighbours(operation);
   const target = (one: Operation | undefined): PagerTarget | undefined =>
     one === undefined ? undefined : { label: textOf(one).title, href: host.hrefOf(one) };
@@ -290,15 +301,13 @@ export const DocsOperation = ({
           <Banner status="warning" title={t("ref.deprecated")} container="card" />
         ) : null}
         {description === undefined ? null : (
-          <Markdown>{describe?.(description) ?? description}</Markdown>
+          <Markdown headingLevelStart={2}>{describe?.(description) ?? description}</Markdown>
         )}
-        <Text color="secondary">
-          {access ?? (
-            <Markdown display="inline">
-              {host.accessOf?.(operation, t) ?? accessText(requests, operation, t)}
-            </Markdown>
-          )}
-        </Text>
+        {access === undefined && accessLine === "" ? null : (
+          <Text color="secondary">
+            {access ?? <Markdown display="inline">{accessLine}</Markdown>}
+          </Text>
+        )}
         <VStack gap={4} xstyle={styles.inline}>
           {examples}
         </VStack>
@@ -352,7 +361,12 @@ export const DocsOperation = ({
         <VStack gap={4}>
           <Heading level={2}>{t("ref.responses")}</Heading>
           {operation.responses.map((response) => (
-            <ResponseRow key={response.status} host={host} response={response} />
+            <ResponseRow
+              key={response.status}
+              host={host}
+              response={response}
+              isRefused={isRefusal(operation, response)}
+            />
           ))}
           {responsesNote === undefined ? null : (
             <Text type="supporting" color="secondary">
@@ -360,15 +374,25 @@ export const DocsOperation = ({
             </Text>
           )}
         </VStack>
-        {refusal === undefined ? null : (
-          <VStack gap={3}>
-            <Heading level={2}>{t("ref.refusalBody")}</Heading>
+        {refusals.map(({ statuses, response }, index) => (
+          <VStack gap={3} key={statuses[0]}>
+            <Heading level={2}>
+              {refusals.length === 1
+                ? t("ref.refusalBody")
+                : t("ref.refusalBodyOf", {
+                    status: new Intl.ListFormat(t.locale).format(statuses),
+                  })}
+            </Heading>
             <Text type="supporting" color="secondary">
-              {t("ref.bodyAsJson", { type: refusal.type ?? "" })}
+              {t("ref.bodyAsJson", { type: response.type ?? "" })}
             </Text>
-            <FieldList fields={refusal.fields} idPrefix="refusal" describe={describe} />
+            <FieldList
+              fields={response.fields}
+              idPrefix={index === 0 ? "refusal" : `refusal-${statuses[0]}`}
+              describe={describe}
+            />
           </VStack>
-        )}
+        ))}
         <Pager previous={target(previous)} next={target(next)} />
       </VStack>
       <VStack gap={4} xstyle={styles.rail}>

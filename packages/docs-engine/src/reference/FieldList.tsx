@@ -96,7 +96,7 @@ const FieldRow = ({
           <Text type="supporting" color="secondary">
             {t("ref.oneOf")}
           </Text>
-          {field.values.map((value) => (
+          {[...new Set(field.values)].map((value) => (
             <Code key={value}>{value}</Code>
           ))}
         </HStack>

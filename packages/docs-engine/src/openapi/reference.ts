@@ -54,8 +54,13 @@ export interface Operation {
   /** A short name for the sidebar, the page's heading and the search. */
   readonly title: string;
   readonly group: string;
-  /** True for an operation anyone may call. */
+  /** True for an operation anyone may call, as far as the document says. */
   readonly isPublic: boolean;
+  /**
+   * Whether the document says who may call it. Many that say nothing do need a key, so a page must
+   * not call their operations open.
+   */
+  readonly isAccessKnown: boolean;
   /** The security schemes a call must satisfy together, by name; the first choice if there are more. */
   readonly security: readonly string[];
   readonly isDeprecated: boolean;
@@ -155,6 +160,17 @@ const valueOf = (example: Json, isText: () => boolean): Json => {
   try {
     const value: Json = JSON.parse(example);
     return typeof value === "object" && value !== null ? value : example;
+  } catch {
+    return example;
+  }
+};
+
+/** The same of a parameter that is JSON, whose numbers and texts may be written as JSON too. */
+const parameterValueOf = (example: Json, isText: () => boolean): Json => {
+  if (typeof example !== "string") return example;
+  try {
+    const value: Json = JSON.parse(example);
+    return typeof value === "string" || !isText() ? value : example;
   } catch {
     return example;
   }
@@ -267,6 +283,7 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
     const example = Object.hasOwn(examples, id) ? examples[id] : undefined;
     const title = Object.hasOwn(titles, id) ? titles[id] : undefined;
     const summary = textOf(operation["summary"]) ?? id;
+    const description = textOf(operation["description"]);
     // The path's parameters hold for every method, unless the method says otherwise of one.
     const parameters = new Map<string, Schema>();
     for (const given of [...listOf(item["parameters"]), ...listOf(operation["parameters"])]) {
@@ -285,11 +302,8 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
             parameter["required"] === true,
           );
           const own = resolve(schema);
-          // One described by a media type may have its JSON as a text, as a body may.
           const exampleValue = (given: Json) =>
-            parameter["content"] === undefined
-              ? given
-              : valueOf(given, () => reader.isText(schema));
+            json === undefined ? given : parameterValueOf(given, () => reader.isText(schema));
           return {
             field: {
               ...field,
@@ -333,10 +347,12 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
       method,
       path,
       summary,
-      description: textOf(operation["description"]),
+      description: description?.trim() === summary.trim() ? undefined : description,
       title: title ?? summary,
       group: groupOf({ id, path, tags: listOf(operation["tags"]).map(String) }),
       isPublic: security.length === 0,
+      isAccessKnown:
+        security.length > 0 || (operation["security"] ?? root["security"]) !== undefined,
       security,
       isDeprecated: operation["deprecated"] === true,
       pathParameters: inPath.fields,
@@ -425,15 +441,41 @@ export const readOpenApi = (document: Json, options: OpenApiOptions = {}): OpenA
   };
 };
 
+const isDone = ({ status }: Response): boolean => /^[23]/.test(status);
+
 /**
- * The answer of a refusal, the same body for every status an operation refuses with: the first
- * answer outside 2xx that has fields.
+ * Whether an answer refuses the call. `default` stands for the statuses not named, so it is a
+ * refusal beside an answer of success, and the answer itself where there is none.
  */
+export const isRefusal = ({ responses }: Operation, response: Response): boolean =>
+  /^[45]/.test(response.status) || (response.status === "default" && responses.some(isDone));
+
+/** A body an operation refuses with, and every status that has it. */
+export interface Refusal {
+  readonly statuses: readonly string[];
+  readonly response: Response;
+}
+
+/** The bodies an operation refuses with, each once, in the order of their first status. */
+export const refusalsOf = (operation: Operation): readonly Refusal[] => {
+  const found = new Map<string, { statuses: string[]; response: Response }>();
+  for (const response of operation.responses) {
+    if (!isRefusal(operation, response) || response.fields.length === 0) continue;
+    const key = JSON.stringify([response.type, response.schema]);
+    const known = found.get(key);
+    if (known === undefined) found.set(key, { statuses: [response.status], response });
+    else known.statuses.push(response.status);
+  }
+  return [...found.values()];
+};
+
+/** The first refusal that has fields. */
 export const refusalOf = (operation: Operation): Response | undefined =>
-  operation.responses.find(
-    (response) => !response.status.startsWith("2") && response.fields.length > 0,
-  );
+  refusalsOf(operation)[0]?.response;
 
 /** The first successful answer of an operation, the one the example response shows. */
 export const successOf = (operation: Operation): Response | undefined =>
-  operation.responses.find((response) => response.status.startsWith("2"));
+  operation.responses.find(({ status }) => status.startsWith("2")) ??
+  operation.responses.find(
+    (response) => response.status === "default" && !isRefusal(operation, response),
+  );

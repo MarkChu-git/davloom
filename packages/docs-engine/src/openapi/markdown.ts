@@ -1,6 +1,6 @@
 import type { EngineTranslator } from "../i18n/messages";
 import type { ReferenceHost } from "./host";
-import { refusalOf, successOf, type Operation } from "./reference";
+import { isRefusal, refusalsOf, successOf, type Operation } from "./reference";
 import type { RequestAccess, Requests } from "./requests";
 import type { Field } from "./schema";
 
@@ -32,14 +32,19 @@ const accessSentence = ({ scheme, auth }: RequestAccess, t: EngineTranslator): s
     : t(`ref.access.${auth.in}`, { name });
 };
 
-/** Who may call an operation and what the call must send, a sentence for each security scheme. */
+/**
+ * Who may call an operation and what the call must send, a sentence for each security scheme.
+ * Empty where the document does not say who may.
+ */
 export const accessText = (
   requests: Pick<Requests, "accessOf">,
   operation: Operation,
   t: EngineTranslator,
 ): string =>
   operation.isPublic
-    ? t("ref.public")
+    ? operation.isAccessKnown
+      ? t("ref.public")
+      : ""
     : requests
         .accessOf(operation)
         .map((access) => accessSentence(access, t))
@@ -92,7 +97,7 @@ export const operationMarkdown = (
   const { body, otherBody, description } = operation;
   const { title, summary } = host.textOf?.(operation) ?? operation;
   const success = successOf(operation);
-  const refusal = refusalOf(operation);
+  const refusals = refusalsOf(operation);
   const curl = requests.samplesOf(operation).find(({ language }) => language === "curl");
   const parts = [
     `# ${title}`,
@@ -125,12 +130,16 @@ export const operationMarkdown = (
           `- \`${status}\`${after(said(meaning))}${type === undefined ? "" : inBrackets(type)}`,
       )
       .join("\n"),
-    ...(success === undefined
-      ? []
-      : section(t("ref.answerFields", { status: success.status }), success.fields)),
-    ...(refusal === undefined
-      ? []
-      : section(`${t("ref.refusalBody")}${inBrackets(refusal.type ?? "JSON")}`, refusal.fields)),
+    ...operation.responses
+      .filter((response) => !isRefusal(operation, response))
+      .flatMap(({ status, fields }) => section(t("ref.answerFields", { status }), fields)),
+    ...refusals.flatMap(({ statuses, response: { type, fields } }) => {
+      const heading =
+        refusals.length === 1
+          ? t("ref.refusalBody")
+          : t("ref.refusalBodyOf", { status: statuses.join(marks.list) });
+      return section(`${heading}${inBrackets(type ?? "JSON")}`, fields);
+    }),
     ...(curl === undefined ? [] : [`## ${t("ref.request")}`, fence("bash", curl.code)]),
     ...(success?.example === undefined
       ? []
