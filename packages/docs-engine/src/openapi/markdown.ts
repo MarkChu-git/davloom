@@ -48,8 +48,9 @@ export const accessText = (
 /** A text of the document as part of a line. */
 const onOneLine = (text: string): string =>
   text
-    .trim()
-    .split(/\s*\n\s*/)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
     .join(" ");
 
 /** A code block, in a fence longer than any the code itself holds. */
