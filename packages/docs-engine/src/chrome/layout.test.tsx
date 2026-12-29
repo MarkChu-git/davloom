@@ -544,42 +544,93 @@ describe("the focus when the page changes", () => {
   const page = (pathname: string) => inHost(shell({ navigation }), makeHost({ pathname }));
   // The menu of a phone lists the same links after the sidebar.
   const link = () => screen.getAllByRole("link", { name: "Next" })[0]!;
-  const button = () => screen.getByRole("button", { name: /search/i });
+  const button = () => screen.getByRole("button", { name: /dark|light/i });
+  const main = () => screen.getByRole("main");
+  const nothing = () => document.body;
 
-  it("goes from the link that was followed to the page, without scrolling", () => {
-    const { rerender } = render(page("/guide/start"));
-    link().focus();
-    const focus = vi.spyOn(screen.getByRole("main"), "focus");
-    rerender(page("/guide/next"));
-    expect(document.activeElement).toBe(screen.getByRole("main"));
-    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
-  });
+  afterEach(() => window.history.replaceState(null, "", window.location.pathname));
+
+  // As TanStack Router does it: the page has the new path first, the browser's address follows in a
+  // microtask that was queued before the page was drawn.
+  const moveTo = async (rerender: (ui: ReactNode) => void, pathname: string, hash: string) => {
+    queueMicrotask(() => window.history.replaceState(null, "", hash === "" ? "?" : hash));
+    await act(async () => rerender(page(pathname)));
+  };
 
   it.each([
-    ["a link, when the page stays", link, "/guide/start"],
-    ["a button, when the page changes", button, "/guide/next"],
-  ])("stays on %s", (_name, target, pathname) => {
+    ["a followed link", link, "/guide/next", "", main],
+    ["the page", main, "/guide/next", "", main],
+    ["a button", button, "/guide/next", "", button],
+    ["nothing", nothing, "/guide/next", "", nothing],
+    ["a followed link, to a part of the page", link, "/guide/next", "#part", nothing],
+    ["the page, to a part of the page", main, "/guide/next", "#part", nothing],
+    ["a button, to a part of the page", button, "/guide/next", "#part", button],
+    ["nothing, to a part of the page", nothing, "/guide/next", "#part", nothing],
+    ["a link, when the page stays", link, "/guide/start", "", link],
+    ["the page, when it stays", main, "/guide/start", "#part", main],
+  ] as const)("moves on from %s", async (_name, from, pathname, hash, to) => {
     const { rerender } = render(page("/guide/start"));
-    target().focus();
-    const focused = document.activeElement;
-    expect(focused).toBe(target());
-    rerender(page(pathname));
-    expect(document.activeElement).toBe(focused);
+    from().focus();
+    expect(document.activeElement).toBe(from());
+    const focus = vi.spyOn(main(), "focus");
+    await moveTo(rerender, pathname, hash);
+    expect(document.activeElement).toBe(to());
+    for (const call of focus.mock.calls) expect(call).toEqual([{ preventScroll: true }]);
   });
 
-  it("is on nothing when the address names a part of the page, which the browser goes on from", () => {
+  // What had the focus last, which the browser goes on from.
+  const partsFocused = () => {
+    const ids: string[] = [];
+    document.addEventListener("focusin", (event) => {
+      if (event.target instanceof HTMLElement && event.target.id !== "") ids.push(event.target.id);
+    });
+    return ids;
+  };
+  const addPart = (id: string) => {
+    const part = document.createElement("h2");
+    part.id = id;
+    main().append(part);
+    return part;
+  };
+
+  it("goes on from the part the address names, once the page that has it is drawn", async () => {
+    const { rerender } = render(page("/guide/start"));
+    const old = addPart("选项卡");
+    link().focus();
+    const ids = partsFocused();
+    await moveTo(rerender, "/guide/next", `#${encodeURIComponent("选项卡")}`);
+    expect(ids).toEqual(["选项卡"]);
+    old.remove();
+    const part = addPart("选项卡");
+    await waitFor(() => expect(ids).toEqual(["选项卡", "选项卡"]));
+    expect(document.activeElement).toBe(document.body);
+    expect(part.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("leaves the focus where the reader put it while the page was loading", async () => {
     const { rerender } = render(page("/guide/start"));
     link().focus();
-    window.location.hash = "#part";
-    rerender(page("/guide/next"));
-    window.history.replaceState(null, "", window.location.pathname);
-    expect(document.activeElement).toBe(document.body);
+    await moveTo(rerender, "/guide/next", "#part");
+    button().focus();
+    const ids = partsFocused();
+    addPart("part");
+    await act(async () => undefined);
+    expect(ids).toEqual([]);
+    expect(document.activeElement).toBe(button());
   });
 
-  it("is not taken when the page first shows, nor from a page with nothing focused", () => {
+  it("waits no longer for a part after the next move", async () => {
     const { rerender } = render(page("/guide/start"));
-    expect(document.activeElement).toBe(document.body);
-    rerender(page("/guide/next"));
+    await moveTo(rerender, "/guide/next", "#part");
+    await moveTo(rerender, "/guide/start", "");
+    const ids = partsFocused();
+    addPart("part");
+    await act(async () => undefined);
+    expect(ids).toEqual([]);
+  });
+
+  it("is not taken when the page first shows", () => {
+    render(page("/guide/start"));
     expect(document.activeElement).toBe(document.body);
   });
 });

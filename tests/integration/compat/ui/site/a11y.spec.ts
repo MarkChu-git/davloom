@@ -150,6 +150,13 @@ const focused = (page: Page) =>
     );
   });
 
+/** Goes to the section "Deploy by hand" by the search, opened from the keyboard. */
+const searchForSection = async (page: Page) => {
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("by hand");
+  await page.getByRole("option", { name: "Deploy by hand" }).first().click();
+};
+
 test.describe("the keyboard", () => {
   for (const locale of LOCALES) {
     test(`tabs through the top bar in the order it reads in ${locale}`, async ({ page }) => {
@@ -241,19 +248,79 @@ test.describe("the keyboard", () => {
       .toBe(true);
   });
 
-  test("goes on from the section that a followed link names, not from the top of its page", async ({
-    page,
-  }) => {
-    const target = "/docs/deployment/cloudflare#deploy-with-the-button";
-    await page.goto("/docs/quickstart");
-    await page.getByRole("main").locator(`a[href="${target}"]`).first().click();
-    await expect(page).toHaveURL(target);
-    await expect(page.locator("#deploy-with-the-button")).toBeInViewport();
-    // The page as a whole would be a place before the section, back at its top.
-    expect(await page.evaluate(() => document.activeElement?.getAttribute("role"))).not.toBe(
-      "main",
-    );
-  });
+  // Each way to a section of another page. The page as a whole must not hold the focus there: it is
+  // a place before the section, and the next Tab would take the reader back to the top.
+  const SECTION = "/docs/deployment/cloudflare#deploy-with-the-button";
+  const toSection = async (page: Page) =>
+    page.getByRole("main").locator(`a[href="${SECTION}"]`).first().click();
+  const WAYS: readonly [string, string, (page: Page) => Promise<void>][] = [
+    ["a link in the text", SECTION, toSection],
+    [
+      "the browser's back button",
+      SECTION,
+      async (page) => {
+        await page.goto(SECTION);
+        await expect(page.locator("#deploy-with-the-button")).toBeInViewport();
+        // From where the page is: a click would scroll to the link first, and going back returns
+        // to the place the reader left.
+        const up = page.getByRole("main").locator('a[href="/docs"]').first();
+        await up.evaluate((link) => link.focus({ preventScroll: true }));
+        await page.keyboard.press("Enter");
+        await expect(page).toHaveURL("/docs");
+        await expect(page.getByRole("main")).toBeFocused();
+        await page.goBack();
+      },
+    ],
+    [
+      "the browser's back button, after a link to it,",
+      SECTION,
+      async (page) => {
+        await toSection(page);
+        await expect(page).toHaveURL(SECTION);
+        await expect(page.locator("#deploy-with-the-button")).toBeInViewport();
+        const next = page.getByRole("main").getByRole("link", { name: /^Next:/ });
+        await next.evaluate((link) => link.focus({ preventScroll: true }));
+        await page.keyboard.press("Enter");
+        await expect(page).not.toHaveURL(SECTION);
+        await expect(page.getByRole("main")).toBeFocused();
+        await page.goBack();
+      },
+    ],
+    [
+      "the search, opened from a link",
+      "/docs/deployment/cloudflare#deploy-by-hand",
+      async (page) => {
+        await page.getByRole("main").locator("a[href]").first().focus();
+        await searchForSection(page);
+      },
+    ],
+    [
+      "the search, after a followed link",
+      "/docs/deployment/cloudflare#deploy-by-hand",
+      async (page) => {
+        await page.getByRole("main").locator('a[href="/docs"]').first().click();
+        await expect(page).toHaveURL("/docs");
+        await expect(page.getByRole("main")).toBeFocused();
+        await searchForSection(page);
+      },
+    ],
+  ];
+  for (const [way, target, go] of WAYS) {
+    test(`goes on from the section that ${way} leads to, not from the top`, async ({ page }) => {
+      await page.goto("/docs/quickstart");
+      await go(page);
+      await expect(page).toHaveURL(target);
+      await expect(page.locator(target.slice(target.indexOf("#")))).toBeInViewport();
+      await expect(page.getByRole("dialog")).toBeHidden();
+      await expect(page.getByRole("main")).not.toBeFocused();
+      const scrolled = () => page.evaluate(() => window.scrollY);
+      const before = await scrolled();
+      expect(before).toBeGreaterThan(0);
+      await page.keyboard.press("Tab");
+      // The section's first control may need a little scrolling, never a return to the top.
+      expect(await scrolled()).toBeGreaterThan(before / 2);
+    });
+  }
 
   test("has no positive tabindex", async ({ page }) => {
     for (const entry of SAMPLE) {
