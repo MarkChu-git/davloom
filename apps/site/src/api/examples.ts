@@ -29,7 +29,7 @@ const ARCHIVE = {
   data: "6apy0D5bOETHKBkXMdh99Xo+lyVE…",
 };
 
-const USAGE = { files: 1284, collections: 96, bytes: 5368709120 };
+const USAGE = { files: 1284, collections: 96, bytes: 412876540 };
 
 const BACKENDS = [
   {
@@ -40,7 +40,8 @@ const BACKENDS = [
     available: true,
     usage: USAGE,
     status: { state: "answered", ms: 4 },
-    capacity: 10737418240,
+    // One Durable Object holds 1,000,000,000 bytes, its own records included.
+    capacity: 999421696,
     config: {},
     hasSecretKey: false,
   },
@@ -50,7 +51,7 @@ const BACKENDS = [
     kind: "s3",
     createdAt: "2026-11-24T08:05:00.000Z",
     available: true,
-    usage: { files: 0, collections: 0, bytes: 0 },
+    usage: { files: 0, collections: 0, bytes: 0, measuredAt: 1795510800000 },
     status: { state: "answered", ms: 38 },
     capacity: null,
     config: {
