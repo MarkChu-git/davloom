@@ -51,10 +51,10 @@ describe("requestOf", () => {
     ["postKeys", "POST", "/api/keys", true, true, true],
     ["deleteKeysId", "DELETE", "/api/keys/<id>", true, true, false],
     ["patchKeysId", "PATCH", "/api/keys/<id>", true, true, true],
-    ["getAudit", "GET", "/api/audit", true, false, false],
-  ])("%s is %s %s, session %s, origin %s, body %s", (id, method, path, session, origin, body) => {
+    ["getAudit", "GET", "/api/audit?limit=2", true, false, false],
+  ])("%s is %s %s, session %s, write %s, body %s", (id, method, path, session, write, body) => {
     const data = requestOf(operation(id));
-    expect(data).toMatchObject({ method, path, session, origin });
+    expect(data).toMatchObject({ method, path, session, write });
     expect(data.body !== undefined).toBe(body);
   });
 });
@@ -77,6 +77,7 @@ describe("the example request", () => {
         "  headers: {",
         "    cookie: `${cookie}=${process.env.DAVLOOM_SESSION}`,",
         "    origin: process.env.DAVLOOM_URL,",
+        '    "content-type": "application/json",',
         "  },",
         "});",
         "console.log(response.status, await response.text());",
@@ -97,7 +98,7 @@ describe("the example request", () => {
         '    "DELETE",',
         "    url,",
         '    cookies={cookie: os.environ["DAVLOOM_SESSION"]},',
-        '    headers={"origin": base},',
+        '    headers={"origin": base, "content-type": "application/json"},',
         ")",
         "print(response.status_code, response.text)",
       ],
@@ -116,13 +117,15 @@ describe("the example request", () => {
       expect(code.includes(data.method) || (language === "curl" && data.method === "GET")).toBe(
         true,
       );
-      // The session cookie and the origin header go exactly with the requests that need them.
+      // The session cookie, the origin header and the content type go exactly where they are needed.
       const session = language === "curl" ? "jar.txt" : SESSION_COOKIE;
       expect(code.includes(session), `${language} session`).toBe(data.session);
-      expect(/origin/i.test(code), `${language} origin`).toBe(data.origin);
-      expect(code.includes("application/json") || language === "python").toBe(
-        data.body !== undefined || language === "python",
-      );
+      expect(/origin/i.test(code), `${language} origin`).toBe(data.write);
+      // Python's `json=` names the content type itself.
+      expect(
+        code.includes("application/json") || (language === "python" && code.includes("json=")),
+        `${language} content type`,
+      ).toBe(data.write);
     }
   });
 

@@ -291,6 +291,9 @@ describe("exampleOf", () => {
     [{ type: "object", properties: { a: { type: "number" } } }, { a: 0 }],
     [{ type: "null" }, null],
     [{}, null],
+    [{ type: "string", examples: ["Laptop", "Phone"] }, "Laptop"],
+    [{ type: "string", example: "Laptop" }, "Laptop"],
+    [{ type: "string", examples: [] }, "string"],
   ])("makes %j into %j", (schema, example) => {
     expect(exampleOf(schema)).toEqual(example);
   });

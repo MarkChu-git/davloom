@@ -238,8 +238,8 @@ const asTyped = (entries: readonly SearchEntry[], query: string): string[] => {
 
 describe("the words as typed come first, on the site's own index", () => {
   const cases = [
-    ["en", "they", 9],
-    ["en", "node", 2],
+    ["en", "they", 10],
+    ["en", "node", 3],
   ] as const;
 
   it.each(cases)("%s %j finds what it found as typed, and nothing else", (locale, query, count) => {

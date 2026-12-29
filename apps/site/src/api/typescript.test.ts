@@ -21,7 +21,8 @@ describe("typeScriptOf", () => {
       { type: "array", items: { anyOf: [{ type: "string" }, { type: "number" }] } },
       "export type T = (string | number)[];",
     ],
-    [{ type: "object" }, "export type T = Record<string, never>;"],
+    [{ type: "object" }, "export type T = Record<string, unknown>;"],
+    [{ type: "object", additionalProperties: false }, "export type T = Record<string, never>;"],
     [{ type: "object", additionalProperties: true }, "export type T = Record<string, unknown>;"],
     [
       { type: "object", additionalProperties: { type: "number" } },
