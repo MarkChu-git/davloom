@@ -5,11 +5,11 @@ import { nav } from "./site";
 export const content = createDocsContent(nav, {
   sources: Object.fromEntries(
     Object.entries(
-      import.meta.glob<string>("../content/**/*.md", {
+      import.meta.glob<string>("/content/**/*.md", {
         query: "?raw",
         import: "default",
         eager: true,
       }),
-    ).map(([path, text]) => [path.replace("../", ""), text]),
+    ).map(([path, text]) => [path.slice(1), text]),
   ),
 });
