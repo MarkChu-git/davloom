@@ -31,6 +31,9 @@ const ARCHIVE = {
 
 const USAGE = { files: 1284, collections: 96, bytes: 412876540 };
 
+/** When the S3 backend was last counted. The total of an instance names its oldest count. */
+const MEASURED_AT = 1795510800000;
+
 const BACKENDS = [
   {
     id: DEFAULT_BACKEND_ID,
@@ -51,7 +54,7 @@ const BACKENDS = [
     kind: "s3",
     createdAt: "2026-11-24T08:05:00.000Z",
     available: true,
-    usage: { files: 0, collections: 0, bytes: 0, measuredAt: 1795510800000 },
+    usage: { files: 0, collections: 0, bytes: 0, measuredAt: MEASURED_AT },
     status: { state: "answered", ms: 38 },
     capacity: null,
     config: {
@@ -135,7 +138,9 @@ export const EXAMPLES: Readonly<Record<string, OperationExample>> = {
       verifiedAt: 1795507200000,
     },
   },
-  getOverview: { response: { usage: USAGE, mounts: MOUNTS, backends: BACKENDS } },
+  getOverview: {
+    response: { usage: { ...USAGE, measuredAt: MEASURED_AT }, mounts: MOUNTS, backends: BACKENDS },
+  },
   getOperations: {
     response: {
       hours: [

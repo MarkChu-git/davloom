@@ -1,6 +1,6 @@
 import { createApp } from "@davloom/api/app";
 import { memoryInstance } from "@davloom/api/testing";
-import { routeContract } from "@davloom/schema";
+import { Overview, routeContract } from "@davloom/schema";
 import { Schema } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 import { EXAMPLES } from "./examples";
@@ -33,14 +33,15 @@ const contractOf = ({ method, path }: Operation) => {
 
 /**
  * The names of the fields in a value, level by level; an array is what its first item is. Maps
- * from any name (a backend's settings, an import's counts, the OpenAPI document) are left out.
+ * from any name (a backend's settings, an import's counts, the OpenAPI document) are left out, and
+ * so is `measuredAt`, which only a real S3 backend sets: the storage here is memory.
  */
 const shapeOf = (value: Json): Json => {
   if (Array.isArray(value)) return value.length === 0 ? [] : [shapeOf(value[0])];
   if (!isRecord(value)) return null;
   return Object.fromEntries(
     Object.entries(value)
-      .filter(([name]) => name !== "config")
+      .filter(([name]) => name !== "config" && name !== "measuredAt")
       .toSorted(([a], [b]) => (a < b ? -1 : 1))
       .map(([name, inner]) => [name, shapeOf(inner)]),
   );
@@ -204,6 +205,18 @@ describe("the examples", () => {
       expect(response.status === 401).toBe(session);
     },
   );
+
+  it("of getOverview total the backends it lists, as of the oldest count", () => {
+    const { usage, backends } = Schema.decodeUnknownSync(Overview)(
+      EXAMPLES["getOverview"]?.response,
+    );
+    const each = (name: "files" | "collections" | "bytes" | "measuredAt") =>
+      backends.flatMap((backend) => backend.usage?.[name] ?? []);
+    for (const name of ["files", "collections", "bytes"] as const) {
+      expect(usage?.[name], name).toBe(each(name).reduce((sum, value) => sum + value, 0));
+    }
+    expect(usage?.measuredAt).toBe(Math.min(...each("measuredAt")));
+  });
 
   it("hold no stand-in made from a type", () => {
     for (const op of OPERATIONS) {
