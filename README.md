@@ -149,3 +149,8 @@ it.
 
 [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). If you change
 Davloom and let other people use it over a network, you must offer them the source of your version.
+
+The documentation engine in [packages/docs-engine](packages/docs-engine) is under the
+[MIT license](packages/docs-engine/LICENSE) instead, so any project can use it. Code taken from other
+projects keeps its own license, listed in [apps/site/THIRD_PARTY.md](apps/site/THIRD_PARTY.md) and
+[packages/docs-engine/THIRD_PARTY.md](packages/docs-engine/THIRD_PARTY.md).

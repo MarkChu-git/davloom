@@ -6,7 +6,7 @@
  * The language of the fence that stands where a block of JSX was: its body is the number of the
  * child of `DocsMdxBody` that draws it.
  */
-export const MDX_SLOT_LANGUAGE = "davloommdx";
+export const MDX_SLOT_LANGUAGE = "docsmdx";
 
 /**
  * What surrounds the number of a child of `DocsMdxBody` that stands inside a line of text (JSX or

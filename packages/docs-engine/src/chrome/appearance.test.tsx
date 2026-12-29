@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const load = async () => {
   vi.resetModules();
   const { createAppearance } = await import("./appearance");
-  const appearance = createAppearance("davloom-appearance");
+  const appearance = createAppearance("docs-appearance");
   return {
     useAppearanceMode: appearance.useMode,
     setAppearanceMode: appearance.setMode,
@@ -36,7 +36,7 @@ describe("the stored color mode", () => {
     ["sepia", "system"],
     [null, "system"],
   ])("reads %j as %s", async (stored, mode) => {
-    if (stored !== null) localStorage.setItem("davloom-appearance", stored);
+    if (stored !== null) localStorage.setItem("docs-appearance", stored);
     const { useAppearanceMode } = await load();
     const Probe = probe(useAppearanceMode);
     // The prerender has no storage, so its snapshot is always "system"; the browser's is the mode.
@@ -58,12 +58,12 @@ describe("the stored color mode", () => {
   it("writes the choice, sets the color scheme and forgets it for 'system'", async () => {
     const { setAppearanceMode } = await load();
     setAppearanceMode("dark");
-    expect(localStorage.getItem("davloom-appearance")).toBe("dark");
+    expect(localStorage.getItem("docs-appearance")).toBe("dark");
     expect(document.documentElement.style.colorScheme).toBe("dark");
     setAppearanceMode("light");
-    expect(localStorage.getItem("davloom-appearance")).toBe("light");
+    expect(localStorage.getItem("docs-appearance")).toBe("light");
     setAppearanceMode("system");
-    expect(localStorage.getItem("davloom-appearance")).toBeNull();
+    expect(localStorage.getItem("docs-appearance")).toBeNull();
     expect(document.documentElement.style.colorScheme).toBe("");
   });
 
@@ -78,13 +78,13 @@ describe("the stored color mode", () => {
 
   it("has a script that puts the stored mode on <html> before the first paint", async () => {
     const { APPEARANCE_SCRIPT } = await load();
-    localStorage.setItem("davloom-appearance", "dark");
+    localStorage.setItem("docs-appearance", "dark");
     // oxlint-disable-next-line typescript/no-implied-eval -- runs the script the page inlines in <head>
     new Function(APPEARANCE_SCRIPT)();
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(document.documentElement.style.colorScheme).toBe("dark");
     document.documentElement.removeAttribute("data-theme");
-    localStorage.setItem("davloom-appearance", "sepia");
+    localStorage.setItem("docs-appearance", "sepia");
     // oxlint-disable-next-line typescript/no-implied-eval -- runs the script the page inlines in <head>
     new Function(APPEARANCE_SCRIPT)();
     expect(document.documentElement.getAttribute("data-theme")).toBeNull();
@@ -93,7 +93,7 @@ describe("the stored color mode", () => {
   it("puts the stored mode back when hydration removes it, and leaves a page with none alone", async () => {
     const { APPEARANCE_SCRIPT } = await load();
     const html = document.documentElement;
-    localStorage.setItem("davloom-appearance", "light");
+    localStorage.setItem("docs-appearance", "light");
     // oxlint-disable-next-line typescript/no-implied-eval -- runs the script the page inlines in <head>
     new Function(APPEARANCE_SCRIPT)();
     html.removeAttribute("data-theme");
@@ -102,11 +102,11 @@ describe("the stored color mode", () => {
     expect(html.getAttribute("data-theme")).toBe("light");
     expect(html.style.colorScheme).toBe("light");
     // A choice made later reaches the page: the store writes it before the observer looks.
-    localStorage.setItem("davloom-appearance", "dark");
+    localStorage.setItem("docs-appearance", "dark");
     html.setAttribute("data-theme", "dark");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(html.getAttribute("data-theme")).toBe("dark");
-    localStorage.removeItem("davloom-appearance");
+    localStorage.removeItem("docs-appearance");
     html.removeAttribute("data-theme");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(html.getAttribute("data-theme")).toBeNull();
@@ -123,9 +123,9 @@ describe("the stored color mode", () => {
 });
 
 const changeElsewhere = (value: string | null) => {
-  if (value === null) localStorage.removeItem("davloom-appearance");
-  else localStorage.setItem("davloom-appearance", value);
-  window.dispatchEvent(new StorageEvent("storage", { key: "davloom-appearance", newValue: value }));
+  if (value === null) localStorage.removeItem("docs-appearance");
+  else localStorage.setItem("docs-appearance", value);
+  window.dispatchEvent(new StorageEvent("storage", { key: "docs-appearance", newValue: value }));
 };
 
 describe("a choice made in another tab", () => {
@@ -134,7 +134,7 @@ describe("a choice made in another tab", () => {
     ["light", "light", "light"],
     [null, "system", ""],
   ])("takes %j: the mode is %s and the color scheme %j", async (value, mode, scheme) => {
-    localStorage.setItem("davloom-appearance", value === "light" ? "dark" : "light");
+    localStorage.setItem("docs-appearance", value === "light" ? "dark" : "light");
     const { useAppearanceMode } = await load();
     const Probe = probe(useAppearanceMode);
     render(<Probe />);
@@ -144,7 +144,7 @@ describe("a choice made in another tab", () => {
   });
 
   it("takes a storage that was cleared", async () => {
-    localStorage.setItem("davloom-appearance", "dark");
+    localStorage.setItem("docs-appearance", "dark");
     const { useAppearanceMode } = await load();
     const Probe = probe(useAppearanceMode);
     render(<Probe />);
@@ -156,13 +156,13 @@ describe("a choice made in another tab", () => {
   });
 
   it("ignores the other keys", async () => {
-    localStorage.setItem("davloom-appearance", "dark");
+    localStorage.setItem("docs-appearance", "dark");
     const { useAppearanceMode } = await load();
     const Probe = probe(useAppearanceMode);
     render(<Probe />);
-    localStorage.setItem("davloom-appearance", "light");
+    localStorage.setItem("docs-appearance", "light");
     act(() => {
-      window.dispatchEvent(new StorageEvent("storage", { key: "davloom-site-language" }));
+      window.dispatchEvent(new StorageEvent("storage", { key: "docs-site-language" }));
     });
     expect(screen.getByText("dark")).toBeDefined();
   });

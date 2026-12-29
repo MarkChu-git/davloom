@@ -92,14 +92,7 @@ const ThemeGlyph = ({ look }: { look: Look }) => (
   >
     <defs>
       {/* The id is part of the pages the site already serves; it is not renamed with the engine. */}
-      <mask
-        id="davloom-theme-bite"
-        maskUnits="userSpaceOnUse"
-        x="-24"
-        y="-24"
-        width="72"
-        height="72"
-      >
+      <mask id="docs-theme-bite" maskUnits="userSpaceOnUse" x="-24" y="-24" width="72" height="72">
         <rect x="-24" y="-24" width="72" height="72" fill="white" />
         <circle cx="17" cy="8" r="6" fill="black" {...stylex.props(styles.turn, BITE[look])} />
       </mask>
@@ -114,7 +107,7 @@ const ThemeGlyph = ({ look }: { look: Look }) => (
       cy="12"
       r="4"
       fill="currentColor"
-      mask="url(#davloom-theme-bite)"
+      mask="url(#docs-theme-bite)"
       {...stylex.props(styles.turn, BODY[look])}
     />
   </svg>

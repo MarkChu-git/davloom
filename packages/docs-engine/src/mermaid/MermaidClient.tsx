@@ -1,6 +1,6 @@
 // A Mermaid diagram drawn in the reader's browser, for one the build did not draw. Ported from
 // Fumadocs' Mermaid component (apps/docs/content/docs/.../markdown/mermaid.mdx, "Official
-// Renderer", MIT, Copyright (c) 2023 Fuma; see apps/site/THIRD_PARTY.md): the cache of promises,
+// Renderer", MIT, Copyright (c) 2023 Fuma; see THIRD_PARTY.md): the cache of promises,
 // `use()` of Mermaid loaded with `import()`, `mermaid.render(id, chart)`, and the color mode read
 // from <html> and followed through a MutationObserver. Changed for the engine: strict security
 // instead of loose, both palettes drawn and made one SVG, the SVG sanitized, and a failure shown

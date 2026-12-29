@@ -244,7 +244,7 @@ describe("an MDX page", () => {
 
 /** A component as a page draws it: in the Markdown renderer's frame, where its block was. */
 const inPage = (node: ReactNode): string =>
-  html(<DocsMdxBody markdown={"```davloommdx\n0\n```"}>{node}</DocsMdxBody>);
+  html(<DocsMdxBody markdown={"```docsmdx\n0\n```"}>{node}</DocsMdxBody>);
 
 describe("the components alone", () => {
   const CALLOUTS: readonly (readonly [Record<string, string>, string])[] = [
@@ -350,7 +350,7 @@ describe("the components alone", () => {
   });
 
   it.each([
-    ["a piece the build did not give it as nothing", "```davloommdx\n4\n```", ""],
+    ["a piece the build did not give it as nothing", "```docsmdx\n4\n```", ""],
     ["a fence with no language as code", "```\nplain\n```", "```\nplain\n```"],
   ])("draws %s", (_, markdown, same) => {
     expect(html(<DocsMdxBody markdown={markdown} />)).toBe(html(<DocMarkdown source={same} />));

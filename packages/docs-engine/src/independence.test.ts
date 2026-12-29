@@ -58,6 +58,14 @@ describe("the engine's independence from the site", () => {
     }
   });
 
+  // Its own name is still `@davloom/docs-engine`; a class, key or id must not say whose site it was.
+  it("names Davloom nowhere but in its own name", () => {
+    for (const file of SOURCES.filter((name) => !IS_TEST.test(name) && !/fixtures/.test(name))) {
+      const text = readFileSync(file, "utf8").replaceAll("@davloom/docs-engine", "");
+      expect(text, relative(SRC, file)).not.toMatch(/davloom/i);
+    }
+  });
+
   it("imports no other package of the repository, and only packages it declares", () => {
     const declared = new Set([
       ...Object.keys(manifest.dependencies),

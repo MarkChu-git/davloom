@@ -339,11 +339,9 @@ object of plain values and functions, `DocsChromeHost`, and puts it in `DocsChro
 `search.*`, `doc.*`, `pager.*`) are in the engine's two catalogs and follow `DocsEngineProvider`.
 `src/chrome/chrome.test.tsx` runs the chrome against a fake host with no router.
 
-Two things a host should know. The root route of a site should import only `./chrome`'s
+One thing a host should know. The root route of a site should import only `./chrome`'s
 `DocsNavigationProvider` and `DocsLink`, never `DocsChromeProvider` and the shell, so the page
-chrome is not in the first script of every page. And the mask in the color mode toggle keeps the id
-`davloom-theme-bite`: it is in the HTML of every page of `apps/site`, so renaming it would change
-them all.
+chrome is not in the first script of every page.
 
 ## What the host provides
 
@@ -387,3 +385,8 @@ engine names `apps/site`, `@davloom/site`, a relative path outside the package, 
 this repository, or a package that `package.json` does not declare.
 `src/site/tinysite.test.ts` checks the other way: a site with no Davloom in its description gets no
 Davloom in anything the engine writes.
+
+## License
+
+[MIT](LICENSE), unlike the rest of this repository. [THIRD_PARTY.md](THIRD_PARTY.md) lists the
+projects whose code or ideas the engine follows, with their licenses.

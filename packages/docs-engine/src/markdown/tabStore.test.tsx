@@ -43,7 +43,7 @@ describe("the choice of a group of tabs", () => {
     choose();
     expect(shown("first")).toBe("Linux");
     expect(shown("second")).toBe("Linux");
-    expect(localStorage.getItem("davloom.tabs.kept")).toBe("Linux");
+    expect(localStorage.getItem("docs.tabs.kept")).toBe("Linux");
   });
 
   it("lasts as long as the page when the browser reads but cannot write", () => {
@@ -53,7 +53,7 @@ describe("the choice of a group of tabs", () => {
     choose();
     expect(shown("first")).toBe("Linux");
     expect(shown("second")).toBe("Linux");
-    expect(getItem).toHaveBeenCalledWith("davloom.tabs.full");
+    expect(getItem).toHaveBeenCalledWith("docs.tabs.full");
   });
 
   it("lasts as long as the page when the browser's storage is off", () => {
@@ -71,8 +71,8 @@ describe("the choice of a group of tabs", () => {
   it("follows a choice made in another window of the same site", () => {
     render(<Pair group="other" />);
     act(() => {
-      localStorage.setItem("davloom.tabs.other", "Windows");
-      window.dispatchEvent(new StorageEvent("storage", { key: "davloom.tabs.other" }));
+      localStorage.setItem("docs.tabs.other", "Windows");
+      window.dispatchEvent(new StorageEvent("storage", { key: "docs.tabs.other" }));
     });
     expect(shown("first")).toBe("Windows");
     // A change of another site's key, or a clear of the whole storage, is not a choice of tabs.
@@ -84,7 +84,7 @@ describe("the choice of a group of tabs", () => {
   });
 
   it("is the first tab in a page drawn on the server, which knows no choice", () => {
-    localStorage.setItem("davloom.tabs.server", "Linux");
+    localStorage.setItem("docs.tabs.server", "Linux");
     expect(renderToStaticMarkup(<Pair group="server" />)).toContain(">macOS</output>");
   });
 
@@ -94,7 +94,7 @@ describe("the choice of a group of tabs", () => {
   });
 
   it("falls back to the first tab for a choice that is not one of them", () => {
-    localStorage.setItem("davloom.tabs.unknown", "BeOS");
+    localStorage.setItem("docs.tabs.unknown", "BeOS");
     render(<Pair group="unknown" />);
     expect(shown("first")).toBe("macOS");
   });

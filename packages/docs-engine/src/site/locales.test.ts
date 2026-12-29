@@ -14,7 +14,7 @@ const DE: DocsLanguage = { tag: "de", segment: "de", name: "Deutsch", ogLocale: 
 const PT: DocsLanguage = { tag: "pt-BR", segment: "br", name: "Português", ogLocale: "pt_BR" };
 
 // A site of English and Chinese, as a site that hosts the engine today has them.
-const KEY = "davloom-site-language";
+const KEY = "docs-site-language";
 const locales = createLocales({ default: "en", list: [EN, ZH], storageKey: KEY });
 const {
   LOCALES,

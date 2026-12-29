@@ -4,8 +4,8 @@
  * the search and the buttons of a page. A host may replace any of them through
  * `DocsEngineProvider` and gives the engine its language the same way.
  *
- * Braces hold a placeholder, such as `{date}`. The Chinese is written as the rest of Davloom
- * writes it: natural Chinese, with full-width punctuation next to Chinese.
+ * Braces hold a placeholder, such as `{date}`. The Chinese is written as a
+ * Chinese writer would: natural Chinese, with full-width punctuation next to Chinese.
  */
 export const en = {
   "callout.note": "Note",

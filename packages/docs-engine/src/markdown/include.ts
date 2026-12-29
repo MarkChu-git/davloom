@@ -4,7 +4,7 @@ import { plainInMdx, type NotPlainInMdx } from "./plainInMdx";
 import { directiveEnd, fenceEnd, matchDirective, matchFence, parseAttributes } from "./prepare";
 
 // Content reused from other files, as Fumadocs' Remark Include does it (fumadocs-core, MIT;
-// apps/site/THIRD_PARTY.md): a line `::include[./file.md]` (or `<include>./file.md</include>` in
+// THIRD_PARTY.md): a line `::include[./file.md]` (or `<include>./file.md</include>` in
 // MDX) is replaced by the file. A Markdown or MDX file is taken in as part of the page, its own
 // includes too; any other file becomes a code block. `#name` after the path takes only a part: a
 // `:::section{#name}` container (`<section id="name">` in MDX) or the text under the heading whose
