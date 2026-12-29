@@ -19,10 +19,12 @@ const INSTALLED = ["packages/docs-engine", "apps/site", "packages/ui", "."].map(
 const PAGES: Record<string, readonly string[]> = {
   "index.html": ["Read the documentation"],
   "docs.html": ["Introduction", 'href="/docs/writing"', "List the pets"],
-  "docs/writing.html": ["hello.ts", 'role="tab"', 'class="katex"'],
-  "docs/writing.md": ["# Writing a page"],
+  "docs/start.html": ["Start a site", 'href="/docs/pages"'],
+  "docs/writing.html": ["Before you delete an account", 'role="tab"'],
+  "docs/code.html": ["hello.ts", "pnpm", "<svg", 'class="katex"'],
+  "docs/writing.md": ["# Blocks of a page"],
   "api/add-pet.html": ["Add a pet", "https://pets.example/v1/pets", "What it is called."],
-  "llms.txt": ["Writing a page"],
+  "llms.txt": ["Blocks of a page"],
   "sitemap.xml": ["https://docs.example/api/list-pets"],
 };
 

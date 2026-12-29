@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import type { DocsSeo } from "../seo/seo";
+import type { SitePage } from "../site/config";
 import type { SiteNav } from "../site/nav";
 import { pageSourceFromDisk } from "./source";
 
@@ -18,6 +19,10 @@ export interface SiteFilesOptions<L extends string = string> {
   readonly read?: (file: string) => Promise<string> | string;
 }
 
+/** Whether a file could not be read because there is none. */
+const isMissing = (error: unknown): boolean =>
+  error instanceof Error && "code" in error && error.code === "ENOENT";
+
 /**
  * The files a search engine and a model read beside the pages, as `[path, text]` with the path
  * below the build's directory: the Markdown of each page in each language at the page's address
@@ -29,7 +34,7 @@ export const siteFiles = async <L extends string>({
   root,
   read: readFileText = (file) => readFile(resolve(root, file), "utf8"),
 }: SiteFilesOptions<L>): Promise<readonly (readonly [string, string])[]> => {
-  const { LOCALES, DEFAULT_LOCALE } = nav.locales;
+  const { LOCALES, DEFAULT_LOCALE, FALLBACK_LOCALE } = nav.locales;
   // An MDX page's Markdown is its source without its code; the MDX parser that finds the code loads
   // only for a site that has an MDX page.
   const read = async (file: string): Promise<string> => {
@@ -39,14 +44,20 @@ export const siteFiles = async <L extends string>({
     const { markdownOfMdx } = await import("./mdxMarkdown");
     return markdownOfMdx(text, file);
   };
+  // A page with no translation in a language is shown in the fallback language, and so is its file.
+  const shown = async (page: SitePage, locale: L): Promise<string> => {
+    try {
+      return await read(nav.contentFile(page.file, locale));
+    } catch (error) {
+      if (FALLBACK_LOCALE === null || FALLBACK_LOCALE === locale || !isMissing(error)) throw error;
+      return read(nav.contentFile(page.file, FALLBACK_LOCALE));
+    }
+  };
   const markdown = await Promise.all(
     LOCALES.flatMap((locale) =>
       nav.pages.map(
         async (page) =>
-          [
-            nav.markdownPath(page, locale).slice(1),
-            await read(nav.contentFile(page.file, locale)),
-          ] as const,
+          [nav.markdownPath(page, locale).slice(1), await shown(page, locale)] as const,
       ),
     ),
   );
