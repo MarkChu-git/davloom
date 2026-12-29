@@ -180,15 +180,29 @@ const isOtherToo = (schema: Schema): boolean =>
   namedTypes(schema).some((type) => type !== undefined && type !== "object") ||
   listedOf(schema).some((value) => !isRecord(value));
 
-/** Whether two schemas name types of which no value has both; a whole number is a number too. */
-const areTypesApart = (one: Schema, other: Schema): boolean => {
+/** The types a value of both schemas may have, or `undefined` where neither names any. */
+const sharedTypes = (one: Schema, other: Schema): readonly Json[] | undefined => {
   const [mine, its] = [one, other].map((schema) => {
     const types = namedTypes(schema);
-    if (types.includes(undefined)) return undefined;
+    if (types.length === 0 || types.includes(undefined)) return undefined;
     const known = [...types, ...(schema["nullable"] === true ? ["null"] : [])];
+    // A whole number is a number too.
     return known.includes("number") ? [...known, "integer"] : known;
   });
-  return mine !== undefined && its !== undefined && !mine.some((type) => its.includes(type));
+  return its === undefined ? mine : (mine?.filter((type) => its.includes(type)) ?? its);
+};
+/** Whether two schemas name types of which no value has both. */
+const areTypesApart = (one: Schema, other: Schema): boolean =>
+  sharedTypes(one, other)?.length === 0;
+/** Whether a schema that lists its values has null among them, or says so apart from the list. */
+const mayListNull = (schema: Schema): boolean => {
+  const values = listedOf(schema);
+  return schema["nullable"] === true || values.length === 0 || values.includes(null);
+};
+/** Whether only null has the types that two schemas name. */
+const isNullAlone = (one: Schema, other: Schema): boolean => {
+  const shared = sharedTypes(one, other) ?? [];
+  return shared.length > 0 && shared.every((type) => type === "null");
 };
 
 /** What a schema leaves a value that is no object. */
@@ -230,7 +244,7 @@ const isApart = (a: Json, b: Json): boolean => {
  * Two unions that both hold, as one: each member of the one with each of the other. Of long ones,
  * each member with only the first of the other union that fits it, so none is lost. Two that only a
  * value that is no object fits come last, without their properties, and stand in for no other pair:
- * past the limit, only those with a member that none of them has yet.
+ * past the limit, only those with a member that none of them has yet. Null alone comes last of all.
  */
 const MAX_MEMBERS = 32;
 type Pair = readonly [Json, Json];
@@ -238,6 +252,7 @@ const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] => 
   const [ones, others] = [new Set<Json>(), new Set<Json>()];
   const [lastOnes, lastOthers] = [new Set<Json>(), new Set<Json>()];
   const [all, kept, last]: [Pair[], Pair[], Pair[]] = [[], [], []];
+  let nulls: readonly Json[] = [];
   for (const one of a) {
     for (const other of b) {
       const isNew = !ones.has(one) || !others.has(other);
@@ -247,6 +262,10 @@ const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] => 
         continue;
       }
       if (isApart(one, other)) continue;
+      if (isNullAlone(recordOf(one), recordOf(other))) {
+        if ([one, other].map(recordOf).every(mayListNull)) nulls = [{ type: "null" }];
+        continue;
+      }
       if (areObjectsApart(recordOf(one), recordOf(other))) {
         if (last.length < MAX_MEMBERS || !lastOnes.has(one) || !lastOthers.has(other)) {
           lastOnes.add(one);
@@ -261,7 +280,8 @@ const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] => 
       if (isNew) kept.push([one, other]);
     }
   }
-  return [...(all.length <= MAX_MEMBERS ? all : kept), ...last].map((pair) => ({ allOf: pair }));
+  const pairs = [...(all.length <= MAX_MEMBERS ? all : kept), ...last];
+  return [...pairs.map((pair) => ({ allOf: pair })), ...nulls];
 };
 
 /**
@@ -814,9 +834,7 @@ export const createSchemaReader = (document: Json): SchemaReader => {
       if (leaf === undefined) return inner["type"] === "object" ? {} : null;
       return exampleOf(leaf.schema, omit, depth, [...before, ...leaf.refs]);
     }
-    // Properties beside another type ask nothing of a value of that type.
-    const type = inner["type"] ?? (inner["properties"] === undefined ? undefined : "object");
-    if (type === "object") {
+    if (inner["type"] === "object" || inner["properties"] !== undefined) {
       if (depth >= MAX_DEPTH) return {};
       const { properties, required } = propertiesOf(inner);
       const shown = Object.entries(properties)

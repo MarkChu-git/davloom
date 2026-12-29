@@ -605,6 +605,12 @@ const choosing = (at: number, more: object = {}) => ({
   ...more,
 });
 
+const having = (name: string) => ({
+  type: "object",
+  required: [name],
+  properties: { [name]: { type: "string" } },
+});
+
 describe("exampleOf", () => {
   it("pairs only the members of two long unions whose properties agree", () => {
     const members = [
@@ -646,11 +652,43 @@ describe("exampleOf", () => {
     expect(reader.fields({ properties: { both } })[0]?.values).toEqual(words);
   });
 
-  it("gives a value of the type that is named, whatever properties stand beside it", () => {
-    const properties = { x: { type: "number" } };
-    expect(reader.exampleOf({ type: "number", properties })).toBe(0);
-    expect(reader.exampleOf({ type: "string", properties })).toBe("string");
-    expect(reader.exampleOf({ properties })).toEqual({ x: 0 });
+  it("takes nothing but null from two members that only null fits", () => {
+    const one = { anyOf: [{ type: "boolean", nullable: true }, { type: "string" }] };
+    const other = { anyOf: [{ type: "string" }, { type: ["object", "null"] }] };
+    for (const allOf of [
+      [one, other],
+      [other, one],
+    ]) {
+      expect(reader.exampleOf({ allOf })).toBe("string");
+    }
+    const apart = { anyOf: [{ type: "integer" }, { type: "object", nullable: true }] };
+    for (const allOf of [
+      [one, apart],
+      [apart, one],
+    ]) {
+      expect(reader.exampleOf({ allOf })).toBeNull();
+    }
+    // Where one of them names no type, and where null is not among the values listed.
+    const untyped = { required: ["x"], properties: { x: { type: "string" } } };
+    const nothing = { anyOf: [untyped, { type: "integer" }], oneOf: [{ type: "null" }] };
+    expect(reader.exampleOf(nothing)).toBeNull();
+    const listed = { anyOf: [{ enum: ["a", "b"] }, { type: "integer" }] };
+    const word = { anyOf: [{ type: "string" }, { type: "null" }] };
+    expect(reader.typeOf({ anyOf: listed.anyOf, oneOf: word.anyOf })).not.toContain("null");
+  });
+
+  it("gives the object of an id or an object where the id is not allowed", () => {
+    const [user, org] = ["User", "Org"].map((name) => ({ $ref: `#/components/schemas/${name}` }));
+    const { exampleOf } = createSchemaReader({
+      components: { schemas: { User: having("login"), Org: having("org") } },
+    });
+    const either = { anyOf: [user, org] };
+    const idOrEither = { anyOf: [{ type: "string" }, user, org] };
+    const listOrOne = { anyOf: [{ type: "array", items: user }, user] };
+    for (const other of [idOrEither, listOrOne]) {
+      expect(exampleOf({ allOf: [either, other] })).toEqual({ login: "string" });
+      expect(exampleOf({ allOf: [other, either] })).toEqual({ login: "string" });
+    }
   });
 
   it("pairs only members of two unions that name one type", () => {
