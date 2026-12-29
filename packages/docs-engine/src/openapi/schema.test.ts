@@ -629,6 +629,10 @@ describe("exampleOf", () => {
     };
     expect(reader.exampleOf(mixed)).toEqual({ x: 2 });
     expect(reader.fields(mixed).map(({ values }) => values)).toEqual([["2"]]);
+    // In long unions, a pair that only null fits takes the place of no pair of objects.
+    const six = { anyOf: [0, 1, 2, 3, 4, 5].map((at) => choosing(at, { nullable: true })) };
+    const [field] = reader.fields({ allOf: [six, six] });
+    expect(field?.values).toEqual(["0", "1", "2", "3", "4", "5"]);
   });
 
   it("pairs only members of two unions that name one type", () => {
@@ -753,6 +757,11 @@ describe("exampleOf", () => {
     [{ type: "integer", exclusiveMinimum: -0.5 }, 0],
     [{ type: "integer", exclusiveMinimum: 1.5 }, 2],
     [{ type: "integer", exclusiveMinimum: 2 ** 53 }, 2 ** 53 + 2],
+    [{ type: "number", exclusiveMinimum: 1, maximum: 1.5 }, 1.5],
+    [
+      { type: "number", exclusiveMinimum: 1.0000000000000002e308, maximum: 1.0000000000000004e308 },
+      1.0000000000000004e308,
+    ],
     [{ type: "integer", exclusiveMaximum: -(2 ** 53) }, -(2 ** 53) - 2],
     [{ type: "integer", maximum: -1.5 }, -2],
     [{ type: "integer", minimum: 3, exclusiveMinimum: 1 }, 3],

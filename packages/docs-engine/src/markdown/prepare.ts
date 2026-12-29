@@ -12,7 +12,7 @@ import { parseFileTree, type FileNode } from "./structure";
 export const SLOT_LANGUAGE = "docsslot";
 
 /** What ends the address of an image that is inside a link, so the renderer does not zoom it. */
-export const LINKED_IMAGE = "#docs-linked";
+export const LINKED_IMAGE = "#docs-engine-linked-image";
 
 // The few things the line scanners below ask of a character. `SPACE` is a regular expression's `\s`,
 // tried on one character, so the scanners agree with the expressions they replaced.

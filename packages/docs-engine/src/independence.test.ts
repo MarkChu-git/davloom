@@ -60,9 +60,12 @@ describe("the engine's independence from the site", () => {
 
   // Its own name is still `@davloom/docs-engine`; a class, key or id must not say whose site it was.
   it("names Davloom nowhere but in its own name", () => {
-    for (const file of SOURCES.filter((name) => !IS_TEST.test(name) && !/fixtures/.test(name))) {
-      const text = readFileSync(file, "utf8").replaceAll("@davloom/docs-engine", "");
-      expect(text, relative(SRC, file)).not.toMatch(/davloom/i);
+    const files = SOURCES.map((file) => relative(SRC, file));
+    const checked = files.filter((file) => !IS_TEST.test(file) && !/fixtures/.test(file));
+    expect(checked.length).toBeGreaterThan(20);
+    for (const file of checked) {
+      const text = readFileSync(join(SRC, file), "utf8");
+      expect(text.replace(/@davloom\/docs-engine(?![\w.:-])/g, ""), file).not.toMatch(/davloom/i);
     }
   });
 

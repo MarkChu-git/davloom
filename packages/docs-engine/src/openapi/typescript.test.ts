@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { PETSTORE } from "./petstore.testing";
 import { readOpenApi } from "./reference";
 import { createSchemaReader } from "./schema";
@@ -14,6 +14,9 @@ const { reader } = reference;
 const PET = { $ref: "#/components/schemas/Pet" };
 
 const named = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+
+/** The schema after one in a chain of them. */
+const next = (at: number) => ({ $ref: `#/components/schemas/S${at + 1}` });
 
 describe("typeScriptOf", () => {
   it.each([
@@ -65,6 +68,13 @@ describe("typeScriptOf", () => {
       },
       "export type T = string | null | {\n  a?: unknown;\n} & ({\n  b?: unknown;\n});",
     ],
+    [
+      {
+        properties: { a: {} },
+        anyOf: [{ type: ["object", "string"], anyOf: [{ type: "string" }, { type: "object" }] }],
+      },
+      "export type T = {\n  a?: unknown;\n} & (string | Record<string, unknown>);",
+    ],
     // Two unions that both hold keep every pair of their members.
     [
       { anyOf: [{ enum: [1] }, { enum: [2] }], oneOf: [{ enum: [2] }, { enum: [3] }] },
@@ -113,6 +123,20 @@ describe("typeScriptOf", () => {
     ],
   ])("writes %j", (schema, code) => {
     expect(typeScriptOf(reader, schema, "T")).toBe(`${code}\n`);
+  });
+
+  it("reads a schema that many others share once", () => {
+    const DEPTH = 40;
+    const names = Array.from({ length: DEPTH }, (_, at) => [
+      `S${at}`,
+      { anyOf: [next(at), { anyOf: [next(at), next(at)] }] },
+    ]);
+    const schemas = { ...Object.fromEntries(names), [`S${DEPTH}`]: { type: "string" } };
+    const shared = readOpenApi({ paths: {}, components: { schemas } }).reader;
+    const asked = vi.spyOn(shared, "pointedTo");
+    const schema = { properties: { a: {} }, anyOf: [next(-1), { type: "null" }] };
+    expect(typeScriptOf(shared, schema, "T")).toContain("export type T = S0 | null;");
+    expect(asked.mock.calls.length).toBeLessThan(2000);
   });
 
   it("names a named schema by its own name, then each schema it points to once", () => {

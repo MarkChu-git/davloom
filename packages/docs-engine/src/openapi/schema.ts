@@ -229,14 +229,13 @@ const isApart = (a: Json, b: Json): boolean => {
 /**
  * Two unions that both hold, as one: each member of the one with each of the other. Of long ones,
  * each member with only the first of the other union that fits it, so none is lost. Two that only a
- * value that is no object fits come last, and without their properties.
+ * value that is no object fits come last, without their properties, and stand in for no other pair.
  */
 const MAX_MEMBERS = 32;
 type Pair = readonly [Json, Json];
 const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] => {
   const [ones, others] = [new Set<Json>(), new Set<Json>()];
-  const [all, kept]: [Pair[], Pair[]] = [[], []];
-  const last = new Set<Pair>();
+  const [all, kept, last]: [Pair[], Pair[], Pair[]] = [[], [], []];
   for (const one of a) {
     for (const other of b) {
       const isNew = !ones.has(one) || !others.has(other);
@@ -246,20 +245,19 @@ const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] => 
         continue;
       }
       if (isApart(one, other)) continue;
+      if (areObjectsApart(recordOf(one), recordOf(other))) {
+        if (last.length < MAX_MEMBERS) {
+          last.push([notObject(recordOf(one)), notObject(recordOf(other))]);
+        }
+        continue;
+      }
       ones.add(one);
       others.add(other);
-      const isObject = !areObjectsApart(recordOf(one), recordOf(other));
-      const pair: Pair = isObject
-        ? [one, other]
-        : [notObject(recordOf(one)), notObject(recordOf(other))];
-      if (!isObject) last.add(pair);
-      if (all.length <= MAX_MEMBERS) all.push(pair);
-      if (isNew) kept.push(pair);
+      if (all.length <= MAX_MEMBERS) all.push([one, other]);
+      if (isNew) kept.push([one, other]);
     }
   }
-  return (all.length <= MAX_MEMBERS ? all : kept)
-    .toSorted((pair, next) => Number(last.has(pair)) - Number(last.has(next)))
-    .map((pair) => ({ allOf: pair }));
+  return [...(all.length <= MAX_MEMBERS ? all : kept), ...last].map((pair) => ({ allOf: pair }));
 };
 
 /**
@@ -370,9 +368,10 @@ const numberOf = (schema: Schema): number => {
   const [near, far, by] = isAbove ? [most, least, -0.5] : [least, most, 0.5];
   if (!near.isOpen || !Number.isFinite(near.at)) return near.at;
   const next = stepFrom(near.at, by);
-  if (Math.abs(far.at - near.at) > Math.abs(next - near.at)) return next;
+  if (by < 0 ? far.at < next : far.at > next) return next;
+  if (next === far.at && !far.isOpen) return next;
   // Halfway to the other limit where a step would go past it, or that limit when none is between.
-  const middle = (near.at + far.at) / 2;
+  const middle = near.at + (far.at - near.at) / 2;
   return middle === near.at ? far.at : middle;
 };
 

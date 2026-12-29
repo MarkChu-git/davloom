@@ -91,7 +91,6 @@ const ThemeGlyph = ({ look }: { look: Look }) => (
     {...stylex.props(styles.glyph)}
   >
     <defs>
-      {/* The id is part of the pages the site already serves; it is not renamed with the engine. */}
       <mask id="docs-theme-bite" maskUnits="userSpaceOnUse" x="-24" y="-24" width="72" height="72">
         <rect x="-24" y="-24" width="72" height="72" fill="white" />
         <circle cx="17" cy="8" r="6" fill="black" {...stylex.props(styles.turn, BITE[look])} />
