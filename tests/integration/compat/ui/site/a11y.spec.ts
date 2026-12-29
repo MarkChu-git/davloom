@@ -256,6 +256,23 @@ test.describe("the keyboard", () => {
   const WAYS: readonly [string, string, (page: Page) => Promise<void>][] = [
     ["a link in the text", SECTION, toSection],
     [
+      "a link, with a key pressed while the page loads,",
+      SECTION,
+      async (page) => {
+        await page.route("**/*.js", async (route) => {
+          await new Promise((done) => setTimeout(done, 800));
+          await route.continue();
+        });
+        await page.getByRole("main").locator(`a[href="${SECTION}"]`).first().focus();
+        await page.keyboard.press("Enter");
+        await expect(page).toHaveURL(SECTION);
+        // The page before is still the one shown.
+        expect(await page.locator("#deploy-with-the-button").count()).toBe(0);
+        await page.keyboard.press("PageDown");
+        await expect(page.locator("#deploy-with-the-button")).toBeFocused();
+      },
+    ],
+    [
       "the browser's back button",
       SECTION,
       async (page) => {

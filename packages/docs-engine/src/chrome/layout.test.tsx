@@ -657,24 +657,18 @@ describe("the focus when the page changes", () => {
     expect(ids).toEqual([]);
   });
 
-  it.each([
-    ["not after a new key", () => fireEvent.keyDown(document.body, { key: "Tab" }), false],
-    ["not after a click", () => fireEvent.pointerDown(document.body), false],
-    [
-      "still after a key held down",
-      () => fireEvent.keyDown(document.body, { key: "Enter", repeat: true }),
-      true,
-    ],
-  ])("gives a part drawn late the focus, %s", async (_name, press, gets) => {
-    const { rerender } = render(page("/guide/start"));
-    link().focus();
-    await moveTo(rerender, "/guide/next", "#part");
-    press();
-    const ids = partsFocused();
-    addPart("part");
-    await act(async () => undefined);
-    expect(ids).toEqual(gets ? ["part"] : []);
-  });
+  it.each(["PageDown", "Shift", "Escape", "Tab"])(
+    "still gives a part drawn late the focus after %s was pressed while the page loads",
+    async (key) => {
+      const { rerender } = render(page("/guide/start"));
+      link().focus();
+      await moveTo(rerender, "/guide/next", "#part");
+      fireEvent.keyDown(document.body, { key });
+      fireEvent.pointerDown(document.body);
+      const part = addPart("part");
+      await waitFor(() => expect(document.activeElement).toBe(part));
+    },
+  );
 
   it.each(["outline-color: red;", "outline: red solid 2px;", "outline-style: dotted !important;"])(
     "gives a part its own style back: %s",

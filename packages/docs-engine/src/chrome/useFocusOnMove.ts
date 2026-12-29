@@ -43,8 +43,9 @@ const fragment = (): string => decoded(window.location.hash.replace(/^#/, ""));
 /**
  * Goes on from the part of the page with this id, now and when the page that has it is drawn: the
  * address changes first, and the page before may have a part of the same name. A reader who has
- * put the focus somewhere meanwhile keeps it there, and one who has pressed a key or clicked has
- * gone on without the part. Answers the function that stops waiting.
+ * put the focus somewhere meanwhile keeps it there. A key pressed while the page loads, such as
+ * PageDown, does not end the wait: WebKit would then go on from the top of the page. Answers the
+ * function that stops waiting.
  */
 const goOnFromPart = (main: HTMLElement, id: string): (() => void) => {
   let last: HTMLElement | null = null;
@@ -57,20 +58,9 @@ const goOnFromPart = (main: HTMLElement, id: string): (() => void) => {
     goOnFrom(part);
   };
   const observer = new MutationObserver(look);
-  const stop = () => {
-    observer.disconnect();
-    document.removeEventListener("pointerdown", stop, true);
-    document.removeEventListener("keydown", onKey, true);
-  };
-  // A key held down since the move, such as the Enter that followed the link, is no new one.
-  const onKey = (event: KeyboardEvent) => {
-    if (!event.repeat) stop();
-  };
   observer.observe(main, { childList: true, subtree: true });
-  document.addEventListener("pointerdown", stop, true);
-  document.addEventListener("keydown", onKey, true);
   look();
-  return stop;
+  return () => observer.disconnect();
 };
 
 /**
