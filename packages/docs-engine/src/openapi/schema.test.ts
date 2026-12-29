@@ -635,6 +635,24 @@ describe("exampleOf", () => {
     expect(field?.values).toEqual(["0", "1", "2", "3", "4", "5"]);
   });
 
+  it("keeps every value that is no object of long unions whose properties disagree", () => {
+    const words = Array.from({ length: 50 }, (_, at) => `s${at}`);
+    const both = {
+      allOf: [
+        { anyOf: words.map((word) => choosing(0, { type: "string", enum: [word] })) },
+        { anyOf: [choosing(1, { type: "string" }), choosing(2, { type: "string" })] },
+      ],
+    };
+    expect(reader.fields({ properties: { both } })[0]?.values).toEqual(words);
+  });
+
+  it("gives a value of the type that is named, whatever properties stand beside it", () => {
+    const properties = { x: { type: "number" } };
+    expect(reader.exampleOf({ type: "number", properties })).toBe(0);
+    expect(reader.exampleOf({ type: "string", properties })).toBe("string");
+    expect(reader.exampleOf({ properties })).toEqual({ x: 0 });
+  });
+
   it("pairs only members of two unions that name one type", () => {
     const numbers = [0, 1, 2, 3, 4].map((minimum) => ({ type: "number", minimum }));
     const strings = [0, 1, 2, 3, 4, 5].map((minLength) => ({ type: "string", minLength }));

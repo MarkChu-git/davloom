@@ -229,12 +229,14 @@ const isApart = (a: Json, b: Json): boolean => {
 /**
  * Two unions that both hold, as one: each member of the one with each of the other. Of long ones,
  * each member with only the first of the other union that fits it, so none is lost. Two that only a
- * value that is no object fits come last, without their properties, and stand in for no other pair.
+ * value that is no object fits come last, without their properties, and stand in for no other pair:
+ * past the limit, only those with a member that none of them has yet.
  */
 const MAX_MEMBERS = 32;
 type Pair = readonly [Json, Json];
 const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] => {
   const [ones, others] = [new Set<Json>(), new Set<Json>()];
+  const [lastOnes, lastOthers] = [new Set<Json>(), new Set<Json>()];
   const [all, kept, last]: [Pair[], Pair[], Pair[]] = [[], [], []];
   for (const one of a) {
     for (const other of b) {
@@ -246,7 +248,9 @@ const bothUnions = (a: readonly Json[], b: readonly Json[]): readonly Json[] => 
       }
       if (isApart(one, other)) continue;
       if (areObjectsApart(recordOf(one), recordOf(other))) {
-        if (last.length < MAX_MEMBERS) {
+        if (last.length < MAX_MEMBERS || !lastOnes.has(one) || !lastOthers.has(other)) {
+          lastOnes.add(one);
+          lastOthers.add(other);
           last.push([notObject(recordOf(one)), notObject(recordOf(other))]);
         }
         continue;
@@ -810,7 +814,9 @@ export const createSchemaReader = (document: Json): SchemaReader => {
       if (leaf === undefined) return inner["type"] === "object" ? {} : null;
       return exampleOf(leaf.schema, omit, depth, [...before, ...leaf.refs]);
     }
-    if (inner["type"] === "object" || inner["properties"] !== undefined) {
+    // Properties beside another type ask nothing of a value of that type.
+    const type = inner["type"] ?? (inner["properties"] === undefined ? undefined : "object");
+    if (type === "object") {
       if (depth >= MAX_DEPTH) return {};
       const { properties, required } = propertiesOf(inner);
       const shown = Object.entries(properties)

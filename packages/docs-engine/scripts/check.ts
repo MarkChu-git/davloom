@@ -1,7 +1,8 @@
 // Installs the built package in a copy of `examples/docs-site` outside the repository, builds that
 // site as a stranger would, with no StyleX and nothing else of this repository, and reads its pages.
-// `--keep=<directory>` leaves the site there, for `bun --bun run dev` or a look at `dist/client`.
-import { cp, mkdir, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
+// `--keep=<directory>`, a new or an empty one, leaves the site there, for `bun --bun run dev` or a
+// look at `dist/client`.
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,6 +65,10 @@ const link = async (site: string, name: string, version: string): Promise<void> 
 
 const { keep } = parseArgs({ options: { keep: { type: "string" } } }).values;
 const site = keep === undefined ? await mkdtemp(join(tmpdir(), "docs-engine-")) : resolve(keep);
+await mkdir(site, { recursive: true });
+if ((await readdir(site)).length > 0) {
+  throw new Error(`${site} is not empty. Name a new directory, so that nothing in it is lost.`);
+}
 try {
   await cp(join(REPOSITORY, "examples/docs-site"), site, {
     recursive: true,
