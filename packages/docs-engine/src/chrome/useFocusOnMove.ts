@@ -1,6 +1,9 @@
 import { useEffect, useRef } from "react";
 import { decoded } from "./useSettledFragment";
 
+/** The elements that have the focus from `goOnFrom` and take none by themselves. */
+const parts = new WeakSet<Element>();
+
 /**
  * Puts the focus on an element that itself takes none, such as a heading, until it moves on: the
  * next Tab goes on from there, and a screen reader says where the reader is. It stays there and is
@@ -8,22 +11,30 @@ import { decoded } from "./useSettledFragment";
  * scrolled to the element, so it has no outline, as Astryx's main region has none.
  */
 const goOnFrom = (element: HTMLElement): void => {
-  if (element.tabIndex < 0) {
-    const hadIndex = element.hasAttribute("tabindex");
-    const { outline } = element.style;
-    if (!hadIndex) element.setAttribute("tabindex", "-1");
-    element.style.outline = "none";
-    const leave = () => {
-      // Going to another window leaves the element the page's focused one, to come back to.
-      if (document.activeElement === element) return;
-      element.removeEventListener("blur", leave);
-      if (!hadIndex) element.removeAttribute("tabindex");
-      element.style.outline = outline;
-      if (element.getAttribute("style") === "") element.removeAttribute("style");
-    };
-    element.addEventListener("blur", leave);
+  if (element.tabIndex >= 0) {
+    element.focus({ preventScroll: true });
+    return;
   }
+  const hadIndex = element.hasAttribute("tabindex");
+  // The one part of the outline that hides it, so that a color or a width of its own stays.
+  const outline = element.style.getPropertyValue("outline-style");
+  const priority = element.style.getPropertyPriority("outline-style");
+  const leave = () => {
+    // Going to another window leaves the element the page's focused one, to come back to.
+    if (document.activeElement === element) return;
+    element.removeEventListener("blur", leave);
+    if (!hadIndex) element.removeAttribute("tabindex");
+    element.style.setProperty("outline-style", outline, priority);
+    parts.delete(element);
+    if (element.getAttribute("style") === "") element.removeAttribute("style");
+  };
+  if (!hadIndex) element.setAttribute("tabindex", "-1");
+  element.style.setProperty("outline-style", "none");
+  parts.add(element);
+  element.addEventListener("blur", leave);
   element.focus({ preventScroll: true });
+  // A part that is not shown, such as one in a closed accordion, does not take the focus.
+  leave();
 };
 
 /** The id the browser's address names, or an empty one. */
@@ -32,7 +43,8 @@ const fragment = (): string => decoded(window.location.hash.replace(/^#/, ""));
 /**
  * Goes on from the part of the page with this id, now and when the page that has it is drawn: the
  * address changes first, and the page before may have a part of the same name. A reader who has
- * put the focus somewhere meanwhile keeps it there. Answers the function that stops waiting.
+ * put the focus somewhere meanwhile keeps it there, and one who has pressed a key or clicked has
+ * gone on without the part. Answers the function that stops waiting.
  */
 const goOnFromPart = (main: HTMLElement, id: string): (() => void) => {
   let last: HTMLElement | null = null;
@@ -45,9 +57,20 @@ const goOnFromPart = (main: HTMLElement, id: string): (() => void) => {
     goOnFrom(part);
   };
   const observer = new MutationObserver(look);
+  const stop = () => {
+    observer.disconnect();
+    document.removeEventListener("pointerdown", stop, true);
+    document.removeEventListener("keydown", onKey, true);
+  };
+  // A key held down since the move, such as the Enter that followed the link, is no new one.
+  const onKey = (event: KeyboardEvent) => {
+    if (!event.repeat) stop();
+  };
   observer.observe(main, { childList: true, subtree: true });
+  document.addEventListener("pointerdown", stop, true);
+  document.addEventListener("keydown", onKey, true);
   look();
-  return () => observer.disconnect();
+  return stop;
 };
 
 /**
@@ -77,9 +100,7 @@ export const useFocusOnMove = (pathname: string): void => {
       const id = fragment();
       // A followed link, or what a move before this one gave the focus: the page or a part of it.
       const isMoving =
-        focused === main ||
-        focused.closest("a[href]") !== null ||
-        (main.contains(focused) && focused.tabIndex < 0);
+        focused === main || focused.closest("a[href]") !== null || parts.has(focused);
       if (id !== "") {
         if (isMoving) focused.blur();
         stop = goOnFromPart(main, id);

@@ -657,6 +657,63 @@ describe("the focus when the page changes", () => {
     expect(ids).toEqual([]);
   });
 
+  it.each([
+    ["not after a new key", () => fireEvent.keyDown(document.body, { key: "Tab" }), false],
+    ["not after a click", () => fireEvent.pointerDown(document.body), false],
+    [
+      "still after a key held down",
+      () => fireEvent.keyDown(document.body, { key: "Enter", repeat: true }),
+      true,
+    ],
+  ])("gives a part drawn late the focus, %s", async (_name, press, gets) => {
+    const { rerender } = render(page("/guide/start"));
+    link().focus();
+    await moveTo(rerender, "/guide/next", "#part");
+    press();
+    const ids = partsFocused();
+    addPart("part");
+    await act(async () => undefined);
+    expect(ids).toEqual(gets ? ["part"] : []);
+  });
+
+  it.each(["outline-color: red;", "outline: red solid 2px;", "outline-style: dotted !important;"])(
+    "gives a part its own style back: %s",
+    async (style) => {
+      const { rerender } = render(page("/guide/start"));
+      const part = addPart("part");
+      part.setAttribute("style", style);
+      // The browser may write the same declarations in another order.
+      const declarations = () => part.style.cssText.split("; ").map((one) => one.replace(";", ""));
+      const before = declarations().toSorted();
+      link().focus();
+      await moveTo(rerender, "/guide/next", "#part");
+      expect(part.style.getPropertyValue("outline-style")).toBe("none");
+      button().focus();
+      expect(declarations().toSorted()).toEqual(before);
+      expect(part.hasAttribute("tabindex")).toBe(false);
+    },
+  );
+
+  it("leaves a part as it was when it cannot take the focus", async () => {
+    const { rerender } = render(page("/guide/start"));
+    const part = addPart("part");
+    // As the browser does for one in a closed accordion.
+    part.focus = () => undefined;
+    link().focus();
+    await moveTo(rerender, "/guide/next", "#part");
+    expect(part.outerHTML).toBe('<h2 id="part"></h2>');
+  });
+
+  it("leaves the focus in a control of the page that Tab does not reach", async () => {
+    const { rerender } = render(page("/guide/start"));
+    const field = document.createElement("textarea");
+    field.tabIndex = -1;
+    main().append(field);
+    field.focus();
+    await moveTo(rerender, "/guide/next", "");
+    expect(document.activeElement).toBe(field);
+  });
+
   it("waits no longer for a part after the next move", async () => {
     const { rerender } = render(page("/guide/start"));
     await moveTo(rerender, "/guide/next", "#part");
