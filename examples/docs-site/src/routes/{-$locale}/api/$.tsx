@@ -1,6 +1,5 @@
 import { DocsOperation } from "@davloom/docs-engine/reference";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { Frame } from "../../../Frame";
 import { head, reference, referenceHost, site } from "../../../site";
 
 const Operation = () => {
@@ -9,13 +8,11 @@ const Operation = () => {
   if (operation === undefined) return null;
   const host = referenceHost(locale);
   return (
-    <Frame operation={operation} locale={locale}>
-      <DocsOperation
-        host={host}
-        operation={operation}
-        pageUrl={`${site.origin}${host.hrefOf(operation)}`}
-      />
-    </Frame>
+    <DocsOperation
+      host={host}
+      operation={operation}
+      pageUrl={`${site.origin}${host.hrefOf(operation)}`}
+    />
   );
 };
 

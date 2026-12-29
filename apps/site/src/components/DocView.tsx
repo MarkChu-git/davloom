@@ -26,8 +26,6 @@ import {
 import { useT } from "../i18n/context";
 import { withLocale } from "../i18n/locale";
 import { GithubMark } from "./GithubMark";
-import { docsNavigation } from "./Sidebars";
-import { SiteShell } from "./SiteShell";
 import { TocRail } from "./TocRail";
 
 /** One page of the documentation: the engine's page with this site's content and links in it. */
@@ -62,49 +60,47 @@ export const DocView = ({ page }: { page: DocPage }) => {
     description: pageText(other, locale).description,
   });
   return (
-    <SiteShell navigation={docsNavigation(page, locale)} section="docs">
-      <DocsMermaidProvider value={siteMermaid}>
-        <EngineDocPage
-          markdown={markdown}
-          body={
-            mdxPages.isMdx(file) ? (
-              <mdxPages.Page file={file} components={mdxComponents} />
-            ) : undefined
-          }
-          resolveLinks={resolveLinks}
-          trailLabel={t("doc.breadcrumb")}
-          crumbs={[{ label: t("nav.docs"), href: withLocale("/docs", locale) }, ...trail]}
-          actions={
-            <PageActions
-              markdown={sourceOf(page, locale)}
-              viewHref={markdownPath(page, locale)}
-              assistants={{
-                claude: assistantUrl("claude", page, locale),
-                chatgpt: assistantUrl("chatgpt", page, locale),
-              }}
-            />
-          }
-          links={[
-            { label: t("doc.edit"), href: editUrl(page, locale), icon: <GithubMark /> },
-            {
-              label: t("doc.feedback"),
-              href: feedbackUrl(page, pageText(page, locale).label, locale),
-              icon: <MessageSquareWarning size={16} aria-hidden />,
-            },
-          ]}
-          updated={lastUpdated(page, locale)}
-          previous={previous === undefined ? undefined : target(previous)}
-          next={next === undefined ? undefined : target(next)}
-          renderRail={(rail) => <TocRail {...rail} />}
-          related={
-            <DocsPageLinks
-              graph={docsGraph(locale)}
-              page={page.file}
-              graphHref={withLocale(GRAPH_PATH, locale)}
-            />
-          }
-        />
-      </DocsMermaidProvider>
-    </SiteShell>
+    <DocsMermaidProvider value={siteMermaid}>
+      <EngineDocPage
+        markdown={markdown}
+        body={
+          mdxPages.isMdx(file) ? (
+            <mdxPages.Page file={file} components={mdxComponents} />
+          ) : undefined
+        }
+        resolveLinks={resolveLinks}
+        trailLabel={t("doc.breadcrumb")}
+        crumbs={[{ label: t("nav.docs"), href: withLocale("/docs", locale) }, ...trail]}
+        actions={
+          <PageActions
+            markdown={sourceOf(page, locale)}
+            viewHref={markdownPath(page, locale)}
+            assistants={{
+              claude: assistantUrl("claude", page, locale),
+              chatgpt: assistantUrl("chatgpt", page, locale),
+            }}
+          />
+        }
+        links={[
+          { label: t("doc.edit"), href: editUrl(page, locale), icon: <GithubMark /> },
+          {
+            label: t("doc.feedback"),
+            href: feedbackUrl(page, pageText(page, locale).label, locale),
+            icon: <MessageSquareWarning size={16} aria-hidden />,
+          },
+        ]}
+        updated={lastUpdated(page, locale)}
+        previous={previous === undefined ? undefined : target(previous)}
+        next={next === undefined ? undefined : target(next)}
+        renderRail={(rail) => <TocRail {...rail} />}
+        related={
+          <DocsPageLinks
+            graph={docsGraph(locale)}
+            page={page.file}
+            graphHref={withLocale(GRAPH_PATH, locale)}
+          />
+        }
+      />
+    </DocsMermaidProvider>
   );
 };

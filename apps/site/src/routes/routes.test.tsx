@@ -480,3 +480,33 @@ describe("the navigation menu of a phone", () => {
     expect(within(menu).getAllByRole("link")).toHaveLength(3);
   });
 });
+
+describe("moving between pages", () => {
+  // The name of the sidebar and the pages to visit in turn.
+  it.each([
+    ["Documentation", ["/docs", "/docs/quickstart", "/docs/graph", "/docs/writing", "/docs"]],
+    [
+      "API reference",
+      ["/reference", "/reference/post-verify", "/reference/post-registration", "/reference"],
+    ],
+  ] as const)("keeps the top bar and the sidebar of %s", async (name, [start, ...paths]) => {
+    await openSite(start);
+    const bar = screen.getByRole("navigation", { name: "Davloom" });
+    const sidebar = screen.getAllByRole("navigation", { name })[0]!;
+    for (const path of paths) {
+      const before = screen.getByRole("heading", { level: 1 }).textContent;
+      const link = within(sidebar)
+        .getAllByRole("link")
+        .find((candidate) => candidate.getAttribute("href") === path)!;
+      fireEvent.click(link);
+      await waitFor(() =>
+        expect(within(sidebar).getByRole("link", { current: "page" }).getAttribute("href")).toBe(
+          path,
+        ),
+      );
+      expect(screen.getByRole("heading", { level: 1 }).textContent).not.toBe(before);
+      expect(screen.getByRole("navigation", { name: "Davloom" }), path).toBe(bar);
+      expect(screen.getAllByRole("navigation", { name })[0], path).toBe(sidebar);
+    }
+  });
+});

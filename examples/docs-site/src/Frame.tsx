@@ -16,7 +16,7 @@ import { WORDS } from "./words";
 
 export const appearance = createAppearance("docs-appearance");
 
-/** The top bar and the sidebar around a page. */
+/** The top bar and the sidebar around every page, and which entry of the sidebar is current. */
 export const Frame = ({
   children,
   locale,

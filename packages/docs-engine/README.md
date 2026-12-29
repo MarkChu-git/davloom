@@ -335,7 +335,7 @@ host's build gives it, at build time; it has no way to compile MDX in the browse
 - `DocsShell` (`./chrome`): the top bar with the brand, the links, the search button, the language
   menu, the color mode toggle and the actions the host adds; the sidebar; the phone menu; and the
   search palette, which loads only when the reader asks for it. It takes `brand`, `links`,
-  `navigation` (the sidebar: pages and titled groups of pages) and `actions`.
+  `navigation` (the sidebar: pages and titled groups of pages) and `actions`. Draw it in a layout route above the pages, not in each page: it then stays, with the sidebar's scroll and open folders, while a reader moves between them.
 - `DocsLink`: an anchor that navigates through the host without a reload. Give it to Astryx's
   `LinkProvider` so every Astryx link does the same.
 - `DocPage` (the package entry): the layout of a page of documentation. The breadcrumb, the
