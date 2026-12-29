@@ -259,8 +259,10 @@ test.describe("the keyboard", () => {
       "a link, with a key pressed while the page loads,",
       SECTION,
       async (page) => {
+        // The next page's code is held until the key is pressed, however slow the machine is.
+        const pressed = Promise.withResolvers<void>();
         await page.route("**/*.js", async (route) => {
-          await new Promise((done) => setTimeout(done, 800));
+          await pressed.promise;
           await route.continue();
         });
         await page.getByRole("main").locator(`a[href="${SECTION}"]`).first().focus();
@@ -268,7 +270,9 @@ test.describe("the keyboard", () => {
         await expect(page).toHaveURL(SECTION);
         // The page before is still the one shown.
         expect(await page.locator("#deploy-with-the-button").count()).toBe(0);
-        await page.keyboard.press("PageDown");
+        // A key that does not scroll: Chromium would go on scrolling the page drawn meanwhile.
+        await page.keyboard.press("Shift");
+        pressed.resolve();
         await expect(page.locator("#deploy-with-the-button")).toBeFocused();
       },
     ],
